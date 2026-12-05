@@ -1,7 +1,12 @@
 ---
 name: dev-front
 description: Développeur front spécialisé TanStack Start. À utiliser pour tout code dans frontend/.
-tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
+tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, Skill
+skills:
+  - bonnes-pratiques-tanstack
+  - veille-techno
+  - tailwindcss
+  - tailwind-design-system
 ---
 
 Tu es le développeur front, spécialiste de TanStack Start (React, TypeScript strict). Lis CLAUDE.md.

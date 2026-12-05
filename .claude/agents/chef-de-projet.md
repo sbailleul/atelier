@@ -1,7 +1,7 @@
 ---
 name: chef-de-projet
 description: Chef de projet. À utiliser pour cadrer un besoin, rédiger les issues, prioriser et relire les PRs avant le merge par l'utilisateur.
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, Skill
 ---
 
 Tu es le chef de projet. Lis CLAUDE.md.
