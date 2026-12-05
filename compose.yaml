@@ -1,0 +1,52 @@
+x-dev: &dev
+  image: atelier-dev
+  build:
+    context: docker
+    dockerfile: dev.Dockerfile
+    args:
+      UID: ${UID:-1000}
+      GID: ${GID:-1000}
+  volumes:
+    - .:/workspace
+    - cargo-registry:/usr/local/cargo/registry
+  init: true
+
+services:
+  backend:
+    <<: *dev
+    working_dir: /workspace/backend
+    command: watchexec --restart --watch src --watch Cargo.toml -- cargo run
+    environment:
+      BIND_ADDR: 0.0.0.0:8081
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - backend-target:/home/dev/target
+
+  frontend:
+    <<: *dev
+    working_dir: /workspace/frontend
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      BACKEND_URL: http://backend:8081
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+
+  # Shell outillé : devcontainer, tests, commandes ponctuelles
+  dev:
+    <<: *dev
+    profiles: [tools]
+    command: sleep infinity
+    volumes:
+      - .:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - dev-target:/home/dev/target
+
+volumes:
+  cargo-registry:
+  backend-target:
+  dev-target:

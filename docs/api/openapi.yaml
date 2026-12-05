@@ -1,0 +1,18 @@
+openapi: 3.1.0
+info:
+  title: atelier
+  version: 0.1.0
+paths:
+  /api/health:
+    get:
+      summary: État de l'API
+      responses:
+        "200":
+          description: L'API répond
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
