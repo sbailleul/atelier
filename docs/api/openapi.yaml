@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.2.0
+  version: 0.3.0
   description: |
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
 paths:
@@ -24,6 +24,13 @@ paths:
       description: |
         Réponse synchrone, en 30 s au plus. Une référence illisible, un cycle
         ou une borne atteinte ne font pas échouer l'analyse (ADR 0003 à 0005).
+
+        Une réponse peut venir du cache du serveur (5 minutes, ADR 0005) : elle
+        ne compte ni dans la limite de débit ni dans le quota GitHub, et
+        `generatedAt` donne la date de l'analyse d'origine.
+
+        Fermer la connexion n'interrompt pas l'analyse : elle va à son terme et
+        reste comptée (ADR 0005).
       parameters:
         - name: X-Client-IP
           in: header
@@ -40,12 +47,12 @@ paths:
             example: { repositoryUrl: "https://github.com/example-org/example-repo" }
       responses:
         "200":
-          description: Graphe complet, ou partiel si `truncated` ou `issues` le signalent
+          description: Graphe complet, ou partiel si `truncated` est vrai ou `summary.missing` non nul
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Graph" }
         "400":
-          description: "`invalid_request` (corps illisible, trop grand ou mauvais type) ou `invalid_repository_url`"
+          description: "`invalid_request` (corps illisible, trop grand ou mauvais type), `unsupported_host` ou `invalid_repository_url`"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -66,20 +73,25 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "500":
+          description: "`internal_error` : défaillance du service, sans détail interne"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502":
           description: "`provider_error` : réponse inattendue ou refus de GitHub"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "503":
-          description: "`provider_quota_exhausted` (quota GitHub atteint) ou `busy` (trop d'analyses en cours)"
+          description: "`provider_quota_exhausted` (quota GitHub atteint avant tout workflow racine) ou `busy` (trop d'analyses en cours)"
           headers:
             Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "504":
-          description: "`analysis_timeout` : rien n'a pu être lu dans le délai"
+          description: "`analysis_timeout` : aucun workflow racine reçu dans le délai"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -98,10 +110,14 @@ components:
           type: string
           maxLength: 200
           pattern: '^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/?$'
-          description: Le suffixe `.git` est accepté. Les noms `.` et `..` sont refusés.
+          description: |
+            Le suffixe `.git` est accepté. Les noms `.` et `..` sont refusés.
+            Une URL `https` valide vers un autre hôte que `github.com` ou
+            `www.github.com` reçoit `unsupported_host` ; toute autre valeur
+            refusée reçoit `invalid_repository_url`.
     Graph:
       type: object
-      required: [schemaVersion, source, generatedAt, truncated, nodes, edges, issues]
+      required: [schemaVersion, source, generatedAt, truncated, summary, nodes, edges, issues]
       properties:
         schemaVersion: { type: integer, const: 1 }
         source: { $ref: "#/components/schemas/Source" }
@@ -109,6 +125,13 @@ components:
         truncated:
           type: boolean
           description: Vrai si une borne, le délai ou le quota a interrompu le parcours
+        quotaResetAt:
+          type: string
+          format: date-time
+          description: |
+            Présent seulement si le quota GitHub a interrompu l'analyse
+            (problème `quota_exhausted`) : date à partir de laquelle réessayer.
+        summary: { $ref: "#/components/schemas/Summary" }
         nodes:
           type: array
           maxItems: 300
@@ -120,14 +143,66 @@ components:
         issues:
           type: array
           maxItems: 100
+          description: |
+            Détail des problèmes, plafonné : ne pas s'en servir pour compter ni
+            pour déterminer le statut d'un nœud (`summary`, `Node.reason`).
           items: { $ref: "#/components/schemas/Issue" }
+    Summary:
+      type: object
+      description: Compteurs calculés par le serveur, indépendants du plafond de `issues`
+      required: [workflows, dependencies, missing, omitted]
+      properties:
+        workflows:
+          type: integer
+          minimum: 0
+          description: Nœuds avec `entrypoint` vrai
+        dependencies:
+          type: integer
+          minimum: 0
+          description: |
+            Dépendances uniques : nœuds avec `entrypoint` faux. Un nœud appelé
+            plusieurs fois compte une fois ; `@v4` et `@v5` comptent pour deux ;
+            un workflow du dépôt appelé localement reste un point d'entrée et
+            n'est pas compté ici.
+        missing:
+          type: integer
+          minimum: 0
+          description: |
+            Éléments connus mais non analysés : nœuds `failed`, plus nœuds
+            `not_analyzed` dont `reason` n'est pas `not_followed`, plus
+            `omitted.entrypoints` et `omitted.dependencies`. Si `truncated` est
+            vrai, c'est un minimum : un fichier non lu peut cacher d'autres
+            références.
+        omitted:
+          type: object
+          description: Éléments détectés mais absents de `nodes` ou `edges` à cause d'une borne
+          required: [entrypoints, dependencies, edges]
+          properties:
+            entrypoints:
+              type: integer
+              minimum: 0
+              description: Workflows listés dans le dépôt, sans nœud
+            dependencies:
+              type: integer
+              minimum: 0
+              maximum: 1000
+              description: Dépendances uniques sans nœud ; 1000 signifie « 1000 ou plus »
+            edges:
+              type: integer
+              minimum: 0
+              maximum: 1000
+              description: Liens uniques absents ; 1000 signifie « 1000 ou plus »
     Source:
       type: object
-      required: [provider, name, url, revision]
+      required: [provider, name, url, branch, revision]
       properties:
         provider: { type: string, description: "Valeur V1 : `github`" }
         name: { type: string, examples: ["example-org/example-repo"] }
         url: { type: string, format: uri }
+        branch:
+          type: string
+          description: Nom de la branche par défaut, texte non fiable
+          examples: ["main"]
         revision: { type: string, description: Commit analysé de la branche par défaut }
     Node:
       type: object
@@ -146,6 +221,16 @@ components:
         version: { $ref: "#/components/schemas/Version" }
         entrypoint: { type: boolean }
         status: { type: string, enum: [analyzed, not_analyzed, failed] }
+        reason:
+          type: string
+          description: |
+            Cause du statut. Toujours présent si `status` n'est pas `analyzed`,
+            absent sinon. Liste ouverte.
+            Avec `failed` : `invalid_reference`, `not_found` (inexistant ou privé),
+            `unreadable`, `parse_error`, `file_too_large`.
+            Avec `not_analyzed` : `depth_limit`, `request_limit`, `timeout`,
+            `quota_exhausted`, `not_followed` (image de conteneur, jamais lue par
+            conception : ce n'est pas un manque).
     Version:
       type: object
       properties:
@@ -194,6 +279,7 @@ components:
           enum:
             - invalid_request
             - invalid_repository_url
+            - unsupported_host
             - repository_not_found
             - no_workflows
             - rate_limited
@@ -201,3 +287,4 @@ components:
             - provider_quota_exhausted
             - busy
             - analysis_timeout
+            - internal_error

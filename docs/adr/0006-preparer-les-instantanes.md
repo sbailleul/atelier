@@ -13,6 +13,7 @@ L'issue #10 demandera un lien qui réaffiche le même graphe, sans compte, non m
 
 Contraintes pour l'issue #10 :
 - **Le client n'envoie jamais le graphe à enregistrer.** Sinon le service héberge du contenu arbitraire présenté comme une analyse. Le back conserve temporairement le résultat, et une future réponse d'analyse portera un `analysisId` (ajout compatible) que la création d'instantané référencera.
+- L'adresse `/analyse?repo=…` ([ADR 0005](0005-bornes-et-debit.md)) n'est pas un lien d'instantané : elle montre un résultat récent du dépôt, qui change. Son cache de 5 minutes, qui écarte les graphes coupés par quota ou délai, ne tient pas lieu de la conservation temporaire ci-dessus.
 - Relancer l'analyse à partir des SHA racine ne suffit pas : une ref externe mobile (`@v4`) peut avoir changé.
 - Identifiant aléatoire d'au moins 128 bits ; ni liste ni énumération.
 - Lecture seule, relue selon sa `schemaVersion`.

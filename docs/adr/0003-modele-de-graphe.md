@@ -4,7 +4,7 @@
 La V1 (issue #8) ne lit que les workflows GitHub, mais le cadrage prévoit d'autres sources (appels entre API, dépendances fonctionnelles). Le contrat ne doit pas obliger à tout refaire à la deuxième source.
 
 ## Décision
-Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`. Le schéma exact est dans `docs/api/openapi.yaml`.
+Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`, `summary` et, après une coupure par quota, `quotaResetAt`. `source` donne la branche analysée et son commit. Le schéma exact est dans `docs/api/openapi.yaml`.
 
 ### Nœuds
 - `id` : chaîne opaque, déterministe, unique dans le document. Le client ne l'analyse pas.
@@ -12,7 +12,24 @@ Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `
 - `name`, `namespace` (ici `owner/repo`), `path`, `url` (page à ouvrir).
 - `version` : `requested` (le `@ref` tel qu'écrit), `resolved` (SHA du commit lu).
 - `entrypoint` : vrai pour les workflows du dépôt analysé.
-- `status` : `analyzed`, `not_analyzed` (borne atteinte, image, non suivi) ou `failed` (illisible ou introuvable).
+- `status` : `analyzed`, `not_analyzed` (jamais lu) ou `failed` (lecture ou interprétation impossible).
+- `reason` : cause, obligatoire dès que `status` n'est pas `analyzed`.
+
+| `status` | `reason` |
+|---|---|
+| `failed` | `invalid_reference`, `not_found`, `unreadable`, `parse_error`, `file_too_large` |
+| `not_analyzed` | `depth_limit`, `request_limit`, `timeout`, `quota_exhausted`, `not_followed` (image) |
+
+La cause est portée par le nœud plutôt que déduite de `issues` : cette liste est plafonnée et son `nodeId` facultatif. Garantir un problème par nœud obligerait à lever le plafond.
+
+### Compteurs
+`summary` est calculé par le serveur.
+- `workflows` : nœuds `entrypoint`.
+- `dependencies` : nœuds non `entrypoint`, donc uniques au sens de l'identité ci-dessous, images et nœuds `unknown` compris. `workflows + dependencies` égale le nombre de nœuds.
+- `missing` : nœuds `failed` ou `not_analyzed` (hors `not_followed`), plus les points d'entrée et dépendances omis. C'est le `{n}` des références non analysées de l'interface.
+- `omitted` : points d'entrée, dépendances et liens détectés mais absents du document à cause d'une borne. Les identités omises sont dédupliquées et leur compte plafonné à 1 000, pour borner la mémoire.
+
+Un nœud compte une fois, quel que soit le nombre d'appels. Les liens omis n'entrent pas dans `missing`.
 
 ### Liens
 - `from`, `to`, `kind` (chaîne ouverte ; V1 : `calls` pour un workflow réutilisable, `uses` pour une action ou une image).
@@ -20,7 +37,7 @@ Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `
 - `assumed` : vrai si la cible repose sur une hypothèse (voir plus bas).
 
 ### Identité et cycles
-Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
+Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). Une référence relative (`./`, `$/`) hérite, pour cette identité, de la version demandée du fichier qui la déclare : un workflow du dépôt analysé appelé localement est donc le même nœud que le point d'entrée. `version.requested` reste absent pour une référence relative. Un nœud `unknown` est identifié par le texte déclaré. `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
 
 Le parcours est en largeur, chaque identité est lue une seule fois. Un cycle produit des liens normaux et ne relance aucune lecture. Il n'est pas signalé comme erreur.
 
