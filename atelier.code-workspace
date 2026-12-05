@@ -1,0 +1,42 @@
+{
+  "folders": [
+    { "name": "atelier", "path": "." },
+    { "name": "frontend", "path": "frontend" },
+    { "name": "backend", "path": "backend" }
+  ],
+  "settings": {
+    "editor.formatOnSave": true,
+    "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+    "[typescript]": { "editor.defaultFormatter": "biomejs.biome" },
+    "[typescriptreact]": { "editor.defaultFormatter": "biomejs.biome" }
+  },
+  "extensions": {
+    "recommendations": ["ms-vscode-remote.remote-containers"]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "backend: dev",
+        "type": "shell",
+        "command": "watchexec --restart --watch src --watch Cargo.toml -- cargo run",
+        "options": { "cwd": "${workspaceFolder:backend}" },
+        "isBackground": true,
+        "problemMatcher": []
+      },
+      {
+        "label": "frontend: dev",
+        "type": "shell",
+        "command": "npm run dev",
+        "options": { "cwd": "${workspaceFolder:frontend}" },
+        "isBackground": true,
+        "problemMatcher": []
+      },
+      {
+        "label": "dev",
+        "dependsOn": ["backend: dev", "frontend: dev"],
+        "problemMatcher": []
+      }
+    ]
+  }
+}

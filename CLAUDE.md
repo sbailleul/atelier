@@ -27,3 +27,6 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 - Une PR par feature, la plus petite possible.
 - Les subagents qui codent en parallèle utilisent chacun un worktree (`isolation: "worktree"`).
 - Issues, PRs et docs en français ; code et identifiants en anglais.
+
+## Environnement
+Ni Node ni Rust sur l'hôte : toute commande passe par `docker compose run --rm dev <commande>` (voir README).

@@ -5,3 +5,25 @@ Nom provisoire. Front TanStack Start, back Rust, développés par une équipe d'
 ## Utilisation
 Ouvrir une session Claude Code dans ce dossier, puis par exemple :
 « Chef de projet, cadrons le produit. »
+
+## Développement
+Seul Docker est requis.
+
+```bash
+docker compose up --build
+```
+
+Front : http://localhost:5173 — API : http://localhost:8081/api/health
+
+### VS Code
+Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
+
+### Vérifications
+```bash
+docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
+```
+```bash
+docker compose run --rm dev sh -c "cd frontend && npm ci && npm run check && npm run build && npm run typecheck && npm test"
+```
+
+Si votre UID n'est pas 1000, exporter `UID` et `GID` avant de construire.
