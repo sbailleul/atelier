@@ -1,6 +1,6 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : proposition à valider.
+Statut : validé.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
@@ -22,7 +22,7 @@ Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; p
 - Un dépôt public avec workflows réutilisables produit un graphe de ses dépendances directes et transitives.
 - Les références vers d'autres dépôts publics apparaissent avec leur version (`@ref`).
 - Une référence illisible ou introuvable est signalée sans faire échouer le graphe ; un cycle ne bloque pas l'analyse.
-- Dépôt introuvable, sans workflow ou quota GitHub atteint : message clair.
+- Dépôt introuvable, sans workflow, ou quota atteint sans rien avoir lu : message clair. Quota atteint en cours d'analyse : graphe partiel avec avertissement.
 - Le lien partageable réaffiche le même graphe.
 - Utilisable au clavier, avec une vue en liste équivalente au graphe (WCAG 2.2 AA).
 
@@ -39,6 +39,16 @@ Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection 
 - Stockage des instantanés : durée de conservation et suppression à définir.
 - Service public : limitation de débit, bornes sur la taille et la profondeur d'analyse.
 - Quota de l'API GitHub.
+
+## Décisions validées (V1)
+- Saisie : URL complète du dépôt uniquement.
+- Branche analysée : la branche par défaut.
+- Quota GitHub atteint en cours d'analyse : graphe partiel avec avertissement visible ; erreur si rien n'a pu être lu.
+- Compteur de dépendances : dépendances uniques.
+- Limite de débit : 10 analyses par heure et par client (rafale de 3), avec un écran dédié et un texte adapté.
+- Bornes d'analyse : profondeur 10, 300 nœuds, 200 requêtes, 30 s, 4 analyses simultanées ; à ajuster à l'usage.
+- L'adresse de la page de résultat contient le dépôt analysé.
+- Thème sombre selon le système, sans bascule.
 
 ## Questions ouvertes
 - Nom du produit.
