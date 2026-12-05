@@ -5,10 +5,10 @@ description: Veille technologique et choix de versions. À utiliser avant d'ajou
 
 # Veille et versions
 
-1. Avant d'ajouter une dépendance, vérifie sa dernière version stable dans le registre (`npm view <paquet> version`, `cargo search <crate>`), jamais de mémoire.
+1. Avant d'ajouter une dépendance, vérifie sa dernière version stable dans le registre (`pnpm view <paquet> version`, `cargo search <crate>`), jamais de mémoire.
 2. Prends la dernière version stable ; pas de préversion sans ADR.
 3. Lis le changelog et le guide de migration avant une montée de version majeure.
-4. Au début de chaque feature, contrôle les retards (`npm outdated`, `cargo update --dry-run`) et les failles (`npm audit`).
+4. Au début de chaque feature, contrôle les retards (`pnpm outdated`, `cargo update --dry-run`) et les failles (`pnpm audit`).
 5. Une montée de version fait l'objet de sa propre PR, avec tests au vert.
 6. Note ce qui mérite d'être retenu dans `docs/veille/AAAA-MM.md` : sujet, source (URL), intérêt pour le projet, action proposée.
 

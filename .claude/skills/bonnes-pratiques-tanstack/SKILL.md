@@ -9,6 +9,10 @@ description: Bonnes pratiques TanStack Start et tests UI. À utiliser pour tout 
 Les paquets installés embarquent des skills officiels, alignés sur la version utilisée. Lis ceux qui concernent la tâche :
 `frontend/node_modules/@tanstack/{react-start,react-router,start-client-core,start-server-core,router-core,router-plugin}/skills/**/SKILL.md`
 
+## Outils
+- pnpm uniquement, jamais npm ni npx.
+- Lint avec oxlint et format avec oxfmt ; ni Biome, ni ESLint, ni Prettier.
+
 ## Code
 - TypeScript strict, pas de `any` ; données externes validées.
 - Chargement par les `loader` ; accès serveur par server functions (`src/server/`).
@@ -23,4 +27,4 @@ Les paquets installés embarquent des skills officiels, alignés sur la version 
 - Playwright n'est pas encore installé : la première feature avec interface l'ajoute (dépendance, service Compose avec navigateurs, job CI).
 
 ## Avant la PR
-`npm run check`, `npm run build`, `npm run typecheck`, `npm test`.
+`pnpm check`, `pnpm build`, `pnpm typecheck`, `pnpm test`.
