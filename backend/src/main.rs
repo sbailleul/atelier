@@ -1,3 +1,6 @@
+//! Profil mémoire : allocation-conscious (ADR 0002).
+#![forbid(unsafe_code)]
+
 use tokio::signal::unix::{SignalKind, signal};
 
 #[tokio::main]
