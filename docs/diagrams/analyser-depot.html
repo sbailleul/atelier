@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas d'usage : analyser les workflows d'un dépôt</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1b1f24; --muted:#6b7280; --box:#f3f4f6; --line:#c9ced6; --ok:#1d4ed8; --ko:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --fg:#e6e8eb; --muted:#9aa3ad; --box:#1c2128; --line:#3a424d; --ok:#7aa2ff; --ko:#ff8a80; } }
+  body { margin:0 auto; max-width:60rem; padding:1rem; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+  h1 { font-size:1.3rem; }
+  .bar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+  button, select { font:inherit; padding:.3rem .8rem; border:1px solid var(--line); border-radius:.4rem; background:var(--box); color:var(--fg); cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .scroll { overflow-x:auto; }
+  svg { width:100%; min-width:40rem; height:auto; }
+  svg text { fill:var(--fg); font:14px system-ui, sans-serif; text-anchor:middle; }
+  .actor { fill:var(--box); stroke:var(--line); }
+  .life { stroke:var(--line); stroke-dasharray:4 4; }
+  .msg { color:var(--ok); opacity:.7; }
+  .msg.current text { font-weight:700; }
+  .msg.err { color:var(--ko); }
+  .msg.current { opacity:1; }
+  .msg path { stroke:currentColor; stroke-width:2; fill:none; }
+  .msg text { fill:currentColor; }
+  .msg.current path.line { stroke-dasharray:1; animation:draw .7s ease-out; }
+  @keyframes draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+  @media (prefers-reduced-motion: reduce) { .msg.current path.line { animation:none; stroke-dasharray:none; } }
+  #caption { min-height:4.5em; padding:.5rem .8rem; border-left:4px solid var(--line); }
+</style>
+</head>
+<body>
+<h1>Analyser les workflows d'un dépôt (issue #8)</h1>
+<div class="bar">
+  <label>Scénario <select id="scenario">
+    <option value="nominal">Nominal</option>
+    <option value="error">Erreur : quota GitHub atteint</option>
+    <option value="partial">Dégradé : référence introuvable</option>
+  </select></label>
+  <button id="play" type="button">Lecture</button>
+  <button id="pause" type="button">Pause</button>
+  <button id="next" type="button">Étape suivante</button>
+  <button id="reset" type="button">Début</button>
+  <span id="count"></span>
+</div>
+<p id="caption" aria-live="polite"></p>
+<div class="scroll"><svg id="diagram" role="img" aria-label="Diagramme de séquence ; chaque étape est décrite dans la légende"></svg></div>
+<noscript>Ce diagramme nécessite JavaScript.</noscript>
+<script>
+const actors = ["Visiteur", "Front (serveur)", "API Rust", "Analyseur + cache", "API GitHub"];
+const X = [80, 270, 460, 650, 840];
+// [de, vers, libellé, légende, erreur ?]
+const start = [
+  [0, 1, "URL du dépôt", "Le visiteur saisit https://github.com/owner/repo."],
+  [1, 2, "POST /api/analyses", "Le serveur du front appelle l'API et transmet l'adresse du visiteur dans X-Client-IP."],
+  [2, 2, "débit + validation", "Limite par client et analyses simultanées, puis validation stricte de l'URL. Elle n'est jamais appelée telle quelle."],
+  [2, 3, "analyser owner/repo", "Le parcours démarre avec ses bornes : 10 niveaux, 300 nœuds, 200 requêtes, 30 s."],
+];
+const root = [
+  [3, 4, "GET dépôt, commit", "Jeton côté serveur. Le dépôt doit être public ; la branche par défaut est résolue en SHA."],
+  [4, 3, "public, SHA", "Toutes les lectures de ce dépôt se font à ce SHA."],
+  [3, 4, "GET workflows", "Liste de .github/workflows puis lecture de chaque fichier YAML."],
+  [4, 3, "fichiers YAML", "Chaque YAML est analysé avec un budget ; les déclarations uses sont extraites."],
+];
+const scenarios = {
+  nominal: [...start, ...root,
+    [3, 4, "GET références", "En largeur : visibilité, SHA, puis workflow ou action.yml. Chaque identité n'est lue qu'une fois, donc un cycle s'arrête."],
+    [4, 3, "contenus", "Le parcours continue jusqu'à épuisement des références ou d'une borne."],
+    [3, 2, "graphe", "Nœuds, liens, problèmes et indicateur de troncature."],
+    [2, 1, "200 Graph", "Réponse conforme à openapi.yaml."],
+    [1, 0, "graphe affiché", "Le front affiche le résultat (exploration : issue #9)."],
+  ],
+  error: [...start,
+    [3, 4, "GET dépôt", "Première requête vers GitHub."],
+    [4, 3, "403, reste 0", "Quota épuisé. Plus aucun appel avant l'échéance annoncée.", true],
+    [3, 2, "quota épuisé", "Rien n'a été lu : pas de graphe partiel possible.", true],
+    [2, 1, "503 + Retry-After", "code : provider_quota_exhausted. Un dépôt introuvable (404) ou sans workflow (422) suit le même chemin d'erreur explicite.", true],
+    [1, 0, "message clair", "Le visiteur sait quand réessayer.", true],
+  ],
+  partial: [...start, ...root,
+    [3, 4, "GET référence", "Lecture d'une action ou d'un workflow d'un autre dépôt public."],
+    [4, 3, "404", "La référence est introuvable (ou privée).", true],
+    [3, 3, "nœud failed", "Le nœud est marqué failed, un problème not_found est ajouté, le parcours continue.", true],
+    [3, 2, "graphe + issues", "Le reste du graphe est complet."],
+    [2, 1, "200 Graph", "Le graphe n'échoue pas à cause d'une référence."],
+    [1, 0, "graphe + alerte", "La référence en échec est visible."],
+  ],
+};
+const svg = document.getElementById("diagram");
+const caption = document.getElementById("caption");
+const el = (tag, attrs, parent, text) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+};
+let steps = [], index = 0, timer = null;
+function draw() {
+  const height = 80 + steps.length * 46;
+  svg.setAttribute("viewBox", `0 0 920 ${height}`);
+  svg.replaceChildren();
+  actors.forEach((name, i) => {
+    el("line", { class: "life", x1: X[i], y1: 44, x2: X[i], y2: height }, svg);
+    el("rect", { class: "actor", x: X[i] - 75, y: 8, width: 150, height: 36, rx: 6 }, svg);
+    el("text", { x: X[i], y: 31 }, svg, name);
+  });
+  steps.slice(0, index).forEach(([from, to, label, , isError], i) => {
+    const y = 80 + i * 46;
+    const group = el("g", { class: "msg" + (isError ? " err" : "") + (i === index - 1 ? " current" : "") }, svg);
+    const a = X[from], b = X[to];
+    const self = from === to;
+    const dir = self ? -1 : Math.sign(b - a);
+    el("path", { class: "line", pathLength: 1, d: self ? `M${a} ${y - 8} h30 v16 h-30` : `M${a} ${y} H${b}` }, group);
+    const tipY = self ? y + 8 : y;
+    el("path", { d: `M${b - dir * 9} ${tipY - 5} L${b} ${tipY} L${b - dir * 9} ${tipY + 5}` }, group);
+    const text = el("text", { x: self ? a + 38 : (a + b) / 2, y: self ? y + 4 : y - 7 }, group, `${i + 1}. ${label}`);
+    if (self) text.style.textAnchor = "start";
+  });
+  caption.textContent = index ? `Étape ${index}. ${steps[index - 1][3]}` : "Appuyez sur Lecture ou Étape suivante.";
+  document.getElementById("count").textContent = `${index} / ${steps.length}`;
+  document.getElementById("next").disabled = index === steps.length;
+  document.getElementById("pause").disabled = !timer;
+}
+function pause() { clearInterval(timer); timer = null; draw(); }
+function next() {
+  if (index < steps.length) index++;
+  if (index === steps.length) { clearInterval(timer); timer = null; }
+  draw();
+}
+function play() {
+  if (timer) return;
+  if (index === steps.length) index = 0;
+  timer = setInterval(next, 2200);
+  next();
+}
+function load(name) {
+  steps = scenarios[name];
+  index = 0;
+  pause();
+}
+document.getElementById("play").onclick = play;
+document.getElementById("pause").onclick = pause;
+document.getElementById("next").onclick = () => { clearInterval(timer); timer = null; next(); };
+document.getElementById("reset").onclick = () => { index = 0; pause(); };
+const select = document.getElementById("scenario");
+select.onchange = () => load(select.value);
+// aucun démarrage automatique ; #<scénario> ou #<scénario>-<étape> ouvre un état précis
+const [wanted, step] = location.hash.slice(1).split("-");
+if (scenarios[wanted]) select.value = wanted;
+load(select.value);
+if (step) { index = Math.min(Number(step) || 0, steps.length); draw(); }
+</script>
+</body>
+</html>
