@@ -5,6 +5,8 @@ description: Bonnes pratiques et optimisation Rust. À utiliser pour tout code d
 
 # Rust
 
+Complète le skill `rust-best-practices` avec les choix du projet. En cas de conflit, ce fichier et les ADR priment (voir `docs/adr/0002-profil-memoire-backend.md`).
+
 ## Code
 - Erreurs typées et propagées avec `?` ; pas de `unwrap`/`expect`/`panic` hors tests.
 - Emprunter plutôt que cloner ; `&str` et slices dans les signatures.

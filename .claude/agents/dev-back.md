@@ -3,6 +3,7 @@ name: dev-back
 description: Développeur backend spécialisé Rust. À utiliser pour tout code dans backend/.
 tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, Skill
 skills:
+  - rust-best-practices
   - bonnes-pratiques-rust
   - veille-techno
 ---
