@@ -7,8 +7,8 @@
   "settings": {
     "editor.formatOnSave": true,
     "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
-    "[typescript]": { "editor.defaultFormatter": "biomejs.biome" },
-    "[typescriptreact]": { "editor.defaultFormatter": "biomejs.biome" }
+    "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+    "[typescriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" }
   },
   "extensions": {
     "recommendations": ["ms-vscode-remote.remote-containers"]
@@ -27,7 +27,7 @@
       {
         "label": "frontend: dev",
         "type": "shell",
-        "command": "npm run dev",
+        "command": "pnpm dev",
         "options": { "cwd": "${workspaceFolder:frontend}" },
         "isBackground": true,
         "problemMatcher": []

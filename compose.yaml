@@ -28,11 +28,14 @@ services:
   frontend:
     <<: *dev
     working_dir: /workspace/frontend
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    command: sh -c "pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
     environment:
       BACKEND_URL: http://backend:8081
     ports:
       - "127.0.0.1:5173:5173"
+    volumes:
+      - .:/workspace
+      - pnpm-store:/home/dev/pnpm-store
     depends_on:
       - backend
 
@@ -45,8 +48,10 @@ services:
       - .:/workspace
       - cargo-registry:/usr/local/cargo/registry
       - dev-target:/home/dev/target
+      - pnpm-store:/home/dev/pnpm-store
 
 volumes:
   cargo-registry:
   backend-target:
   dev-target:
+  pnpm-store:
