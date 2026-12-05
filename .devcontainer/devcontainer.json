@@ -6,14 +6,14 @@
   "workspaceFolder": "/workspace",
   "remoteUser": "dev",
   "shutdownAction": "stopCompose",
-  "postCreateCommand": "cd frontend && npm ci && cd ../backend && cargo fetch",
+  "postCreateCommand": "cd frontend && pnpm install --frozen-lockfile && cd ../backend && cargo fetch",
   "forwardPorts": [5173, 8081],
   "customizations": {
     "vscode": {
       "extensions": [
         "rust-lang.rust-analyzer",
         "tamasfe.even-better-toml",
-        "biomejs.biome"
+        "oxc.oxc-vscode"
       ]
     }
   }

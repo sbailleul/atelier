@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+
 import { fetchHealth } from "./fetch-health";
 
 afterEach(() => vi.unstubAllGlobals());

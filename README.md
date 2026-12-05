@@ -23,7 +23,7 @@ Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ».
 docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
 ```
 ```bash
-docker compose run --rm dev sh -c "cd frontend && npm ci && npm run check && npm run build && npm run typecheck && npm test"
+docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
 ```
 
 Si votre UID n'est pas 1000, exporter `UID` et `GID` avant de construire.
