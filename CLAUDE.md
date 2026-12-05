@@ -27,6 +27,7 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 - Une PR par feature, la plus petite possible.
 - Les subagents qui codent en parallèle utilisent chacun un worktree (`isolation: "worktree"`).
 - Issues, PRs et docs en français ; code et identifiants en anglais.
+- Dans une description de PR, chaque ADR cité est un lien vers son fichier, en URL absolue : `blob/main/…` s'il est sur `main`, sinon `blob/<sha du commit>/…`.
 
 ## Environnement
 Ni Node ni Rust sur l'hôte : toute commande passe par `docker compose run --rm dev <commande>` (voir README).
