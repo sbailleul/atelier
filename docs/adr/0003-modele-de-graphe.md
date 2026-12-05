@@ -1,0 +1,47 @@
+# 0003 — Modèle de graphe indépendant du fournisseur
+
+## Contexte
+La V1 (issue #8) ne lit que les workflows GitHub, mais le cadrage prévoit d'autres sources (appels entre API, dépendances fonctionnelles). Le contrat ne doit pas obliger à tout refaire à la deuxième source.
+
+## Décision
+Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`. Le schéma exact est dans `docs/api/openapi.yaml`.
+
+### Nœuds
+- `id` : chaîne opaque, déterministe, unique dans le document. Le client ne l'analyse pas.
+- `kind` : chaîne ouverte. Valeurs V1 : `workflow`, `action`, `container-image`, `unknown`.
+- `name`, `namespace` (ici `owner/repo`), `path`, `url` (page à ouvrir).
+- `version` : `requested` (le `@ref` tel qu'écrit), `resolved` (SHA du commit lu).
+- `entrypoint` : vrai pour les workflows du dépôt analysé.
+- `status` : `analyzed`, `not_analyzed` (borne atteinte, image, non suivi) ou `failed` (illisible ou introuvable).
+
+### Liens
+- `from`, `to`, `kind` (chaîne ouverte ; V1 : `calls` pour un workflow réutilisable, `uses` pour une action ou une image).
+- `occurrences` : emplacements de la déclaration (`jobs.build.steps[2]`). Un seul lien par triplet (`from`, `to`, `kind`).
+- `assumed` : vrai si la cible repose sur une hypothèse (voir plus bas).
+
+### Identité et cycles
+Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
+
+Le parcours est en largeur, chaque identité est lue une seule fois. Un cycle produit des liens normaux et ne relance aucune lecture. Il n'est pas signalé comme erreur.
+
+### Résolution des références GitHub
+| Déclaration | Cible |
+|---|---|
+| `owner/repo[/chemin]@ref` | dépôt et version indiqués |
+| `$/chemin` (sans `@ref`) | même dépôt et même commit que le fichier qui déclare |
+| `./chemin` au niveau d'un job | même dépôt et même commit que le fichier qui déclare |
+| `./chemin` au niveau d'une étape | dépôt analysé, `assumed: true` |
+| `docker://image` | nœud `container-image`, jamais téléchargé |
+| expression `${{ }}` ou forme inconnue | nœud `unknown` en `failed`, problème `invalid_reference` |
+
+`./` dans une étape se résout par rapport à l'espace de travail du job, dont le contenu dépend de ce qui a été extrait : sans exécuter le workflow, on suppose le dépôt analysé.
+
+Une action est lue dans `action.yml` puis `action.yaml`. Seules les actions `composite` (leurs `steps[*].uses`) et `docker` (image `docker://`) ont des dépendances. Les images de `container:` et `services:` sont hors périmètre.
+
+### Dans le code
+Les types du graphe et le parcours forment le domaine ; ils ne connaissent ni Axum ni GitHub. La lecture GitHub et l'interprétation du YAML sont dans un module à part qui dépend du domaine. Pas de système de plugins ni de trait « fournisseur » générique tant qu'il n'y a qu'une source ; seul l'accès réseau est derrière un trait, pour les tests.
+
+## Conséquences
+- Ajouter une source ajoute des valeurs de `kind` sans casser le contrat. Les clients doivent afficher un `kind` inconnu avec un style par défaut.
+- Retirer ou changer le sens d'un champ incrémente `schemaVersion`.
+- La liste et le graphe de l'issue #9 se construisent à partir des mêmes `nodes` et `edges`.

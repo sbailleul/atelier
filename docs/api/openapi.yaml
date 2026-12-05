@@ -1,7 +1,9 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.1.0
+  version: 0.2.0
+  description: |
+    API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
 paths:
   /api/health:
     get:
@@ -16,3 +18,186 @@ paths:
                 required: [status]
                 properties:
                   status: { type: string, const: ok }
+  /api/analyses:
+    post:
+      summary: Analyser les workflows d'un dépôt public
+      description: |
+        Réponse synchrone, en 30 s au plus. Une référence illisible, un cycle
+        ou une borne atteinte ne font pas échouer l'analyse (ADR 0003 à 0005).
+      parameters:
+        - name: X-Client-IP
+          in: header
+          required: false
+          description: |
+            Adresse du visiteur, posée par le serveur du front et utilisée pour
+            la limite de débit. Ignorée sauf si le back est configuré pour s'y fier.
+          schema: { type: string, maxLength: 45 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnalysisRequest" }
+            example: { repositoryUrl: "https://github.com/example-org/example-repo" }
+      responses:
+        "200":
+          description: Graphe complet, ou partiel si `truncated` ou `issues` le signalent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Graph" }
+        "400":
+          description: "`invalid_request` (corps illisible, trop grand ou mauvais type) ou `invalid_repository_url`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: "`repository_not_found` : dépôt inexistant ou privé"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: "`no_workflows` : aucun fichier YAML dans `.github/workflows`"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: "`rate_limited` : limite du client atteinte"
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: "`provider_error` : réponse inattendue ou refus de GitHub"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: "`provider_quota_exhausted` (quota GitHub atteint) ou `busy` (trop d'analyses en cours)"
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "504":
+          description: "`analysis_timeout` : rien n'a pu être lu dans le délai"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  headers:
+    RetryAfter:
+      description: Secondes à attendre avant de réessayer
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    AnalysisRequest:
+      type: object
+      required: [repositoryUrl]
+      additionalProperties: false
+      properties:
+        repositoryUrl:
+          type: string
+          maxLength: 200
+          pattern: '^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/?$'
+          description: Le suffixe `.git` est accepté. Les noms `.` et `..` sont refusés.
+    Graph:
+      type: object
+      required: [schemaVersion, source, generatedAt, truncated, nodes, edges, issues]
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        source: { $ref: "#/components/schemas/Source" }
+        generatedAt: { type: string, format: date-time }
+        truncated:
+          type: boolean
+          description: Vrai si une borne, le délai ou le quota a interrompu le parcours
+        nodes:
+          type: array
+          maxItems: 300
+          items: { $ref: "#/components/schemas/Node" }
+        edges:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/Edge" }
+        issues:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Issue" }
+    Source:
+      type: object
+      required: [provider, name, url, revision]
+      properties:
+        provider: { type: string, description: "Valeur V1 : `github`" }
+        name: { type: string, examples: ["example-org/example-repo"] }
+        url: { type: string, format: uri }
+        revision: { type: string, description: Commit analysé de la branche par défaut }
+    Node:
+      type: object
+      required: [id, kind, name, entrypoint, status]
+      properties:
+        id: { type: string, description: Opaque, unique dans le document }
+        kind:
+          type: string
+          description: "Liste ouverte. V1 : `workflow`, `action`, `container-image`, `unknown`"
+        name:
+          type: string
+          description: Libellé issu du dépôt analysé, texte non fiable
+        namespace: { type: string, examples: ["example-org/shared"] }
+        path: { type: string, examples: [".github/workflows/build.yml"] }
+        url: { type: string, format: uri }
+        version: { $ref: "#/components/schemas/Version" }
+        entrypoint: { type: boolean }
+        status: { type: string, enum: [analyzed, not_analyzed, failed] }
+    Version:
+      type: object
+      properties:
+        requested: { type: string, description: "Le `@ref` tel que déclaré ; absent si local ou point d'entrée" }
+        resolved: { type: string, description: SHA du commit lu ; absent si non résolu }
+    Edge:
+      type: object
+      required: [id, from, to, kind, assumed, occurrences]
+      properties:
+        id: { type: string }
+        from: { type: string, description: "`id` d'un nœud" }
+        to: { type: string, description: "`id` d'un nœud" }
+        kind: { type: string, description: "Liste ouverte. V1 : `calls`, `uses`" }
+        assumed: { type: boolean, description: Cible déduite par hypothèse (ADR 0003) }
+        occurrences:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [location]
+            properties:
+              location: { type: string, examples: ["jobs.build.steps[2]"] }
+    Issue:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: |
+            Liste ouverte : `invalid_reference`, `not_found`, `unreadable`, `parse_error`,
+            `file_too_large`, `depth_limit`, `node_limit`, `edge_limit`, `request_limit`,
+            `entrypoint_limit`, `issue_limit`, `timeout`, `quota_exhausted`.
+        message: { type: string }
+        nodeId: { type: string, description: Nœud concerné, s'il y en a un }
+    Problem:
+      type: object
+      description: Erreur au format RFC 9457, complétée par `code`
+      required: [title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_repository_url
+            - repository_not_found
+            - no_workflows
+            - rate_limited
+            - provider_error
+            - provider_quota_exhausted
+            - busy
+            - analysis_timeout
