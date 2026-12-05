@@ -4,8 +4,8 @@ export async function fetchHealth(baseUrl: string): Promise<string> {
 			signal: AbortSignal.timeout(2000),
 		});
 		if (!response.ok) return "indisponible";
-		const body = (await response.json()) as { status: string };
-		return body.status;
+		const body = (await response.json()) as { status?: unknown };
+		return body.status === "ok" ? "ok" : "indisponible";
 	} catch {
 		return "indisponible";
 	}

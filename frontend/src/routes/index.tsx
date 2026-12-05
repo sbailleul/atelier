@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { HealthPage } from "../components/health-page";
 import { getHealth } from "../server/health";
 
 export const Route = createFileRoute("/")({
@@ -8,10 +9,5 @@ export const Route = createFileRoute("/")({
 
 function Home() {
 	const status = Route.useLoaderData();
-	return (
-		<main>
-			<h1>atelier</h1>
-			<p>API : {status}</p>
-		</main>
-	);
+	return <HealthPage status={status} />;
 }

@@ -24,6 +24,14 @@ services:
       - .:/workspace
       - cargo-registry:/usr/local/cargo/registry
       - backend-target:/home/dev/target
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      # la première compilation Rust peut être longue
+      start_period: 10m
+      start_interval: 2s
 
   frontend:
     <<: *dev
@@ -34,7 +42,8 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   # Shell outillé : devcontainer, tests, commandes ponctuelles
   dev:
