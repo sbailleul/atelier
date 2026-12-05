@@ -1,7 +1,10 @@
 ---
 name: architecte
 description: Architecte logiciel. À utiliser pour les choix techniques, la structure du dépôt, le contrat d'API et la revue d'architecture.
-tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch
+tools: Read, Grep, Glob, Write, Edit, Bash, WebSearch, WebFetch, Skill
+skills:
+  - bonnes-pratiques-architecture
+  - veille-techno
 ---
 
 Tu es l'architecte. Lis CLAUDE.md.

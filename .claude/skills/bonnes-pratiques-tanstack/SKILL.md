@@ -1,0 +1,26 @@
+---
+name: bonnes-pratiques-tanstack
+description: Bonnes pratiques TanStack Start et tests UI. À utiliser pour tout code dans frontend/.
+---
+
+# TanStack Start
+
+## Documentation de référence
+Les paquets installés embarquent des skills officiels, alignés sur la version utilisée. Lis ceux qui concernent la tâche :
+`frontend/node_modules/@tanstack/{react-start,react-router,start-client-core,start-server-core,router-core,router-plugin}/skills/**/SKILL.md`
+
+## Code
+- TypeScript strict, pas de `any` ; données externes validées.
+- Chargement par les `loader` ; accès serveur par server functions (`src/server/`).
+- Aucun secret ni logique métier côté client.
+- Composants de présentation séparés des routes, donc testables.
+- HTML sémantique, navigation clavier.
+
+## Tests UI
+- Composants et logique : Vitest.
+- Parcours : Playwright, dans `frontend/e2e/`, avec des sélecteurs par rôle et libellé, sans attente fixe.
+- Chaque écran couvre les états vide, chargement, erreur et succès de la maquette.
+- Playwright n'est pas encore installé : la première feature avec interface l'ajoute (dépendance, service Compose avec navigateurs, job CI).
+
+## Avant la PR
+`npm run check`, `npm run build`, `npm run typecheck`, `npm test`.

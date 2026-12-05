@@ -8,7 +8,7 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 | Agent | Rôle | Écrit dans |
 |---|---|---|
 | `chef-de-projet` | cadrage, priorités, revue des PRs | `docs/product/` |
-| `architecte` | choix techniques, contrat d'API | `docs/adr/`, `docs/api/` |
+| `architecte` | choix techniques, contrat d'API | `docs/adr/`, `docs/api/`, `docs/diagrams/` |
 | `ux-designer` | parcours, maquettes, accessibilité | `docs/design/` |
 | `dev-front` | TanStack Start, TypeScript | `frontend/` |
 | `dev-back` | Rust | `backend/` |
@@ -30,3 +30,6 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 
 ## Environnement
 Ni Node ni Rust sur l'hôte : toute commande passe par `docker compose run --rm dev <commande>` (voir README).
+
+## Skills et veille
+Les skills du projet sont dans `.claude/skills/`. Les développeurs et l'architecte utilisent les dernières versions stables et consignent leur veille dans `docs/veille/`.
