@@ -1,0 +1,29 @@
+# atelier (nom provisoire)
+
+Application web : front TanStack Start, back Rust. Le produit reste à cadrer.
+
+## Équipe
+La session principale orchestre l'équipe et délègue aux subagents de `.claude/agents/` :
+
+| Agent | Rôle | Écrit dans |
+|---|---|---|
+| `chef-de-projet` | cadrage, priorités, revue des PRs | `docs/product/` |
+| `architecte` | choix techniques, contrat d'API | `docs/adr/`, `docs/api/` |
+| `ux-designer` | parcours, maquettes, accessibilité | `docs/design/` |
+| `dev-front` | TanStack Start, TypeScript | `frontend/` |
+| `dev-back` | Rust | `backend/` |
+
+## Déroulé d'une feature
+1. `chef-de-projet` rédige l'issue GitHub avec ses critères d'acceptation.
+2. `ux-designer` et `architecte` produisent maquette et contrat d'API.
+3. `dev-front` et `dev-back` implémentent, avec tests, sur une branche `feat/<issue>-<slug>`.
+4. Une PR vers `main` est ouverte avec le modèle fourni.
+5. `chef-de-projet` publie son avis en commentaire de la PR.
+6. L'utilisateur relit et merge lui-même.
+
+## Règles
+- Jamais de commit ni de push direct sur `main`.
+- Aucun agent ne merge ni n'approuve une PR.
+- Une PR par feature, la plus petite possible.
+- Les subagents qui codent en parallèle utilisent chacun un worktree (`isolation: "worktree"`).
+- Issues, PRs et docs en français ; code et identifiants en anglais.
