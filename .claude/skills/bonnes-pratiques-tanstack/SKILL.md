@@ -13,6 +13,9 @@ Les paquets installés embarquent des skills officiels, alignés sur la version 
 - pnpm uniquement, jamais npm ni npx.
 - Lint avec oxlint et format avec oxfmt ; ni Biome, ni ESLint, ni Prettier.
 
+## Styles
+Tailwind CSS v4. Les exemples des skills Tailwind tiers utilisent Radix, CVA ou React Hook Form : n'ajoute ces dépendances que si une feature le justifie.
+
 ## Code
 - TypeScript strict, pas de `any` ; données externes validées.
 - Chargement par les `loader` ; accès serveur par server functions (`src/server/`).

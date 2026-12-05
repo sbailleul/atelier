@@ -18,6 +18,8 @@ Avant d'agir, charge le guide officiel avec `get_figma_skill` :
 - États vide, chargement, erreur et succès pour chaque écran.
 
 ## Passation
+Nomme les variables Figma comme les jetons Tailwind v4 (`--color-*`, `--radius-*`) pour une reprise directe dans `@theme`.
+
 Pour chaque feature, écris `docs/design/<issue>-<slug>.md` : lien Figma par écran, jetons, composants et variantes, comportements, textes, critères d'accessibilité, scénarios à couvrir par les tests UI.
 
 Ne supprime ni ne partage aucun fichier Figma existant.
