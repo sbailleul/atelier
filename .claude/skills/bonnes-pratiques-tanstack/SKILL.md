@@ -7,7 +7,9 @@ description: Bonnes pratiques TanStack Start et tests UI. À utiliser pour tout 
 
 ## Documentation de référence
 Les paquets installés embarquent des skills officiels, alignés sur la version utilisée. Lis ceux qui concernent la tâche :
-`frontend/node_modules/@tanstack/{react-start,react-router,start-client-core,start-server-core,router-core,router-plugin}/skills/**/SKILL.md`
+`frontend/node_modules/.pnpm/@tanstack+*/node_modules/@tanstack/{react-start,react-router,start-client-core,start-server-core,router-core,router-plugin}/skills/**/SKILL.md`
+
+Ce dossier est caché : cherche avec `find frontend/node_modules/.pnpm -path "*@tanstack/*/skills/*" -name SKILL.md`.
 
 ## Outils
 - pnpm uniquement, jamais npm ni npx.
