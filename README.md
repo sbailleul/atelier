@@ -20,7 +20,7 @@ Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ».
 
 ### Vérifications
 ```bash
-docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
+docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked"
 ```
 ```bash
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
