@@ -34,6 +34,7 @@
 <div class="bar">
   <label>Scénario <select id="scenario">
     <option value="nominal">Nominal</option>
+    <option value="cached">Rechargement : réponse en cache</option>
     <option value="error">Erreur : quota GitHub atteint</option>
     <option value="partial">Dégradé : référence introuvable</option>
   </select></label>
@@ -51,9 +52,10 @@ const actors = ["Visiteur", "Front (serveur)", "API Rust", "Analyseur + cache", 
 const X = [80, 270, 460, 650, 840];
 // [de, vers, libellé, légende, erreur ?]
 const start = [
-  [0, 1, "URL du dépôt", "Le visiteur saisit https://github.com/owner/repo."],
+  [0, 1, "/analyse?repo=", "Le visiteur saisit une URL de dépôt, ou ouvre directement /analyse?repo=owner/repo. La page chargée demande l'analyse."],
   [1, 2, "POST /api/analyses", "Le serveur du front appelle l'API et transmet l'adresse du visiteur dans X-Client-IP."],
-  [2, 2, "débit + validation", "Limite par client et analyses simultanées, puis validation stricte de l'URL. Elle n'est jamais appelée telle quelle."],
+  [2, 2, "validation", "Validation stricte de l'URL. Elle n'est jamais appelée telle quelle."],
+  [2, 2, "cache, place, débit", "Pas de résultat en cache : une place d'analyse est prise, puis un jeton de la limite du client."],
   [2, 3, "analyser owner/repo", "Le parcours démarre avec ses bornes : 10 niveaux, 300 nœuds, 200 requêtes, 30 s."],
 ];
 const root = [
@@ -66,9 +68,14 @@ const scenarios = {
   nominal: [...start, ...root,
     [3, 4, "GET références", "En largeur : visibilité, SHA, puis workflow ou action.yml. Chaque identité n'est lue qu'une fois, donc un cycle s'arrête."],
     [4, 3, "contenus", "Le parcours continue jusqu'à épuisement des références ou d'une borne."],
-    [3, 2, "graphe", "Nœuds, liens, problèmes et indicateur de troncature."],
+    [3, 2, "graphe", "Nœuds avec leur cause, liens, compteurs, problèmes et troncature. Le résultat est gardé 5 minutes."],
     [2, 1, "200 Graph", "Réponse conforme à openapi.yaml."],
     [1, 0, "graphe affiché", "Le front affiche le résultat (exploration : issue #9)."],
+  ],
+  cached: [...start.slice(0, 3),
+    [2, 2, "cache trouvé", "Dépôt analysé depuis moins de 5 minutes : ni jeton de débit, ni place d'analyse, ni appel à GitHub."],
+    [2, 1, "200 Graph", "generatedAt donne la date de l'analyse d'origine."],
+    [1, 0, "graphe affiché", "Recharger la page réaffiche ce résultat."],
   ],
   error: [...start,
     [3, 4, "GET dépôt", "Première requête vers GitHub."],
@@ -80,7 +87,7 @@ const scenarios = {
   partial: [...start, ...root,
     [3, 4, "GET référence", "Lecture d'une action ou d'un workflow d'un autre dépôt public."],
     [4, 3, "404", "La référence est introuvable (ou privée).", true],
-    [3, 3, "nœud failed", "Le nœud est marqué failed, un problème not_found est ajouté, le parcours continue.", true],
+    [3, 3, "nœud failed", "Le nœud est marqué failed, reason not_found, et compté dans summary.missing ; le parcours continue.", true],
     [3, 2, "graphe + issues", "Le reste du graphe est complet."],
     [2, 1, "200 Graph", "Le graphe n'échoue pas à cause d'une référence."],
     [1, 0, "graphe + alerte", "La référence en échec est visible."],

@@ -8,6 +8,21 @@ Service public, sans compte, qui dépense un quota partagé. L'analyse doit êtr
 ### Exécution synchrone
 `POST /api/analyses` répond avec le graphe complet ou partiel. Pas de file de tâches ni de base de données. `POST` car l'appel consomme du quota et ne doit pas être préchargé.
 
+### Page de résultat
+Son adresse est `/analyse?repo=<owner>/<repo>` (`%2F` équivaut à `/`). L'ouvrir directement, la recharger ou y revenir demande l'analyse ; le cache du serveur répond s'il le peut.
+- Le front construit `https://github.com/<owner>/<repo>` à partir de `repo`, avec les règles de l'[ADR 0004](0004-recuperation-github.md). `repo` absent ou invalide : écran de saisie avec l'erreur de format, sans appel.
+- L'analyse est demandée par le navigateur une fois la page chargée, via une fonction serveur en `POST`. Jamais pendant le rendu serveur ni dans un `loader` de route : un préchargement de lien ou un robot sans JavaScript ne doit rien consommer.
+
+### Cache des résultats
+- En mémoire, borné en octets, clé `owner/repo` en minuscules (sans `.git`), durée de 5 minutes à partir de la fin de l'analyse.
+- Seules les réponses `200` sont gardées, sauf les graphes coupés par `quota_exhausted` ou `timeout`, pour qu'une nouvelle tentative relance l'analyse. Les erreurs ne sont pas gardées.
+- **Une réponse en cache ne compte ni dans la limite de débit ni dans le quota GitHub**, et n'occupe pas de place d'analyse : elle ne fait aucun appel à GitHub. Un client limité peut donc encore la lire.
+- Ordre de traitement : validation de la requête, cache, place d'analyse, limite de débit, analyse. Une requête invalide ou refusée par `busy` ne consomme pas de jeton.
+- Pas de rafraîchissement forcé en V1. `generatedAt` donne l'âge du résultat.
+
+### Annulation
+« Annuler » abandonne l'attente côté client seulement. Le back exécute l'analyse dans une tâche détachée de la connexion : elle va à son terme (30 s au plus), garde sa place jusque-là, reste comptée dans le débit et alimente le cache. L'interrompre demanderait de propager l'annulation du navigateur au serveur du front puis au back, pour au plus 30 s gagnées.
+
 ### Bornes
 Valeurs initiales, constantes dans le code, à ajuster à l'usage.
 
@@ -16,7 +31,7 @@ Valeurs initiales, constantes dans le code, à ajuster à l'usage.
 | Profondeur depuis un point d'entrée | 10 | `depth_limit` |
 | Nœuds / liens | 300 / 1 000 | `node_limit` / `edge_limit` |
 | Requêtes GitHub par analyse | 200 | `request_limit` |
-| Workflows du dépôt racine | 100 | `entrypoint_limit` |
+| Workflows du dépôt racine | 100, par ordre alphabétique | `entrypoint_limit` |
 | Taille d'un fichier | 512 Kio | `file_too_large` |
 | YAML | profondeur 64, 20 000 nœuds, 1 000 alias | `parse_error` |
 | Occurrences par lien | 20 | tronquées sans signalement |
@@ -25,10 +40,10 @@ Valeurs initiales, constantes dans le code, à ajuster à l'usage.
 | Durée d'une analyse | 30 s | `timeout` |
 | Corps de la requête entrante | 2 Kio | `400` |
 
-La profondeur 10 reprend la limite GitHub d'imbrication des workflows réutilisables. Une borne atteinte donne un graphe partiel (`200`, `truncated: true`), pas une erreur. Les nœuds non lus sont `not_analyzed`. Seule exception : si rien n'est lisible avant 30 s, `504`.
+La profondeur 10 reprend la limite GitHub d'imbrication des workflows réutilisables. Une borne atteinte donne un graphe partiel (`200`, `truncated: true`), pas une erreur. Les nœuds non lus sont `not_analyzed` avec leur `reason` ; ce qui n'a pas de nœud est compté dans `summary.omitted` ([ADR 0003](0003-modele-de-graphe.md)). Seule exception : si aucun workflow racine n'est reçu avant 30 s, `504`.
 
 ### Débit
-- Par client : 10 analyses par heure, rafale de 3. Au-delà : `429` avec `Retry-After`. Compteurs en mémoire, nombre de clés borné ; crate `governor` 0.10.
+- Par client (hors réponses en cache) : 10 analyses par heure, rafale de 3. Au-delà : `429` avec `Retry-After`. Compteurs en mémoire, nombre de clés borné ; crate `governor` 0.10.
 - Global : 4 analyses simultanées ; la cinquième reçoit `503 busy`, sans file d'attente.
 - Appels GitHub en série dans une analyse, donc 4 simultanés au plus. GitHub conseille la série stricte ; 4 reste loin de la limite de 100.
 
@@ -43,6 +58,10 @@ Le front appelle le back depuis le serveur (ADR 0001) : le back ne voit que l'ad
 Le délai d'appel du front vers `POST /api/analyses` doit dépasser 30 s (35 s conseillées).
 
 ## Conséquences
-- Compteurs et cache perdus au redémarrage et non partagés : une seule instance du back. En avoir plusieurs demandera un autre ADR.
+- Pendant 5 minutes, recharger montre le même graphe, même si le dépôt a changé.
+- Les réponses en cache ne sont pas limitées en débit : leur coût est local (mémoire, sérialisation).
+- Annuler puis relancer avant la fin de la première analyse en démarre une seconde, comptée elle aussi.
+- Un navigateur automatisé qui ouvre l'adresse de résultat consomme comme un visiteur.
+- Compteurs et caches perdus au redémarrage et non partagés : une seule instance du back. En avoir plusieurs demandera un autre ADR.
 - Plusieurs visiteurs derrière la même adresse partagent leur limite.
 - Une limite par adresse ne protège pas le quota contre un abus réparti ; les bornes globales ne font que le contenir.

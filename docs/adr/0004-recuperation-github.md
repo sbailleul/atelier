@@ -44,12 +44,14 @@ L'URL saisie n'est **jamais** appelée.
 
 ### Quota
 - `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s au moins). Pas de nouvelle tentative dans la requête en cours. Les autres `403` rendent la référence `failed`.
-- Avant les workflows racine : erreur `provider_quota_exhausted`. Après : graphe partiel, `truncated: true`, problème `quota_exhausted`.
+- Tant qu'aucun contenu de workflow racine n'a été reçu : erreur `provider_quota_exhausted` avec `Retry-After`.
+- Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, `quotaResetAt`. Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
 
 ### Cache
 En mémoire, borné en octets, partagé entre analyses :
 - contenu d'un fichier par (dépôt, SHA, chemin) : immuable ;
-- visibilité d'un dépôt et résolution d'une ref : 5 minutes.
+- visibilité d'un dépôt et résolution d'une ref : 5 minutes ;
+- graphe d'une analyse, par dépôt : 5 minutes ([ADR 0005](0005-bornes-et-debit.md)).
 
 Les requêtes conditionnelles (`ETag`) attendront une mesure : un `304` authentifié ne compte pas dans le quota primaire.
 
@@ -59,5 +61,5 @@ Les requêtes conditionnelles (`ETag`) attendront une mesure : un `304` authenti
 ## Conséquences
 - Un secret à fournir et à renouveler en production.
 - Le quota est commun à tous les visiteurs : environ 25 analyses/h dans le pire cas (200 requêtes chacune) sans cache.
-- Un dépôt qui devient privé peut rester servi 5 minutes depuis le cache.
+- Un dépôt qui devient privé peut rester servi jusqu'à 10 minutes : un graphe gardé 5 minutes peut s'appuyer sur une visibilité vérifiée jusqu'à 5 minutes plus tôt.
 - À vérifier par des tests à l'implémentation : encodage d'une ref contenant `/`, et priorité tag/branche de `commits/{ref}` (GitHub Actions donne la priorité au tag).
