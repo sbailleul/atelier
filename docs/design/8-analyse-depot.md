@@ -152,10 +152,10 @@ Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La lis
 - **Tailles de cible (2.5.8)** : boutons de commande de 48 px ; nœuds de 60 px de haut au zoom 1 ; zoom minimal 0,4 pour qu'un nœud reste à 24 px de haut au moins. Sous 0,6, seul le nom est affiché (le type et la version sont dans le détail).
 - **Hauteur du graphe** : la plus petite de 70 % de la hauteur de la fenêtre et 480 px, minimum 360 px, pour que la page reste défilable autour.
 - **Sélection** : toucher un nœud le sélectionne et le recentre dans la partie haute du graphe ; le détail est une carte sous le graphe, amenée dans la vue (sans animation si `prefers-reduced-motion`). Le nœud sélectionné n'est jamais masqué par la carte.
-- **Grand nombre de nœuds (jusqu'à 300)** : à zoom 0,4, 300 nœuds de 176 px ne tiennent pas dans 328 px. « Ajuster » cadre les points d'entrée et leur premier niveau à 0,6 au moins, et n'essaie pas de tout faire tenir. Un bandeau d'information « Grand graphe : {n} nœuds » dit qu'une partie seulement tient à l'écran et renvoie vers « Ouvrir la liste » (écran 28). Au-delà d'environ 150 nœuds, seuls les nœuds visibles sont rendus dans le DOM, sans perdre l'ordre de tabulation (focus itinérant).
+- **Grand nombre de nœuds (jusqu'à 300)** : à zoom 0,4, 300 nœuds de 176 px ne tiennent pas dans 328 px. « Ajuster » cadre les points d'entrée et leur premier niveau à 0,6 au moins, et n'essaie pas de tout faire tenir. Un bandeau d'information « Grand graphe : {n} nœuds » dit qu'une partie seulement tient à l'écran et renvoie vers « Ouvrir la liste » (écran 28). Au-delà d'environ 150 nœuds, seuls les nœuds visibles peuvent être rendus dans le DOM (`onlyRenderVisibleElements`) : voir « Clavier et rendu des seuls nœuds visibles ».
 - **Critères d'acceptation pour #9, à mesurer** (cible : mobile milieu de gamme et poste courant) : mise en page de 300 nœuds et 1 000 liens en moins d'une seconde, sans bloquer la saisie ; déplacement et zoom fluides (60 images par seconde visées, 30 au pire) ; focus clavier visible et jamais masqué à 300 nœuds ; « Ajuster » donne un cadrage lisible (nœuds à 0,6 au moins) ; aucune perte d'information entre graphe et liste. Aucun de ces chiffres n'est mesuré à ce jour.
 
-### Contenu du graphe### Contenu du graphe
+### Contenu du graphe
 - **Nœuds** : un par entrée de `nodes` (workflow, action, image de conteneur, inconnu, `kind` futur : style par défaut). Lignes : type et point d'entrée (« Point d'entrée »), nom, dépôt et version, statut écrit si le nœud n'est pas `analyzed`.
 - **Points d'entrée** : contour épais et mention « Point d'entrée » ; jamais la couleur seule.
 - **Non analysés** : contour tireté et cause écrite (« Introuvable », « Illisible », « Non analysé : limite atteinte », « Référence non reconnue »). Une image (`not_followed`) est neutre : contour pointillé, « Contenu non analysé : image de conteneur », sans compter comme manque.
@@ -177,9 +177,16 @@ Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La lis
 - Une seule étape de Tab pour entrer dans le graphe (focus itinérant : un seul nœud a `tabindex="0"`), une pour en sortir ; puis les commandes de zoom, puis le détail.
 - Dans le graphe : → premier enfant (cible d'un lien sortant), ← parent, ↑ et ↓ nœud frère précédent ou suivant, Début et Fin premier et dernier nœud, Entrée ou Espace sélectionne, Échap ferme le détail et garde le focus sur le nœud.
 - `+`, `-` et `0` zooment, dézooment et ajustent ; les boutons font de même. Le déplacement du cadre suit le focus ; aucun déplacement n'est exigé à la souris ou au doigt (flèches à l'écran).
-- L'ordre des nœuds (DOM, tabulation, liste) est calculé par le front, car le contrat n'en garantit aucun : parcours en largeur depuis les points d'entrée triés par chemin, voisins triés par nom, puis par `kind`, `namespace`, `path` et `version.requested`. Le même document donne donc toujours le même ordre.
+- **Ordre des nœuds** (DOM, tabulation, liste) : celui de `nodes`, que le contrat 0.5.0 et l'[ADR 0003](https://github.com/sbailleul/atelier/blob/main/docs/adr/0003-modele-de-graphe.md) garantissent (parcours en largeur ; points d'entrée par `path`, cibles par `namespace`, `path`, `version.requested`) et que le front ne recalcule pas. `edges` est aussi trié. Le front calcule seulement le frère précédent ou suivant : les voisins d'un nœud (cibles de ses liens sortants, ou sources de ses liens entrants), pris dans l'ordre de `nodes`. Début et Fin sont le premier et le dernier de `nodes`.
 - Anneau de focus 2 px, jamais masqué par le panneau de détail ni les commandes (WCAG 2.4.11). Nœuds de 60 px de haut au moins, boutons de 48 px (2.5.8).
 - `prefers-reduced-motion` : le cadre se déplace sans animation.
+
+### Clavier et rendu des seuls nœuds visibles
+Avec le rendu des seuls nœuds visibles, un nœud hors du cadre n'est plus dans le DOM, donc ni dans la tabulation ni atteignable par « Fin » ou « frère suivant ». La maquette exige :
+- le nœud qui a le focus (et celui qui a le `tabindex="0"`) est toujours monté, même hors du cadre ;
+- les déplacements clavier se calculent sur `nodes` et `edges`, pas sur le DOM : « Fin », le frère suivant ou l'enfant désignent un nœud par son `id` ; le cadre se déplace jusqu'à lui (sans animation si `prefers-reduced-motion`), il est monté, puis reçoit le focus ;
+- l'ordre des nœuds montés dans le DOM suit celui de `nodes`.
+Si la bibliothèque ne le permet pas à 300 nœuds, le rendu des seuls nœuds visibles est abandonné : c'est un critère d'acceptation de #9, à vérifier par l'essai de l'[ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md).
 
 ### Alternative textuelle
 - La liste imbriquée est l'équivalent complet : mêmes nœuds, mêmes statuts, mêmes causes, même résultat partiel. Elle est à un geste (onglet « Liste »).
@@ -189,8 +196,9 @@ Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La lis
 - Le détail est une région `aria-live="polite"` : la sélection annonce le nom et le statut, sans déplacer le focus.
 
 ### Mise en page et bibliothèque
-- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont triés comme ci-dessus avant la mise en page pour que le même document donne la même disposition (à vérifier avec dagre, y compris sur des cycles). Le temps de mise en page à 300 nœuds et 1 000 liens est un critère à mesurer (voir « Graphe sur petit écran »), si besoin dans un Web Worker. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
-- **Proposition** : `@xyflow/react` (React Flow) pour le rendu (nœuds en composants React, donc boutons et textes réels, ce qui sert l'accessibilité et le thème) et `@dagrejs/dagre` pour la mise en page en couches, qui tolère les cycles. Alternative : `elkjs`, plus riche, plus lourd. Cytoscape.js et Sigma dessinent en canvas : le texte et le focus ne sont pas des éléments DOM, donc écartés pour l'accessibilité.
+- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont insérés dans l'ordre du contrat, déjà garanti, sans nouveau tri. Qu'un même document donne la même disposition, et que dagre place correctement les cycles, sont des points à vérifier (conditions de sortie de l'ADR 0007) ; rien n'est démontré à ce jour. Le temps de mise en page à 300 nœuds et 1 000 liens est un critère à mesurer (voir « Graphe sur petit écran »), si besoin dans un Web Worker. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
+- **Retenu** ([ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md), option A, acceptée par l'utilisateur) : `@xyflow/react` pour le rendu (nœuds en composants React, donc boutons et textes réels) et `@dagrejs/dagre` pour la mise en page en couches. Cytoscape.js et Sigma dessinent en canvas (ni texte ni focus dans le DOM) : écartés. Le zoom minimal de 0,4 est à régler (le défaut de la bibliothèque n'a pas été relu).
+- **Lecture seule en V1, édition ensuite** : après la V1, l'utilisateur pourra déplacer des nœuds, les annoter, ajouter ou retirer des nœuds et des liens, et corriger leurs données, le tout conservé dans le lien partagé (issue #20 ; voir « Après la V1 » du [cadrage](../product/cadrage.md)). Cette passation ne conçoit aucune édition. `GraphNode` ne la ferme pas : un nœud est un bouton à état (sélectionné), ses lignes de texte et son contour sont des variantes, une position peut être portée par le nœud.
 - **Non vérifié sur cette proposition** : maintenance actuelle et dernière version stable, licences des dépendances, taille du paquet envoyé au navigateur, compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (le clavier décrit ci-dessus peut demander du code propre, la navigation par flèches n'étant pas fournie telle quelle), performance mesurée à 300 nœuds. À instruire par l'architecte et le dev-front (veille) avant adoption.
 
 ## Comportements
@@ -305,7 +313,7 @@ Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
 
 ## Besoins de données
 
-Confrontés au contrat `docs/api/openapi.yaml` version 0.4.0 (PR #17) :
+Confrontés au contrat `docs/api/openapi.yaml` version 0.5.0 (sur `main`) :
 
 - Graphe : `nodes` (`id`, `kind`, `name`, `namespace`, `path`, `url`, `version`, `entrypoint`, `status`, `reason`) et `edges` (`from`, `to`, `kind`, `assumed`). Aucune position ni profondeur : mise en page côté client. `edges[].occurrences` n'est pas utilisé ici (#9).
 - Statut et cause d'un nœud : `status` et `reason` ; les images sont `not_analyzed` avec `reason: not_followed`.
@@ -313,7 +321,7 @@ Confrontés au contrat `docs/api/openapi.yaml` version 0.4.0 (PR #17) :
 - Compteurs : `summary.workflows`, `dependencies`, `missing`, `omitted.entrypoints`, `omitted.dependencies`, `omitted.edges`.
 - Dépôt : `source.name`, `source.branch`, `source.revision`, `generatedAt`.
 - Erreurs : statut, `Problem.code` (dont `unsupported_host`, `internal_error`) et `retryAfter` relayés par la fonction serveur du front (ADR 0005) ; l'absence de réponse du back est distincte.
-- Ordre des nœuds : non garanti par le contrat, calculé par le front.
+- Ordre : `nodes` en largeur et `edges` triés, garantis (contrat 0.5.0, [ADR 0003](https://github.com/sbailleul/atelier/blob/main/docs/adr/0003-modele-de-graphe.md)) ; le front ne calcule que le frère précédent ou suivant.
 - Cache de 5 minutes sans décompte de débit ; analyse non interrompue par « Annuler » : décrits dans le contrat et l'ADR 0005, rien à demander.
 
 ## Décisions prises et point ouvert
