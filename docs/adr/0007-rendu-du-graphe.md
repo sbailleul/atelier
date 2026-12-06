@@ -1,5 +1,7 @@
 # 0007 — Rendu et mise en page du graphe
 
+Statut : accepté le 2026-12-06. Décision validée par l'utilisateur : option A. Elle reste soumise aux conditions de sortie ci-dessous.
+
 ## Contexte
 L'issue #9 affiche le graphe (jusqu'à 300 nœuds et 1 000 liens, ADR 0005) comme vue par défaut, mobile compris, avec une liste équivalente. Le contrat ne porte aucune position : la mise en page se fait dans le navigateur. La maquette (`docs/design/8-analyse-depot.md`) demande :
 - des nœuds qui sont de vrais `<button>` avec un `aria-label` complet, des liens décoratifs ;
@@ -38,7 +40,7 @@ Versions et dates relevées le 2026-12-06 (voir `docs/veille/2026-12.md`).
 Cytoscape.js et Sigma dessinent en canvas (pas de focus ni de texte dans le DOM) : écartés comme dans la maquette.
 
 ## Décision
-**Option A : `@xyflow/react` pour le rendu et l'interaction, `@dagrejs/dagre` pour la mise en page automatique.** À confirmer par l'utilisateur.
+**Option A : `@xyflow/react` pour le rendu et l'interaction, `@dagrejs/dagre` pour la mise en page automatique.** Validée par l'utilisateur le 2026-12-06.
 
 **Ce qui a changé par rapport à la première version.** Elle recommandait C parce que le graphe était en lecture seule : React Flow n'apportait alors que des fonctions inutiles et se heurtait au clavier demandé. Avec l'édition, le rapport s'inverse. Glisser, créer des liens, la sélection multiple, l'état contrôlé et le redimensionnement existent dans A ; en C, il faut les écrire avec leurs gestes tactiles et leur accessibilité, ou migrer plus tard. L'annulation, elle, manque dans les deux cas, et le clavier d'édition est à écrire dans les deux cas. **Ce qui n'a pas changé** : le clavier itinérant de la maquette contredit les comportements par défaut de React Flow et doit être écrit à la main (en V1 : nœuds non déplaçables ni connectables, focus propre) ; le poids (environ 104 ko gzip contre 16 ko) et l'attribution restent des coûts réels ; `elkjs` pèse trente fois plus et sa double licence demande une lecture juridique, sans que le besoin l'exige encore.
 
@@ -56,6 +58,16 @@ Règles pour que ce verrouillage reste borné :
 - Si la mise en page bloque l'interface à 300 nœuds, la passer dans un Web Worker (seuil à mesurer).
 - La disposition manuelle mêlée à l'automatique n'est pas conçue ici. Dagre ne figeant pas de nœud, il faudra soit tout replacer à la demande, soit ne placer automatiquement que les nœuds sans position enregistrée ; ou s'orienter vers `elkjs`, à instruire alors.
 - La dépendance s'ajoute dans sa propre PR (skill `veille-techno`), après lecture du changelog et `pnpm audit`.
+
+## Conditions de sortie, avant d'adopter la bibliothèque
+`dev-front` vérifie ceci dans une PR d'essai, sans toucher à `main`, et consigne le résultat dans `docs/veille/`. Si une condition échoue, l'ADR est rouvert.
+1. **React 19** : `@xyflow/react` 13.0.3 (pair `react >=18`) fonctionne avec la version de React du projet, sans avertissement ni erreur en développement et au build.
+2. **Rendu serveur dans TanStack Start** : le graphe monté seulement côté navigateur (`ClientOnly`) ne casse ni le rendu serveur ni l'hydratation ; le CSS de la bibliothèque se charge sans saut visible.
+3. **Performance à 300 nœuds et 1 000 liens** (bornes de l'ADR 0005) : durée de la mise en page par dagre, fluidité du zoom et du défilement, sur un appareil mobile modeste. Seuils à fixer par `dev-front` avant la mesure. Au-delà, Web Worker pour la mise en page, ou `onlyRenderVisibleElements`.
+4. **Clavier et lecteur d'écran** : le focus itinérant de la maquette (flèches enfant, parent, frère) s'écrit par-dessus les comportements par défaut ; la faisabilité du clavier d'édition (déplacer, créer un lien, retirer) est établie, ou à défaut son manque est consigné comme un risque. Relire aussi la documentation sur le redimensionnement et la suppression au clavier.
+5. **Dépendances** : versions, licences et `pnpm audit` revérifiés à l'ajout (skill `veille-techno`), dans une PR dédiée.
+
+Rien n'est installé par cet ADR.
 
 ## Ce que l'édition impose, pour que la V1 ne ferme aucune porte
 Sans concevoir l'édition ; ADR 0003 et 0006 ne sont pas modifiés.
