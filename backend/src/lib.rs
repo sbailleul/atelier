@@ -1,6 +1,9 @@
 //! Profil mémoire : allocation-conscious (ADR 0002).
 #![forbid(unsafe_code)]
 
+pub mod github;
+pub mod graph;
+
 use axum::{Json, Router, routing::get};
 use serde::Serialize;
 
