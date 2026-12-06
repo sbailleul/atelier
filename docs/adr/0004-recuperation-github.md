@@ -45,7 +45,7 @@ L'URL saisie n'est **jamais** appelée.
 ### Quota
 - `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s au moins). Pas de nouvelle tentative dans la requête en cours. Les autres `403` rendent la référence `failed`.
 - Tant qu'aucun contenu de workflow racine n'a été reçu : erreur `provider_quota_exhausted` avec `Retry-After`.
-- Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, `quotaResetAt`. Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
+- Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, cause `quota_exhausted`, `quotaResetAt` toujours renseigné (échéance GitHub, ou 60 s à défaut). Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
 
 ### Cache
 En mémoire, borné en octets, partagé entre analyses :

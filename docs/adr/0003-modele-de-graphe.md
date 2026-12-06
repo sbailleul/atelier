@@ -4,7 +4,7 @@
 La V1 (issue #8) ne lit que les workflows GitHub, mais le cadrage prévoit d'autres sources (appels entre API, dépendances fonctionnelles). Le contrat ne doit pas obliger à tout refaire à la deuxième source.
 
 ## Décision
-Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`, `summary` et, après une coupure par quota, `quotaResetAt`. `source` donne la branche analysée et son commit. Le schéma exact est dans `docs/api/openapi.yaml`.
+Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`, `truncationCauses`, `summary` et, après une coupure par quota, `quotaResetAt`. `source` donne la branche analysée et son commit. Le schéma exact est dans `docs/api/openapi.yaml`.
 
 ### Nœuds
 - `id` : chaîne opaque, déterministe, unique dans le document. Le client ne l'analyse pas.
@@ -22,6 +22,8 @@ Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `
 
 La cause est portée par le nœud plutôt que déduite de `issues` : cette liste est plafonnée et son `nodeId` facultatif. Garantir un problème par nœud obligerait à lever le plafond.
 
+`truncationCauses` liste de la même façon les bornes atteintes : `quota_exhausted`, `timeout`, `depth_limit`, `node_limit`, `edge_limit`, `entrypoint_limit`, `request_limit`. Vide si et seulement si `truncated` est faux, cumulable. Le front n'a rien à déduire de `issues`. `quotaResetAt` est toujours présent avec `quota_exhausted`.
+
 ### Compteurs
 `summary` est calculé par le serveur.
 - `workflows` : nœuds `entrypoint`.
@@ -37,7 +39,7 @@ Un nœud compte une fois, quel que soit le nombre d'appels. Les liens omis n'ent
 - `assumed` : vrai si la cible repose sur une hypothèse (voir plus bas).
 
 ### Identité et cycles
-Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). Une référence relative (`./`, `$/`) hérite, pour cette identité, de la version demandée du fichier qui la déclare : un workflow du dépôt analysé appelé localement est donc le même nœud que le point d'entrée. `version.requested` reste absent pour une référence relative. Un nœud `unknown` est identifié par le texte déclaré. `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
+Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). Une référence relative de job ou `$/` hérite, pour cette identité, de la version demandée du fichier qui la déclare : un workflow du dépôt analysé appelé localement est donc le même nœud que le point d'entrée, et deux fichiers lus à `@v4` et `@v5` donnent deux nœuds. `version.requested` porte cette version héritée, absente seulement pour le dépôt analysé. Un `./` d'étape vise toujours le dépôt analysé, sans héritage. Un nœud `unknown` est identifié par le texte déclaré, qui est aussi son `name`. `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
 
 Le parcours est en largeur, chaque identité est lue une seule fois. Un cycle produit des liens normaux et ne relance aucune lecture. Il n'est pas signalé comme erreur.
 
