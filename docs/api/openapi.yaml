@@ -1,9 +1,12 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.3.0
+  version: 0.5.0
   description: |
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
+    La fonction serveur du front transmet au navigateur le statut, `Problem.code`
+    et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`
+    et `503 busy`, ou l'absence de réponse du back (ADR 0005).
 paths:
   /api/health:
     get:
@@ -30,7 +33,8 @@ paths:
         `generatedAt` donne la date de l'analyse d'origine.
 
         Fermer la connexion n'interrompt pas l'analyse : elle va à son terme et
-        reste comptée (ADR 0005).
+        reste comptée (ADR 0005). Une analyse admise consomme un jeton de débit,
+        même si elle se termine par une erreur.
       parameters:
         - name: X-Client-IP
           in: header
@@ -98,7 +102,11 @@ paths:
 components:
   headers:
     RetryAfter:
-      description: Secondes à attendre avant de réessayer
+      description: |
+        Secondes à attendre avant de réessayer, toujours présent.
+        `rate_limited` : délai avant le prochain jeton du client.
+        `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+        `busy` : 10.
       schema: { type: integer, minimum: 1 }
   schemas:
     AnalysisRequest:
@@ -117,7 +125,7 @@ components:
             refusée reçoit `invalid_repository_url`.
     Graph:
       type: object
-      required: [schemaVersion, source, generatedAt, truncated, summary, nodes, edges, issues]
+      required: [schemaVersion, source, generatedAt, truncated, truncationCauses, summary, nodes, edges, issues]
       properties:
         schemaVersion: { type: integer, const: 1 }
         source: { $ref: "#/components/schemas/Source" }
@@ -125,20 +133,41 @@ components:
         truncated:
           type: boolean
           description: Vrai si une borne, le délai ou le quota a interrompu le parcours
+        truncationCauses:
+          type: array
+          uniqueItems: true
+          description: |
+            Causes de la coupure, vide si et seulement si `truncated` est faux.
+            Plusieurs causes peuvent se cumuler. Liste ouverte : `quota_exhausted`,
+            `timeout`, `depth_limit`, `node_limit`, `edge_limit`, `entrypoint_limit`,
+            `request_limit`. Indépendant du plafond de `issues`. `issue_limit` n'en fait pas partie : ce plafond ne retire rien du graphe.
+          items: { type: string }
         quotaResetAt:
           type: string
           format: date-time
           description: |
-            Présent seulement si le quota GitHub a interrompu l'analyse
-            (problème `quota_exhausted`) : date à partir de laquelle réessayer.
+            Toujours présent si `truncationCauses` contient `quota_exhausted`
+            (GitHub, ou 60 s à défaut d'échéance), absent sinon : date à partir
+            de laquelle réessayer.
         summary: { $ref: "#/components/schemas/Summary" }
         nodes:
           type: array
           maxItems: 300
+          description: |
+            Ordre garanti : parcours en largeur depuis les points d'entrée. Les
+            points d'entrée viennent d'abord, par `path` croissant ; les nœuds de
+            chaque niveau suivent l'ordre de première découverte, les cibles d'un
+            même nœud étant visitées par `namespace`, `path` puis `version.requested`
+            croissants. Un nœud atteint par deux chemins garde sa première place.
           items: { $ref: "#/components/schemas/Node" }
         edges:
           type: array
           maxItems: 1000
+          description: |
+            Aucun lien orphelin : `from` et `to` désignent toujours un nœud de `nodes`.
+            Un lien dont une extrémité n'a pas de nœud (borne de nœuds) ou qui dépasse
+            1 000 est omis et compté dans `summary.omitted.edges`. Trié par position
+            de `from` puis de `to` dans `nodes`.
           items: { $ref: "#/components/schemas/Edge" }
         issues:
           type: array
@@ -191,7 +220,7 @@ components:
               type: integer
               minimum: 0
               maximum: 1000
-              description: Liens uniques absents ; 1000 signifie « 1000 ou plus »
+              description: Liens uniques absents, y compris ceux dont une extrémité n'a pas de nœud ; 1000 signifie « 1000 ou plus »
     Source:
       type: object
       required: [provider, name, url, branch, revision]
@@ -208,13 +237,20 @@ components:
       type: object
       required: [id, kind, name, entrypoint, status]
       properties:
-        id: { type: string, description: Opaque, unique dans le document }
+        id:
+          type: string
+          description: |
+            Opaque, unique dans le document. Dérivé de l'identité du nœud (ADR 0003),
+            donc identique d'une analyse à l'autre tant que ce nœud existe, y compris
+            si le commit a changé. Ne dépend ni de l'ordre ni de la présence d'autres nœuds.
         kind:
           type: string
           description: "Liste ouverte. V1 : `workflow`, `action`, `container-image`, `unknown`"
         name:
           type: string
-          description: Libellé issu du dépôt analysé, texte non fiable
+          description: |
+            Libellé issu du dépôt analysé, texte non fiable. Pour un nœud `unknown`
+            (et une image), la déclaration telle qu'écrite.
         namespace: { type: string, examples: ["example-org/shared"] }
         path: { type: string, examples: [".github/workflows/build.yml"] }
         url: { type: string, format: uri }
@@ -234,15 +270,21 @@ components:
     Version:
       type: object
       properties:
-        requested: { type: string, description: "Le `@ref` tel que déclaré ; absent si local ou point d'entrée" }
+        requested:
+          type: string
+          description: |
+            Le `@ref` déclaré. Pour une référence relative d'un fichier lu à un
+            `@ref` (`./` d'un job, `$/`), le `@ref` de ce fichier, afin que `@v4`
+            et `@v5` restent distincts. Absent pour un point d'entrée et ce qui
+            s'y résout.
         resolved: { type: string, description: SHA du commit lu ; absent si non résolu }
     Edge:
       type: object
       required: [id, from, to, kind, assumed, occurrences]
       properties:
-        id: { type: string }
-        from: { type: string, description: "`id` d'un nœud" }
-        to: { type: string, description: "`id` d'un nœud" }
+        id: { type: string, description: "Dérivé de (`from`, `to`, `kind`), stable comme `Node.id`" }
+        from: { type: string, description: "`id` d'un nœud de `nodes`, toujours présent" }
+        to: { type: string, description: "`id` d'un nœud de `nodes`, toujours présent" }
         kind: { type: string, description: "Liste ouverte. V1 : `calls`, `uses`" }
         assumed: { type: boolean, description: Cible déduite par hypothèse (ADR 0003) }
         occurrences:
