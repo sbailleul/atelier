@@ -37,6 +37,7 @@
     <option value="cached">Rechargement : réponse en cache</option>
     <option value="error">Erreur : quota GitHub atteint</option>
     <option value="partial">Dégradé : référence introuvable</option>
+    <option value="quota">Dégradé : quota atteint en cours d'analyse</option>
   </select></label>
   <button id="play" type="button">Lecture</button>
   <button id="pause" type="button">Pause</button>
@@ -68,7 +69,7 @@ const scenarios = {
   nominal: [...start, ...root,
     [3, 4, "GET références", "En largeur : visibilité, SHA, puis workflow ou action.yml. Chaque identité n'est lue qu'une fois, donc un cycle s'arrête."],
     [4, 3, "contenus", "Le parcours continue jusqu'à épuisement des références ou d'une borne."],
-    [3, 2, "graphe", "Nœuds avec leur cause, liens, compteurs, problèmes et troncature. Le résultat est gardé 5 minutes."],
+    [3, 2, "graphe", "Nœuds avec leur cause, liens, compteurs, causes de troncature et problèmes. Le résultat est gardé 5 minutes."],
     [2, 1, "200 Graph", "Réponse conforme à openapi.yaml."],
     [1, 0, "graphe affiché", "Le front affiche le résultat (exploration : issue #9)."],
   ],
@@ -77,18 +78,26 @@ const scenarios = {
     [2, 1, "200 Graph", "generatedAt donne la date de l'analyse d'origine."],
     [1, 0, "graphe affiché", "Recharger la page réaffiche ce résultat."],
   ],
+  quota: [...start, ...root,
+    [3, 4, "GET référence", "Au moins un workflow racine a été reçu."],
+    [4, 3, "403, reste 0", "Quota épuisé : plus aucun appel avant l'échéance.", true],
+    [3, 3, "nœuds not_analyzed", "Les références restantes sont not_analyzed, reason quota_exhausted ; truncationCauses contient quota_exhausted.", true],
+    [3, 2, "graphe partiel", "truncated vrai, quotaResetAt renseigné, summary.missing compte ce qui manque."],
+    [2, 1, "200 Graph", "Pas d'erreur : un graphe partiel avec avertissement. Il n'est pas mis en cache."],
+    [1, 0, "graphe + alerte", "L'avertissement cite le quota et l'heure de reprise."],
+  ],
   error: [...start,
     [3, 4, "GET dépôt", "Première requête vers GitHub."],
     [4, 3, "403, reste 0", "Quota épuisé. Plus aucun appel avant l'échéance annoncée.", true],
-    [3, 2, "quota épuisé", "Rien n'a été lu : pas de graphe partiel possible.", true],
-    [2, 1, "503 + Retry-After", "code : provider_quota_exhausted. Un dépôt introuvable (404) ou sans workflow (422) suit le même chemin d'erreur explicite.", true],
-    [1, 0, "message clair", "Le visiteur sait quand réessayer.", true],
+    [3, 2, "quota épuisé", "Aucun workflow racine reçu : pas de graphe partiel possible. L'analyse admise a consommé un jeton de débit.", true],
+    [2, 1, "503 + Retry-After", "code : provider_quota_exhausted, Retry-After en secondes (60 au moins). Un dépôt introuvable (404) ou sans workflow (422) suit le même chemin d'erreur explicite.", true],
+    [1, 0, "message clair", "La fonction serveur du front transmet statut, code et retryAfter au navigateur : le visiteur voit l'heure de reprise. Aucune relance automatique.", true],
   ],
   partial: [...start, ...root,
     [3, 4, "GET référence", "Lecture d'une action ou d'un workflow d'un autre dépôt public."],
     [4, 3, "404", "La référence est introuvable (ou privée).", true],
     [3, 3, "nœud failed", "Le nœud est marqué failed, reason not_found, et compté dans summary.missing ; le parcours continue.", true],
-    [3, 2, "graphe + issues", "Le reste du graphe est complet."],
+    [3, 2, "graphe + issues", "Le reste du graphe est complet ; truncated reste faux."],
     [2, 1, "200 Graph", "Le graphe n'échoue pas à cause d'une référence."],
     [1, 0, "graphe + alerte", "La référence en échec est visible."],
   ],
