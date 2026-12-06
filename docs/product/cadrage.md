@@ -1,6 +1,6 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : validé.
+Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.5.0).
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
@@ -13,7 +13,7 @@ Comprendre l'ensemble des workflows GitHub d'un dépôt.
 
 1. L'utilisateur saisit l'URL d'un dépôt.
 2. Le service analyse ses workflows et les dépendances réutilisables (workflows et actions).
-3. L'utilisateur explore le graphe : zoom, recherche, filtres, détail d'un nœud.
+3. L'utilisateur explore le graphe, affiché par défaut sur toutes les largeurs, mobile compris : zoom, recherche, filtres, détail d'un nœud. La vue en liste, équivalente et accessible, est à une bascule du graphe. En V1, le graphe est en lecture seule.
 4. Il copie un lien partageable.
 
 Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; pas de compte ; lien partageable.
@@ -23,20 +23,21 @@ Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; p
 - Les références vers d'autres dépôts publics apparaissent avec leur version (`@ref`).
 - Une référence illisible ou introuvable est signalée sans faire échouer le graphe ; un cycle ne bloque pas l'analyse.
 - Dépôt introuvable, sans workflow, ou quota atteint sans rien avoir lu : message clair. Quota atteint en cours d'analyse : graphe partiel avec avertissement.
-- Le lien partageable réaffiche le même graphe.
+- Le lien partageable réaffiche le même document de graphe (mêmes nœuds et liens), pas forcément la même disposition.
+- Le graphe est la vue par défaut ; sa lisibilité est mesurée à 300 nœuds et 1 000 liens.
 - Utilisable au clavier, avec une vue en liste équivalente au graphe (WCAG 2.2 AA).
 
 ## Hypothèses à confirmer
 - Dépôts **publics uniquement** (le privé demanderait une connexion GitHub).
 - Analyse limitée aux dépendances déclarées dans les YAML, sans exécution de code.
-- Le lien désigne un instantané, non modifiable.
+- Le lien désigne un instantané non modifiable : vrai pour la V1 seulement. Après la V1, un lien désigne un graphe que l'utilisateur peut modifier (voir « Après la V1 »). Effet sur le stockage : l'instantané V1 est écrit une fois et lu seul ; avec l'édition, le serveur conserve aussi les modifications rattachées au lien, qui devient un document vivant. Effet sur la durée de conservation : la question ouverte porte alors sur un document modifié, pas seulement sur un instantané ; une expiration doit être repoussée ou non à chaque modification, et le lien sans compte devient l'unique moyen d'accès, donc de suppression. À trancher avant l'édition.
 
 ## Hors périmètre V1
-Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection de problèmes, comptes, dépôts privés, édition du graphe.
+Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection de problèmes, comptes, dépôts privés. L'édition du graphe reste hors V1, mais elle est prévue ensuite (voir « Après la V1 »).
 
 ## À prévoir malgré tout
 - Le modèle de graphe (nœuds, liens typés) ne doit pas être propre à GitHub.
-- Stockage des instantanés : durée de conservation et suppression à définir.
+- Stockage des instantanés : durée de conservation et suppression à définir ; l'édition après la V1 ajoutera des modifications à conserver.
 - Service public : limitation de débit, bornes sur la taille et la profondeur d'analyse.
 - Quota de l'API GitHub.
 
@@ -50,10 +51,24 @@ Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection 
 - L'adresse de la page de résultat contient le dépôt analysé.
 - Thème sombre selon le système, sans bascule.
 
+## Après la V1
+Décidé : le graphe n'est pas en lecture seule à terme. Après la V1, qui reste en lecture seule, l'utilisateur pourra :
+- modifier la disposition ;
+- annoter un nœud (renommer, note, couleur, étiquette) ;
+- ajouter ou retirer des nœuds et des liens ;
+- modifier les données d'un nœud analysé.
+
+Les modifications sont conservées dans le lien partagé, par stockage côté serveur, sans compte.
+
+Pas encore cadré : le détail de l'édition (UX, contrat d'API, distinction entre donnée analysée et donnée modifiée, conflits entre éditeurs d'un même lien, qui peut modifier un lien, retour à l'analyse d'origine). Il reste à faire avec l'ux-designer et l'architecte. Suivi : issue « Éditer le graphe après la V1 ».
+
+Conséquences déjà connues : le modèle de graphe et l'ADR sur les instantanés ([ADR 0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md)) supposent un lien en lecture seule et un client qui n'envoie jamais le graphe ; ils seront à revoir. Le choix de la bibliothèque de rendu (ADR 0007, PR #19) est à décider et devra tenir compte de l'édition.
+
 ## Questions ouvertes
 - Nom du produit.
-- Combien de temps conserver un lien partagé ?
+- Combien de temps conserver un lien partagé, désormais modifiable après la V1 ?
 - Où héberger le service ?
+- Bibliothèque de rendu du graphe : à décider (ADR 0007, PR #19, en révision).
 
 ## Découpage proposé
 1. Analyse d'un dépôt et API du graphe (architecte, dev-back).
