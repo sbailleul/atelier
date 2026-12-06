@@ -16,7 +16,7 @@ Son adresse est `/analyse?repo=<owner>/<repo>` (`%2F` équivaut à `/`). L'ouvri
 - L'analyse est demandée par le navigateur une fois la page chargée, via une fonction serveur en `POST`. Jamais pendant le rendu serveur ni dans un `loader` de route : un préchargement de lien ou un robot sans JavaScript ne doit rien consommer.
 
 ### Fonction serveur du front
-Le navigateur n'appelle pas le back. La fonction serveur rend au navigateur soit le graphe, soit un échec `{ status, code, retryAfter? }` : le statut HTTP du back, `Problem.code` et `Retry-After` en secondes. Elle le fait pour tous les échecs et au minimum pour `429`, `503 provider_quota_exhausted` et `503 busy`, qui portent toujours `Retry-After`. Si le back ne répond pas (délai de 35 s, connexion refusée), l'échec n'a ni statut ni code. Elle ne relance jamais d'elle-même.
+Le navigateur n'appelle pas le back. La fonction serveur rend au navigateur soit le graphe, soit un échec `{ status, code, retryAfter? }` : le statut HTTP du back et `Problem.code`, plus `retryAfter` en secondes. `retryAfter` n'est présent que si le back a envoyé `Retry-After`, soit `429` et les deux `503` (qui le portent toujours) ; il est absent des autres échecs. Si le back ne répond pas (délai de 35 s, connexion refusée), l'échec n'a ni statut ni code. Elle ne relance jamais d'elle-même.
 
 ### Cache des résultats
 - En mémoire, borné en octets, clé `owner/repo` en minuscules (sans `.git`), durée de 5 minutes à partir de la fin de l'analyse.

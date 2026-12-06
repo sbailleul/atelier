@@ -7,7 +7,7 @@ La V1 (issue #8) ne lit que les workflows GitHub, mais le cadrage prévoit d'aut
 Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`, `truncationCauses`, `summary` et, après une coupure par quota, `quotaResetAt`. `source` donne la branche analysée et son commit. Le schéma exact est dans `docs/api/openapi.yaml`.
 
 ### Nœuds
-- `id` : chaîne opaque, déterministe, unique dans le document. Le client ne l'analyse pas.
+- `id` : chaîne opaque, unique dans le document, dérivée de l'identité du nœud (voir plus bas) : identique d'une analyse à l'autre tant que le nœud existe, même si le commit a changé. Le client ne l'analyse pas.
 - `kind` : chaîne ouverte. Valeurs V1 : `workflow`, `action`, `container-image`, `unknown`.
 - `name`, `namespace` (ici `owner/repo`), `path`, `url` (page à ouvrir).
 - `version` : `requested` (le `@ref` tel qu'écrit), `resolved` (SHA du commit lu).
@@ -22,7 +22,7 @@ Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `
 
 La cause est portée par le nœud plutôt que déduite de `issues` : cette liste est plafonnée et son `nodeId` facultatif. Garantir un problème par nœud obligerait à lever le plafond.
 
-`truncationCauses` liste de la même façon les bornes atteintes : `quota_exhausted`, `timeout`, `depth_limit`, `node_limit`, `edge_limit`, `entrypoint_limit`, `request_limit`. Vide si et seulement si `truncated` est faux, cumulable. Le front n'a rien à déduire de `issues`. `quotaResetAt` est toujours présent avec `quota_exhausted`.
+`truncationCauses` liste de la même façon les bornes atteintes : `quota_exhausted`, `timeout`, `depth_limit`, `node_limit`, `edge_limit`, `entrypoint_limit`, `request_limit`. Vide si et seulement si `truncated` est faux, cumulable. Le front n'a rien à déduire de `issues`. `issue_limit` n'en fait pas partie : le plafond des problèmes ne retire rien du graphe, `summary` reste exact. `quotaResetAt` est toujours présent avec `quota_exhausted`.
 
 ### Compteurs
 `summary` est calculé par le serveur.
@@ -33,8 +33,13 @@ La cause est portée par le nœud plutôt que déduite de `issues` : cette liste
 
 Un nœud compte une fois, quel que soit le nombre d'appels. Les liens omis n'entrent pas dans `missing`.
 
+### Ordre des nœuds
+`nodes` suit le parcours en largeur depuis les points d'entrée : points d'entrée d'abord, par `path` croissant ; puis chaque niveau dans l'ordre de première découverte, les cibles d'un nœud étant visitées par `namespace`, `path` puis `version.requested` croissants. Le résultat ne dépend que du contenu lu : deux analyses des mêmes fichiers donnent le même ordre. Le front s'en sert pour l'ordre de la liste, du DOM et du clavier sans le recalculer.
+
 ### Liens
 - `from`, `to`, `kind` (chaîne ouverte ; V1 : `calls` pour un workflow réutilisable, `uses` pour une action ou une image).
+- `from` et `to` désignent toujours un nœud présent dans `nodes`. Un lien dont l'extrémité n'a pas de nœud est omis et compté dans `summary.omitted.edges`.
+- Ordre : trié par position de `from` puis de `to` dans `nodes`.
 - `occurrences` : emplacements de la déclaration (`jobs.build.steps[2]`). Un seul lien par triplet (`from`, `to`, `kind`).
 - `assumed` : vrai si la cible repose sur une hypothèse (voir plus bas).
 
