@@ -7,7 +7,7 @@ La V1 (issue #8) ne lit que les workflows GitHub, mais le cadrage prévoit d'aut
 Le graphe est un document autonome : `schemaVersion`, `source`, `generatedAt`, `nodes`, `edges`, `issues`, `truncated`, `truncationCauses`, `summary` et, après une coupure par quota, `quotaResetAt`. `source` donne la branche analysée et son commit. Le schéma exact est dans `docs/api/openapi.yaml`.
 
 ### Nœuds
-- `id` : chaîne opaque, unique dans le document, dérivée de l'identité du nœud (voir plus bas) : identique d'une analyse à l'autre tant que le nœud existe, même si le commit a changé. Le client ne l'analyse pas.
+- `id` : chaîne opaque, unique dans le document, dérivée de l'identité du nœud (voir plus bas ; en pratique une empreinte SHA-256 tronquée à 128 bits, préfixée `n` pour un nœud et `e` pour un lien, dont le client ne dépend pas) : identique d'une analyse à l'autre tant que le nœud existe, même si le commit a changé. Le client ne l'analyse pas.
 - `kind` : chaîne ouverte. Valeurs V1 : `workflow`, `action`, `container-image`, `unknown`.
 - `name`, `namespace` (ici `owner/repo`), `path`, `url` (page à ouvrir).
 - `version` : `requested` (le `@ref` tel qu'écrit), `resolved` (SHA du commit lu).
@@ -44,7 +44,7 @@ Un nœud compte une fois, quel que soit le nombre d'appels. Les liens omis n'ent
 - `assumed` : vrai si la cible repose sur une hypothèse (voir plus bas).
 
 ### Identité et cycles
-Un nœud est identifié par (fournisseur, espace de noms, chemin, version demandée). Une référence relative de job ou `$/` hérite, pour cette identité, de la version demandée du fichier qui la déclare : un workflow du dépôt analysé appelé localement est donc le même nœud que le point d'entrée, et deux fichiers lus à `@v4` et `@v5` donnent deux nœuds. `version.requested` porte cette version héritée, absente seulement pour le dépôt analysé. Un `./` d'étape vise toujours le dépôt analysé, sans héritage. Un nœud `unknown` est identifié par le texte déclaré, qui est aussi son `name`. `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
+Un nœud est identifié par (fournisseur, type `kind`, espace de noms, chemin, version demandée) ; pour une image de conteneur et un nœud `unknown`, par le type et le texte déclaré. Le type en fait partie, pour qu'un workflow et une action au même chemin ne se confondent jamais. La casse de `owner/repo` n'est pas normalisée : on montre ce qui est déclaré, donc `Actions/Checkout` et `actions/checkout` font deux nœuds. Une référence relative de job ou `$/` hérite, pour cette identité, de la version demandée du fichier qui la déclare : un workflow du dépôt analysé appelé localement est donc le même nœud que le point d'entrée, et deux fichiers lus à `@v4` et `@v5` donnent deux nœuds. `version.requested` porte cette version héritée, absente seulement pour le dépôt analysé. Un `./` d'étape vise toujours le dépôt analysé, sans héritage. Un nœud `unknown` est identifié par le texte déclaré, qui est aussi son `name`. `@v4` et `@v5` font deux nœuds ; deux noms qui pointent le même commit aussi, car on montre ce qui est déclaré. Un workflow du dépôt analysé appelé aussi par `owner/repo/...@main` apparaît donc deux fois : les deux contenus peuvent différer.
 
 Le parcours est en largeur, chaque identité est lue une seule fois. Un cycle produit des liens normaux et ne relance aucune lecture. Il n'est pas signalé comme erreur.
 
@@ -55,7 +55,8 @@ Le parcours est en largeur, chaque identité est lue une seule fois. Un cycle pr
 | `$/chemin` (sans `@ref`) | même dépôt et même commit que le fichier qui déclare |
 | `./chemin` au niveau d'un job | même dépôt et même commit que le fichier qui déclare |
 | `./chemin` au niveau d'une étape | dépôt analysé, `assumed: true` |
-| `docker://image` | nœud `container-image`, jamais téléchargé |
+| `docker://image` (dans une étape) | nœud `container-image`, jamais téléchargé |
+| `docker://image` au niveau d'un job | nœud `unknown` en `failed`, problème `invalid_reference` (forme inconnue à cet endroit) |
 | expression `${{ }}` ou forme inconnue | nœud `unknown` en `failed`, problème `invalid_reference` |
 
 `./` dans une étape se résout par rapport à l'espace de travail du job, dont le contenu dépend de ce qui a été extrait : sans exécuter le workflow, on suppose le dépôt analysé.
