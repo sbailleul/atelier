@@ -62,13 +62,12 @@ Les modifications sont conservées dans le lien partagé, par stockage côté se
 
 Pas encore cadré : le détail de l'édition (UX, contrat d'API, distinction entre donnée analysée et donnée modifiée, conflits entre éditeurs d'un même lien, qui peut modifier un lien, retour à l'analyse d'origine). Il reste à faire avec l'ux-designer et l'architecte. Suivi : issue « Éditer le graphe après la V1 ».
 
-Conséquences déjà connues : le modèle de graphe et l'ADR sur les instantanés ([ADR 0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md)) supposent un lien en lecture seule et un client qui n'envoie jamais le graphe ; ils seront à revoir. Le choix de la bibliothèque de rendu (ADR 0007, PR #19) est à décider et devra tenir compte de l'édition.
+Conséquences déjà connues : le modèle de graphe et l'[ADR 0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md) supposent un lien en lecture seule ; ils seront à revoir. « Le client n'envoie jamais le graphe » reste vrai pour le graphe analysé, mais pas pour la couche de modifications, que l'[ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md) place séparée du graphe analysé, avec des `id` dérivés. Rendu : ADR 0007, option A (`@xyflow/react` + `@dagrejs/dagre`), acceptée, sous conditions de sortie à vérifier par le dev-front.
 
 ## Questions ouvertes
 - Nom du produit.
 - Combien de temps conserver un lien partagé, désormais modifiable après la V1 ?
 - Où héberger le service ?
-- Bibliothèque de rendu du graphe : à décider (ADR 0007, PR #19, en révision).
 
 ## Découpage proposé
 1. Analyse d'un dépôt et API du graphe (architecte, dev-back).
