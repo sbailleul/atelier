@@ -8,19 +8,22 @@ L'issue #8 exclut l'interface d'exploration : cette maquette prépare le front (
 
 ## Ce qui est dans #8 et dans #9
 
-| Sujet | Conçu ici (prépare #9) | Reste à #9 | Reste à #10 |
-|---|---|---|---|
-| Vue du résultat | graphe par défaut sur desktop, liste équivalente, bascule Graphe / Liste | | |
-| Graphe | nœuds typés, liens typés, points d'entrée, non analysés avec cause, cycles, résultat partiel | | |
-| Interaction | sélection d'un nœud, détail minimal, clavier, alternative textuelle, Zoom +, Zoom −, Ajuster, déplacement par clavier et boutons | | |
-| Zoom avancé | | molette, pincement, minicarte, zoom sur la sélection | |
-| Recherche et filtres | | tout | |
-| Détail enrichi | | occurrences, chemin du fichier source, chaîne complète d'appel | |
-| Partage | | | lien d'instantané |
-| Contrat d'API | consomme `nodes`, `edges`, `summary` tels quels ; aucune mise en page côté serveur | | |
+| Sujet | Conçu dans cette passation | Issue qui le livre |
+|---|---|---|
+| Vue du résultat : graphe par défaut partout, liste équivalente, bascule | oui | #9 |
+| Graphe : nœuds typés, liens typés, points d'entrée, non analysés avec cause, cycles, résultat partiel | oui | #9 |
+| Sélection, détail minimal, clavier, alternative textuelle | oui | #9 |
+| Zoom + / −, Ajuster, flèches de déplacement, gestes à deux doigts | oui | #9 |
+| Comportement des grands graphes (jusqu'à 300 nœuds) | oui, critères mesurables à vérifier | #9 |
+| Zoom avancé (molette fine, minicarte, zoom sur la sélection) | non | #9 |
+| Recherche et filtres | non | #9 |
+| Détail enrichi (occurrences, fichier source, chaîne d'appel) | non | #9 |
+| Lien d'instantané | non | #10 |
+| Contrat d'API : `nodes`, `edges`, `summary`, `truncationCauses` tels quels, aucune position | consommé | #8 |
+| Fonction serveur du front (POST, relais de `retryAfter`) | décrite dans l'ADR 0005 | #9 |
 
 Ce qui change pour les issues :
-- **#8** (API et contrat) : rien de plus que les champs listés dans « Besoins de données ».
+- **#8** (API et contrat) : rien de plus que les champs listés dans « Besoins de données » ; la fonction serveur du front est assignée à #9.
 - **#9** : sa vue en liste n'est plus la vue principale mais l'équivalent du graphe ; elle gagne la bascule, la sélection synchronisée (« Voir dans la liste ») et la bibliothèque de rendu proposée plus bas. Ses critères d'acceptation « graphe, détail d'un nœud, clavier » sont à confronter à ce document avant développement.
 
 ## Parcours
@@ -89,8 +92,9 @@ Mobile : 360 px. Desktop : 1280 px, contenu centré sur 720 px.
 | Image de conteneur et référence inconnue (liste) | [23](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=6-253) | |
 | Graphe, succès | [26](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-346) | [24](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-221) |
 | Graphe, partiel, nœud non analysé sélectionné | [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400) | [25](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-276) |
+| Graphe, 300 nœuds, petit écran | [28](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=12-333) | |
 
-Les écrans de liste 08, 09, 13, 22 et 23 montrent l'onglet « Liste » sélectionné : ils sont l'équivalent accessible du graphe. Les écrans 24 à 27 montrent l'onglet « Graphe ». Les mises en page de 24 et 25 comptent 1280 px de large, contenu à 1200 px (le graphe a besoin de la largeur ; le reste de l'application reste centré sur 720 px).
+Les écrans de liste 08, 09, 13, 22 et 23 montrent l'onglet « Liste » sélectionné : ils sont l'équivalent accessible du graphe. Les écrans 24 à 28 montrent l'onglet « Graphe », ouvert par défaut sur toutes les largeurs. Les mises en page de 24 et 25 comptent 1280 px de large, contenu à 1200 px (le graphe a besoin de la largeur ; le reste de l'application reste centré sur 720 px).
 
 Les écrans d'erreur sans version desktop suivent la mise en page de 12 et 16.
 
@@ -131,18 +135,27 @@ Limites du fichier Figma (plan Starter, un seul mode par collection) : le thème
 | `Alert` | erreur, avertissement, information | titre et message |
 | `DependencyItem` | ok, introuvable, illisible, cycle, limite atteinte, image, non reconnue | `<li>` : référence, type, `@ref`, origine, statut en texte |
 | `GraphNode` | normal, point d'entrée, non analysé, image | `<button>` focusable, 176 px de large, contour épais bleu (entrée), tireté ambre (non analysé), pointillé gris (image), cause écrite |
-| `ViewTabs` | graphe, liste | `role="tablist"`, deux `role="tab"`, 48 px de haut, indicateur sous l'onglet actif |
+| `ViewTabs` | graphe (par défaut), liste | `role="tablist"`, deux `role="tab"`, 48 px de haut, indicateur sous l'onglet actif |
 
 Dessinés hors composants : le bouton secondaire « Annuler » (bord `--color-input`), les liens soulignés, les groupes de workflow et la barre de progression.
 
 ## Vue graphe
 
-### Choix de vue par défaut
-- **Desktop (largeur de 768 px et plus)** : onglet « Graphe » ouvert.
-- **Mobile (moins de 768 px)** : onglet « Liste » ouvert. Un graphe de plusieurs dizaines de nœuds ne tient pas dans 328 px ; le déplacer au doigt entre en conflit avec le défilement de la page, et chaque geste de déplacement doit avoir une alternative (WCAG 2.2, 2.5.7). Le graphe reste à un toucher, onglet « Graphe » ([26](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-346), [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400)), avec les boutons Zoom + / Zoom − / Ajuster de 48 px.
-- Le choix de l'utilisateur est conservé dans la visite (mémoire), pas entre deux visites.
+### Vue par défaut
+Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La liste est l'équivalent accessible, à un toucher (onglet « Liste », 48 px de haut). Le choix de l'utilisateur est conservé dans la visite (mémoire), pas entre deux visites. Aucun repli automatique vers la liste, quelle que soit la taille du graphe.
 
-### Contenu du graphe
+### Graphe sur petit écran (360 px)
+Écrans [26](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-346), [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400) et [28](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=12-333).
+
+- **Conflit défilement / déplacement** : un doigt fait défiler la page (`touch-action: pan-y` sur le graphe, pas de piège de défilement). Deux doigts déplacent et zooment le graphe. Une ligne d'aide le dit sous le graphe.
+- **Alternatives sans geste (WCAG 2.5.7, 2.5.1)** : boutons Zoom +, Zoom −, Ajuster, et quatre flèches de déplacement (←, ↑, ↓, →), toutes à un seul pointeur et sans glisser. Mêmes commandes au clavier. Elles sont aussi présentes sur desktop (écrans 24 et 25), où le glisser à la souris reste possible.
+- **Tailles de cible (2.5.8)** : boutons de commande de 48 px ; nœuds de 60 px de haut au zoom 1 ; zoom minimal 0,4 pour qu'un nœud reste à 24 px de haut au moins. Sous 0,6, seul le nom est affiché (le type et la version sont dans le détail).
+- **Hauteur du graphe** : la plus petite de 70 % de la hauteur de la fenêtre et 480 px, minimum 360 px, pour que la page reste défilable autour.
+- **Sélection** : toucher un nœud le sélectionne et le recentre dans la partie haute du graphe ; le détail est une carte sous le graphe, amenée dans la vue (sans animation si `prefers-reduced-motion`). Le nœud sélectionné n'est jamais masqué par la carte.
+- **Grand nombre de nœuds (jusqu'à 300)** : à zoom 0,4, 300 nœuds de 176 px ne tiennent pas dans 328 px. « Ajuster » cadre les points d'entrée et leur premier niveau à 0,6 au moins, et n'essaie pas de tout faire tenir. Un bandeau d'information « Grand graphe : {n} nœuds » dit qu'une partie seulement tient à l'écran et renvoie vers « Ouvrir la liste » (écran 28). Au-delà d'environ 150 nœuds, seuls les nœuds visibles sont rendus dans le DOM, sans perdre l'ordre de tabulation (focus itinérant).
+- **Critères d'acceptation pour #9, à mesurer** (cible : mobile milieu de gamme et poste courant) : mise en page de 300 nœuds et 1 000 liens en moins d'une seconde, sans bloquer la saisie ; déplacement et zoom fluides (60 images par seconde visées, 30 au pire) ; focus clavier visible et jamais masqué à 300 nœuds ; « Ajuster » donne un cadrage lisible (nœuds à 0,6 au moins) ; aucune perte d'information entre graphe et liste. Aucun de ces chiffres n'est mesuré à ce jour.
+
+### Contenu du graphe### Contenu du graphe
 - **Nœuds** : un par entrée de `nodes` (workflow, action, image de conteneur, inconnu, `kind` futur : style par défaut). Lignes : type et point d'entrée (« Point d'entrée »), nom, dépôt et version, statut écrit si le nœud n'est pas `analyzed`.
 - **Points d'entrée** : contour épais et mention « Point d'entrée » ; jamais la couleur seule.
 - **Non analysés** : contour tireté et cause écrite (« Introuvable », « Illisible », « Non analysé : limite atteinte », « Référence non reconnue »). Une image (`not_followed`) est neutre : contour pointillé, « Contenu non analysé : image de conteneur », sans compter comme manque.
@@ -153,7 +166,8 @@ Dessinés hors composants : le bouton secondaire « Annuler » (bord `--color-in
 
 ### Sélection et détail minimal
 - Cliquer ou activer (Entrée, Espace) un nœud le sélectionne : anneau de 2 px décalé de 2 px. Un second clic ou Échap désélectionne.
-- Détail minimal ([25](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-276), [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400)) : nom, type, dépôt et version demandée, statut avec cause en toutes lettres, « Appelé par », « Appelle », lien « Ouvrir sur GitHub (nouvel onglet) » si `url` existe, lien « Voir dans la liste ».
+- Détail minimal ([25](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-276), [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400)) : nom, type, dépôt et version demandée, statut avec cause en toutes lettres, « Appelé par », « Appelle » (déduits de `edges`), lien « Ouvrir sur GitHub (nouvel onglet) » si `url` existe, lien « Voir dans la liste ».
+- Si `summary.omitted.edges` > 0, « Appelé par » et « Appelle » peuvent être incomplets : le détail ajoute « D'autres liens peuvent manquer. » sous ces deux lignes.
 - Desktop : panneau de 324 px à droite du graphe. Mobile : carte sous le graphe, amenée dans la vue.
 - Sans sélection : « Sélectionnez un nœud (clic ou Entrée) pour voir son détail. »
 - « Voir dans la liste » ouvre l'onglet Liste, déplie le groupe concerné et place le focus sur la première occurrence du nœud.
@@ -162,8 +176,8 @@ Dessinés hors composants : le bouton secondaire « Annuler » (bord `--color-in
 ### Clavier
 - Une seule étape de Tab pour entrer dans le graphe (focus itinérant : un seul nœud a `tabindex="0"`), une pour en sortir ; puis les commandes de zoom, puis le détail.
 - Dans le graphe : → premier enfant (cible d'un lien sortant), ← parent, ↑ et ↓ nœud frère précédent ou suivant, Début et Fin premier et dernier nœud, Entrée ou Espace sélectionne, Échap ferme le détail et garde le focus sur le nœud.
-- `+`, `-` et `0` zooment, dézooment et ajustent ; les boutons font de même. Le déplacement du cadre suit le focus ; aucun déplacement n'est exigé à la souris ou au doigt.
-- L'ordre des nœuds dans le DOM suit celui de la liste (parcours en largeur depuis les points d'entrée).
+- `+`, `-` et `0` zooment, dézooment et ajustent ; les boutons font de même. Le déplacement du cadre suit le focus ; aucun déplacement n'est exigé à la souris ou au doigt (flèches à l'écran).
+- L'ordre des nœuds (DOM, tabulation, liste) est calculé par le front, car le contrat n'en garantit aucun : parcours en largeur depuis les points d'entrée triés par chemin, voisins triés par nom, puis par `kind`, `namespace`, `path` et `version.requested`. Le même document donne donc toujours le même ordre.
 - Anneau de focus 2 px, jamais masqué par le panneau de détail ni les commandes (WCAG 2.4.11). Nœuds de 60 px de haut au moins, boutons de 48 px (2.5.8).
 - `prefers-reduced-motion` : le cadre se déplace sans animation.
 
@@ -175,7 +189,7 @@ Dessinés hors composants : le bouton secondaire « Annuler » (bord `--color-in
 - Le détail est une région `aria-live="polite"` : la sélection annonce le nom et le statut, sans déplacer le focus.
 
 ### Mise en page et bibliothèque
-- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position ; 300 nœuds et 1 000 liens se placent en quelques centaines de millisecondes (à mesurer), si besoin dans un Web Worker. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
+- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont triés comme ci-dessus avant la mise en page pour que le même document donne la même disposition (à vérifier avec dagre, y compris sur des cycles). Le temps de mise en page à 300 nœuds et 1 000 liens est un critère à mesurer (voir « Graphe sur petit écran »), si besoin dans un Web Worker. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
 - **Proposition** : `@xyflow/react` (React Flow) pour le rendu (nœuds en composants React, donc boutons et textes réels, ce qui sert l'accessibilité et le thème) et `@dagrejs/dagre` pour la mise en page en couches, qui tolère les cycles. Alternative : `elkjs`, plus riche, plus lourd. Cytoscape.js et Sigma dessinent en canvas : le texte et le focus ne sont pas des éléments DOM, donc écartés pour l'accessibilité.
 - **Non vérifié sur cette proposition** : maintenance actuelle et dernière version stable, licences des dépendances, taille du paquet envoyé au navigateur, compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (le clavier décrit ci-dessus peut demander du code propre, la navigation par flèches n'étant pas fournie telle quelle), performance mesurée à 300 nœuds. À instruire par l'architecte et le dev-front (veille) avant adoption.
 
@@ -237,18 +251,18 @@ Le champ et un bouton accompagnent chaque erreur. Le titre est le `h1`, l'intert
 | `500 internal_error`, code inconnu | Analyse impossible | Une erreur est survenue | Le service a rencontré une erreur. Votre saisie est conservée. | Réessayer | erreur |
 | Pas de réponse (réseau, délai) | Analyse impossible | Le service ne répond pas | Le service n'a pas répondu. Votre saisie est conservée. | Réessayer | erreur |
 
-Pour les erreurs, heures et délais viennent de `Retry-After` ; l'heure est arrondie à la minute supérieure. Pour un résultat partiel, l'heure vient de `quotaResetAt`. Sans cette valeur : « Réessayez plus tard. » (quota), « Réessayez dans quelques minutes. » (débit), « Réessayez dans quelques instants. » (service occupé). Pas de compte à rebours ; le bouton reste actif.
+Pour les erreurs, heures et délais viennent de `retryAfter` (secondes), relayé par la fonction serveur du front avec le statut et le `code` ; l'heure est arrondie à la minute supérieure. Pour un résultat partiel, l'heure vient de `quotaResetAt`. Sans `retryAfter` (valeur manquante) : « Réessayez plus tard. » (quota), « Réessayez dans quelques minutes. » (débit), « Réessayez dans quelques instants. » (service occupé). Pas de compte à rebours ; le bouton reste actif.
 
 Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
 
 | Cause | Phrase |
 |---|---|
-| Quota atteint en cours d'analyse | Le quota GitHub a été atteint pendant l'analyse. |
-| Autre borne ou délai | Une limite d'analyse a été atteinte. |
+| `truncationCauses` contient `quota_exhausted` | Le quota GitHub a été atteint pendant l'analyse. |
+| `truncationCauses` contient une autre valeur | Une limite d'analyse a été atteinte. |
 | n ≥ 1, sans troncature | {n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans la liste. |
 | n ≥ 1, avec troncature | {n} éléments n'ont pas été analysés et d'autres peuvent manquer. |
 | n = 0, avec troncature | D'autres références peuvent manquer. |
-| Quota, `quotaResetAt` présent | Nouvelle analyse possible après {heure}. |
+| `quota_exhausted` (`quotaResetAt` toujours présent) | Nouvelle analyse possible après {heure}. |
 
 ## Accessibilité (WCAG 2.2 AA)
 
@@ -268,7 +282,7 @@ Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
 1. URL vide, mal formée ou d'un autre hébergeur : erreur sur le champ, aucun appel, adresse inchangée.
 2. Envoi par Entrée : adresse `/analyse?repo=owner/repo`, état « en cours », un seul appel.
 3. Annuler : retour à la saisie, URL conservée, réponse tardive ignorée.
-4. Chaque ligne d'erreur du tableau « Textes » (avec et sans `Retry-After` quand il s'applique ; réponse `500` et absence de réponse distinguées) : bon texte, URL conservée, focus sur le titre, aucune relance automatique.
+4. Chaque ligne d'erreur du tableau « Textes » (avec et sans `retryAfter` quand il s'applique ; réponse `500` et absence de réponse distinguées) : bon texte, URL conservée, focus sur le titre, aucune relance automatique.
 5. Succès : un groupe par workflow, dépendances transitives imbriquées, `@ref` affiché.
 6. Partiel : références introuvable, illisible, non reconnue et limite atteinte ; avertissement et compte exacts. Quota en cours d'analyse. Troncature sans référence en échec (pas de « 0 élément ») ; workflows et dépendances omis comptés dans `{n}` ; heure de reprise de `quotaResetAt`.
 7. Cycle : mention affichée, branche non redéveloppée, aucun avertissement si c'est le seul fait notable.
@@ -278,28 +292,29 @@ Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
 11. `/analyse` sans `repo` ou avec une valeur invalide : écran « Adresse invalide », aucun appel.
 12. Retour arrière pendant et après l'analyse, puis avant : champ prérempli, pas de second appel pour un résultat reçu.
 13. Parcours complet au clavier, repli d'un groupe compris.
-14. Vue par défaut : Graphe à 1280 px, Liste à 360 px ; bascule en un geste, choix conservé dans la visite.
+14. Vue par défaut : Graphe à 1280 px et à 360 px ; bascule en un geste vers la Liste, choix conservé dans la visite, aucun repli automatique.
 15. Graphe : un nœud par entrée de `nodes` ; points d'entrée, non analysés (avec cause) et images distingués sans couleur ; légende visible.
 16. Graphe, résultat partiel : avertissement, nœuds non analysés visibles ; éléments omis absents du graphe mais comptés dans l'avertissement.
 17. Clavier : une étape de Tab pour entrer et une pour sortir, flèches parent, enfant et frères, Entrée sélectionne, Échap ferme le détail, focus jamais perdu ni masqué.
 18. Sélection : détail correct (type, version, cause, « Appelé par », « Appelle »), annonce vocale, « Voir dans la liste » place le focus sur le bon élément.
 19. Alternative textuelle : `aria-label` du graphe et des nœuds ; liens décoratifs ; la liste donne les mêmes nœuds et statuts.
 20. Cycle : lien affiché, mention dans le détail, résultat non partiel.
+21. Petit écran : un doigt fait défiler la page, deux doigts déplacent ; Zoom +, −, Ajuster et les quatre flèches fonctionnent sans glisser ; cibles de 48 px ; zoom limité à 0,4.
+22. 300 nœuds et 1 000 liens sur petit écran : bandeau « Grand graphe », « Ajuster » à 0,6 au moins, rendu des seuls nœuds visibles, critères de temps et de fluidité de « Graphe sur petit écran ».
+23. Liens omis (`summary.omitted.edges` > 0) : le détail signale que d'autres liens peuvent manquer.
 
 ## Besoins de données
 
-Confrontés au contrat (`docs/api/openapi.yaml`, version 0.3.0) :
+Confrontés au contrat `docs/api/openapi.yaml` version 0.4.0 (PR #17) :
 
-- Graphe : `nodes` (`id`, `kind`, `name`, `namespace`, `path`, `url`, `version`, `entrypoint`, `status`, `reason`) et `edges` (`from`, `to`, `kind`, `assumed`) suffisent. Aucune position, aucune couche ni profondeur : la mise en page se fait côté client. `edges[].occurrences` n'est pas utilisé ici (#9).
-- Demandé à l'architecte de confirmer : les `id` sont stables pour une même analyse (sélection, focus, « Voir dans la liste »), et `nodes` et `edges` sont complets pour les nœuds listés (les liens omis sont dans `summary.omitted.edges`, sans détail).
-- Statut et cause : `Node.status` et `Node.reason`. Les images sont `not_analyzed` avec `reason: not_followed`.
-- Compteurs : `summary.workflows`, `dependencies`, `missing`, `omitted.entrypoints`, `omitted.dependencies`. `issues` ne sert à rien à l'écran.
-- Troncature : `truncated`. Heure de reprise du quota : `quotaResetAt`.
+- Graphe : `nodes` (`id`, `kind`, `name`, `namespace`, `path`, `url`, `version`, `entrypoint`, `status`, `reason`) et `edges` (`from`, `to`, `kind`, `assumed`). Aucune position ni profondeur : mise en page côté client. `edges[].occurrences` n'est pas utilisé ici (#9).
+- Statut et cause d'un nœud : `status` et `reason` ; les images sont `not_analyzed` avec `reason: not_followed`.
+- Résultat partiel : `truncated` ou `summary.missing` non nul. Quota : `truncationCauses` contient `quota_exhausted`, et `quotaResetAt` est alors présent ; autre limite : `truncationCauses` contient une autre valeur. Le front ne lit pas `issues`.
+- Compteurs : `summary.workflows`, `dependencies`, `missing`, `omitted.entrypoints`, `omitted.dependencies`, `omitted.edges`.
 - Dépôt : `source.name`, `source.branch`, `source.revision`, `generatedAt`.
-- Erreurs : `Problem.code` (dont `unsupported_host` et `internal_error`) et `Retry-After` (`429`, `503`).
-- Cache de 5 minutes : une réponse en cache ne consomme pas de débit ; `generatedAt` donne la date d'origine.
-- Annulation : l'analyse va à son terme et reste comptée.
-- À faire côté front : le serveur du front doit relayer `Retry-After` au navigateur.
+- Erreurs : statut, `Problem.code` (dont `unsupported_host`, `internal_error`) et `retryAfter` relayés par la fonction serveur du front (ADR 0005) ; l'absence de réponse du back est distincte.
+- Ordre des nœuds : non garanti par le contrat, calculé par le front.
+- Cache de 5 minutes sans décompte de débit ; analyse non interrompue par « Annuler » : décrits dans le contrat et l'ADR 0005, rien à demander.
 
 ## Décisions prises et point ouvert
 
@@ -307,7 +322,7 @@ Appliquées ici ([cadrage](../product/cadrage.md)) : URL complète seulement, br
 
 Ouvert : le nom du produit (« atelier » est provisoire).
 
-Nouvelle décision à valider : le résultat s'affiche d'abord en graphe sur desktop, en liste sur mobile (bascule à un geste).
+Décision de l'utilisateur : le résultat s'affiche d'abord en graphe sur toutes les largeurs, la liste étant l'équivalent accessible à un toucher.
 
 ## Non vérifié
 
@@ -316,5 +331,5 @@ Nouvelle décision à valider : le résultat s'affiche d'abord en graphe sur des
 - Pas de variante de focus pour les liens, `summary` et « Annuler ». Les maquettes ont été relues par capture seulement.
 - Aucune bibliothèque Figma existante recherchée : composants et variables sont locaux au nouveau fichier.
 - Les données des écrans sont fictives.
-- Écrans 24 à 27 (graphe) : relus par capture seulement ; mise en page des nœuds dessinée à la main, pas issue d'un algorithme ; graphe de 7 nœuds, jamais testé à 300 ; pas de version sombre ; pas de maquette de la minicarte, du plein écran ni de l'état de chargement du graphe ; clavier et lecteur d'écran décrits mais non testés.
+- Écrans 24 à 28 (graphe) : relus par capture seulement ; l'écran 28 est une illustration (nœuds à l'échelle approximative, sans texte) ; la lisibilité du graphe à 360 px n'est démontrée par aucun prototype ; conflit défilement/déplacement non testé sur appareil ; mise en page des nœuds dessinée à la main, pas issue d'un algorithme ; graphe de 7 nœuds, jamais testé à 300 ; pas de version sombre ; pas de maquette de la minicarte, du plein écran ni de l'état de chargement du graphe ; clavier et lecteur d'écran décrits mais non testés.
 - Écrans 15 à 23 : relus par capture seulement ; pas de version sombre ni, hors 16, de version desktop. Les écrans ne montrent pas l'adresse du navigateur ; aucun prototype entre écrans.
