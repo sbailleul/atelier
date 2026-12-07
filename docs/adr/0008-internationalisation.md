@@ -63,16 +63,16 @@ Ordre : **cookie du choix manuel**, puis **`Accept-Language`**, puis **`en`**.
 ## L'API ne porte pas de texte d'interface
 Règle : l'API transmet des codes (`Problem.code`, `Node.reason`, `truncationCauses`, `Issue.code`) et des valeurs (`summary`, `quotaResetAt`, `Retry-After`) ; **le front écrit tous les textes** et prévoit un message par défaut pour un code inconnu.
 
-Constat au 2026-12-07, sur `backend/` de `main` et le contrat 0.5.0, avec la correction faite par la version 0.6.0 :
+État du contrat (0.6.0 et suivantes) et du back :
 
 | Champ | État | Conduite |
 |---|---|---|
-| `Issue.message` | **retiré du contrat (0.6.0)** ; le code le remplit encore en français (`backend/src/graph/explore.rs`, `cause_message`, `failure_message`) | le front ne l'affiche jamais ; `dev-back` le retire en tranche 3 (le nom se retrouve par `nodeId`) |
-| `Problem.title` | obligatoire au contrat ; aucune route ne le produit encore | le garder comme libellé de diagnostic en anglais, fixe par `code`, jamais affiché |
+| `Issue.message` | retiré du contrat (0.6.0) et du code | le front écrit le texte d'après `code` ; le nom se retrouve par `nodeId` |
+| `Problem.title` | obligatoire au contrat ; fixe par `code` | le garder comme libellé de diagnostic en anglais, fixe par `code`, jamais affiché |
 | `Problem.detail` | facultatif | ne pas l'émettre ; jamais affiché |
 | `Node.name`, `Source.branch`, `occurrences[].location` | données du dépôt | affichées telles quelles, non traduites |
 
-Le code n'est pas modifié ici. **Pour `dev-back`** : ne pas ajouter de texte destiné au visiteur ; en **tranche 3**, mettre le code en conformité avec le contrat 0.6.0 (retirer `message` d'`Issue`, `cause_message` et `failure_message`) et produire `Problem` avec un `title` anglais fixe, sans `detail`. D'ici là, un `message` en trop ne casse aucun client, qui l'ignore.
+**Pour `dev-back`** : ne pas ajouter de texte destiné au visiteur ; `Problem` garde un `title` anglais fixe, sans `detail`.
 
 ## Conséquences
 - Pas de dépendance nouvelle ; un peu de code à nous (négociation, contexte, pluriels) avec ses tests.
