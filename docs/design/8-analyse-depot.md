@@ -247,7 +247,7 @@ Les nombres viennent de `summary`, calculés par le serveur. Le front ne compte 
 
 ## Langues
 
-La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/2dd74b2bcc0ac61b935c4668ab69f0ef0109b3d8/docs/adr/0008-internationalisation.md) (accepté) : ce document ne fixe que le comportement attendu.
+La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md) (accepté) : ce document ne fixe que le comportement attendu.
 
 ### Choix de la langue
 - Anglais par défaut. Français si, parmi les langues préférées du navigateur prises dans l'ordre, la première prise en charge est le français (`fr`, `fr-CA`, etc.). Exemples : `de, fr, en` donne le français ; `en-GB, fr` donne l'anglais ; `de` seul donne l'anglais.
@@ -265,7 +265,7 @@ La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/ateli
 ### Attributs `lang`
 - `<html lang="en">` ou `<html lang="fr">`, mis à jour au changement (WCAG 3.1.1). Le front pose aujourd'hui `lang="fr"` en dur (`frontend/src/routes/__root.tsx`) : à changer.
 - Noms de dépôts, chemins, `@ref`, URL et noms issus des YAML ne sont jamais traduits (`translate="no"`).
-- L'API ne porte pas de texte d'interface (ADR 0008) : le texte vient du `code`, de `reason` et de `truncationCauses`. `Problem.title` et `Problem.detail` ne sont jamais affichés ; `Issue.message` est retiré du contrat.
+- L'API ne porte pas de texte d'interface (ADR 0008) : le texte vient du `code`, de `reason` et de `truncationCauses`. `Problem.title` et `Problem.detail` ne sont jamais affichés ; `Issue.message` est retiré du contrat (0.6.0).
 
 ### Dates, heures et nombres
 - Formatage selon la langue de l'interface seule (ADR 0008), sans tenir compte de la région du navigateur : un visiteur `en-GB` voit le format américain. Fuseau du visiteur, donc jamais au rendu serveur. Aucun format écrit à la main.
@@ -506,7 +506,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 
 ## Besoins de données
 
-Confrontés au contrat `docs/api/openapi.yaml` version 0.5.0 (sur `main`) :
+Confrontés au contrat `docs/api/openapi.yaml` version 0.6.0 (PR #29, qui retire `Issue.message` ; l'écran ne le lisait pas) :
 
 - Graphe : `nodes` (`id`, `kind`, `name`, `namespace`, `path`, `url`, `version`, `entrypoint`, `status`, `reason`) et `edges` (`from`, `to`, `kind`, `assumed`). Aucune position ni profondeur : mise en page côté client. `edges[].occurrences` n'est pas utilisé ici (#9).
 - Statut et cause d'un nœud : `status` et `reason` ; les images sont `not_analyzed` avec `reason: not_followed`.
