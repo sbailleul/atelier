@@ -5,21 +5,19 @@ Il faut lire des fichiers de dépôts publics à partir d'une URL saisie par un 
 
 ## Décision
 
-> Les points marqués **(#35)** et **(#36)** décrivent la tranche 3 du back, dans des PR **non mergées** au 2026-12-07 : `main` ne les applique pas encore.
-
 ### API
 API REST, en-tête `X-GitHub-Api-Version: 2026-03-10` (sans en-tête, GitHub applique `2022-11-28`), `User-Agent` générique du service, sans donnée personnelle.
 
 | Besoin | Requête | Coût |
 |---|---|---|
 | Dépôt public ? branche par défaut | `GET /repos/{o}/{r}` | 1 par dépôt |
-| Version vers SHA | `GET /repos/{o}/{r}/commits/refs/tags/{ref}` puis, si absent, `commits/refs/heads/{ref}` (`application/vnd.github.sha`) (#35) | 1 pour un tag, 2 pour une branche ; 1 pour un SHA de 40 hexadécimaux, une forme longue `refs/…` et la branche par défaut |
+| Version vers SHA | `GET /repos/{o}/{r}/commits/refs/tags/{ref}` puis, si absent, `commits/refs/heads/{ref}` (`application/vnd.github.sha`) | 1 pour un tag, 2 pour une branche ; 1 pour un SHA de 40 hexadécimaux, une forme longue `refs/heads/…` ou `refs/tags/…` et la branche par défaut |
 | Liste des workflows | `GET /repos/{o}/{r}/contents/.github/workflows?ref={sha}` | 1 |
 | Contenu d'un fichier | `GET /repos/{o}/{r}/contents/{chemin}?ref={sha}` (`application/vnd.github.raw+json`) | 1 par fichier, 2 si `action.yml` est absent |
 
 Seuls les fichiers `.yml` et `.yaml` directement dans `.github/workflows` sont des points d'entrée (liens symboliques listés compris).
 
-**Tag avant branche.** GitHub Actions donne la priorité au tag, et la priorité de `commits/{ref}` sans préfixe n'est pas documentée : les deux espaces sont donc interrogés explicitement, sous leur forme longue (#35). La forme courte `commits/tags/{ref}` répond `422` à un tag annoté (constaté par `dev-back` sur l'API réelle) : sur `main`, une référence comme `github/codeql-action@v4` est rendue `not_found`. Une ref écrite en forme longue (`@refs/heads/…`, `@refs/tags/…`) est résolue telle quelle (#35).
+**Tag avant branche.** GitHub Actions donne la priorité au tag, et la priorité de `commits/{ref}` sans préfixe n'est pas documentée : les deux espaces sont donc interrogés explicitement, sous leur forme longue. La forme courte `commits/tags/{ref}` n'est pas utilisée : elle répond `422` à un tag annoté (constaté par `dev-back` sur l'API réelle). Seules les formes longues `@refs/heads/…` et `@refs/tags/…` sont résolues telles quelles ; toute autre ref, même commençant par `refs/`, est cherchée comme un nom de tag puis de branche.
 
 **Dépôt public sans aucun commit** : la branche par défaut ne se résout pas, la réponse est `no_workflows`.
 
@@ -58,7 +56,7 @@ L'URL saisie n'est **jamais** appelée.
 - Les noms issus des YAML sont du texte non fiable pour le front : pas de HTML brut ; les `url` des nœuds sont construites par le back, toujours en `https://github.com/`.
 
 ### Quota
-- `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s). Pas de nouvelle tentative dans la requête en cours. **Tout `429`** est traité comme un quota ; un `403` l'est avec ces en-têtes ou un corps mentionnant une limite de débit. Les autres `403` rendent la référence `failed`. L'attente est **plafonnée à 1 h**, pour qu'une échéance aberrante ne bloque pas le service ; une échéance absente ou passée vaut 60 s. Le blocage est partagé par toutes les analyses ; ce qui est en cache reste lisible. Quand GitHub annonce moins de 60 s, le client suit cette échéance ; le contrat exigeant un `Retry-After` de 60 au moins pour `provider_quota_exhausted`, la route relève la valeur de l'en-tête (#36).
+- `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s). Pas de nouvelle tentative dans la requête en cours. **Tout `429`** est traité comme un quota ; un `403` l'est avec ces en-têtes ou un corps mentionnant une limite de débit. Les autres `403` rendent la référence `failed`. L'attente est **plafonnée à 1 h**, pour qu'une échéance aberrante ne bloque pas le service ; une échéance absente ou passée vaut 60 s. Le blocage est partagé par toutes les analyses ; ce qui est en cache reste lisible. Quand GitHub annonce moins de 60 s, le client suit cette échéance ; le contrat exigeant un `Retry-After` de 60 au moins pour `provider_quota_exhausted`, la route relève la valeur de l'en-tête.
 - « Reçu » signifie lu, ou lu mais en `parse_error` (le contenu est arrivé). Un workflow racine `not_found`, `unreadable` ou `file_too_large` ne compte pas.
 - Tant qu'aucun contenu de workflow racine n'a été reçu : erreur `provider_quota_exhausted` avec `Retry-After`.
 - Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, cause `quota_exhausted`, `quotaResetAt` toujours renseigné (échéance GitHub, ou 60 s à défaut). Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
@@ -72,12 +70,12 @@ En mémoire, borné en octets, partagé entre analyses, clés insensibles à la 
 | Contenu | Taille | Durée |
 |---|---|---|
 | Fichier par (dépôt, SHA, chemin), immuable | 64 Mio | jusqu'à éviction |
-| Absence d'un fichier à un commit | 2 Mio (#35) | 5 minutes (#35) |
+| Absence d'un fichier à un commit | 2 Mio | 5 minutes |
 | Visibilité et nom canonique d'un dépôt | 2 Mio | 5 minutes |
-| Résolution d'une ref, réussie ou non | 2 Mio | 5 minutes (ref inexistante : #35) |
-| Graphe d'une analyse, par dépôt ([ADR 0005](0005-bornes-et-debit.md)) | 32 Mio (#36) | 5 minutes |
+| Résolution d'une ref, réussie ou non | 2 Mio | 5 minutes |
+| Graphe d'une analyse, par dépôt ([ADR 0005](0005-bornes-et-debit.md)) | 32 Mio | 5 minutes |
 
-Parmi les échecs, seules l'absence d'un fichier et une ref inexistante sont gardées, 5 minutes (#35). Le coût fixe d'une entrée est estimé, non mesuré.
+Parmi les échecs, seules l'absence d'un fichier et une ref inexistante sont gardées, 5 minutes. Le coût fixe d'une entrée est estimé, non mesuré.
 
 Les requêtes conditionnelles (`ETag`) attendront une mesure : un `304` authentifié ne compte pas dans le quota primaire.
 
@@ -88,5 +86,5 @@ Les requêtes conditionnelles (`ETag`) attendront une mesure : un `304` authenti
 - Un secret à fournir et à renouveler en production.
 - Le quota est commun à tous les visiteurs : environ 25 analyses/h dans le pire cas (200 requêtes chacune) sans cache.
 - Un dépôt qui devient privé peut rester servi jusqu'à 10 minutes : un graphe gardé 5 minutes peut s'appuyer sur une visibilité vérifiée jusqu'à 5 minutes plus tôt.
-- Les tests utilisent un faux serveur local. Un essai réel sans jeton a été fait par `dev-back` (#36) ; restent à vérifier contre GitHub : un jeton, le quota, un dépôt renommé, une ref contenant `/`, et une analyse complète après le correctif des tags.
-- Un `401` (jeton expiré) est journalisé par un texte constant, sans le jeton (#35) ; la réponse reste `provider_error`.
+- Les tests utilisent un faux serveur local. Un essai réel sans jeton a été fait par `dev-back` ; restent à vérifier contre GitHub : un jeton, le quota, un dépôt renommé, une ref contenant `/`, et une analyse complète après le correctif des tags.
+- Un `401` (jeton expiré) est journalisé par un texte constant, sans le jeton ; la réponse reste `provider_error`.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.6.0
+  version: 0.6.1
   description: |
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
@@ -25,7 +25,9 @@ paths:
     post:
       summary: Analyser les workflows d'un dépôt public
       description: |
-        Réponse synchrone, en 30 s au plus. Une référence illisible, un cycle
+        Réponse synchrone, 30 s au plus après réception de la requête ; l'envoi du
+        corps pouvant prendre jusqu'à 5 s, l'appelant garde une marge au-delà de 35 s.
+        Une référence illisible, un cycle
         ou une borne atteinte ne font pas échouer l'analyse (ADR 0003 à 0005).
 
         Une réponse peut venir du cache du serveur (5 minutes, ADR 0005) : elle
@@ -95,7 +97,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "504":
-          description: "`analysis_timeout` : aucun workflow racine reçu dans le délai"
+          description: "`analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
