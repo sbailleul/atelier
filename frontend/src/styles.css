@@ -1,1 +1,10 @@
+/* The graph library ships its CSS in `@layer xyflow`: rank it so that ours can override it. */
+@layer theme, base, xyflow, components, utilities;
 @import "tailwindcss";
+
+@layer components {
+  /* One finger scrolls the page; the library sets `touch-action: none`. */
+  .graph-view .react-flow__pane {
+    touch-action: pan-y;
+  }
+}
