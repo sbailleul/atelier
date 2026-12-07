@@ -47,7 +47,7 @@ impl Fake {
             let mut s = fake.state.lock().unwrap();
             s.repos.insert(ROOT.to_owned());
             s.refs
-                .insert((ROOT.to_owned(), "heads/main".to_owned()), sha);
+                .insert((ROOT.to_owned(), "refs/heads/main".to_owned()), sha);
         }
         fake
     }
@@ -83,7 +83,7 @@ impl Fake {
             let mut s = self.state.lock().unwrap();
             s.repos.insert(ns.to_owned());
             s.refs
-                .insert((ns.to_owned(), format!("tags/{git_ref}")), sha.clone());
+                .insert((ns.to_owned(), format!("refs/tags/{git_ref}")), sha.clone());
         }
         self.file(ns, &sha, path, content)
     }
@@ -956,17 +956,19 @@ async fn a_branch_is_used_when_no_tag_has_the_name_and_a_tag_wins_otherwise() {
         .remote("a/x", "both", "action.yml", NODE_ACTION);
     {
         let mut s = fake.state.lock().unwrap();
+        s.refs.insert(
+            ("a/x".into(), "refs/heads/both".into()),
+            "branch-both".into(),
+        );
         s.refs
-            .insert(("a/x".into(), "heads/both".into()), "branch-both".into());
-        s.refs
-            .insert(("a/x".into(), "heads/dev".into()), "branch-dev".into());
+            .insert(("a/x".into(), "refs/heads/dev".into()), "branch-dev".into());
     }
     let fake = fake.file("a/x", "branch-dev", "action.yml", NODE_ACTION);
     let graph = run(&fake).await;
     let resolved = |i: usize| graph.nodes[i].version.as_ref().unwrap().resolved.clone();
     assert_eq!(resolved(1).as_deref(), Some("aa/x@both"), "le tag");
     assert_eq!(resolved(2).as_deref(), Some("branch-dev"), "la branche");
-    assert_eq!(fake.calls("resolve a/x heads/both"), 0);
+    assert_eq!(fake.calls("resolve a/x refs/heads/both"), 0);
 }
 
 #[tokio::test]

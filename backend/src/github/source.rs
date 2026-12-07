@@ -170,6 +170,8 @@ impl<R: Repository> GithubSource<R> {
 
     /// SHA à lire. Une ref est cherchée comme tag puis comme branche : GitHub Actions donne la
     /// priorité au tag, et `commits/{ref}` sans préfixe ne documente pas la sienne.
+    /// La forme longue `refs/…` est exigée : `commits/tags/{ref}` répond `422` à un tag annoté
+    /// (observé le 2026-12-07 sur `github/codeql-action@v4`).
     async fn commit_of(&mut self, repo: &RepoName, spec: &Spec) -> Result<String, Fail> {
         if let Some(commit) = &spec.revision {
             return Ok(commit.clone());
@@ -202,12 +204,16 @@ impl<R: Repository> GithubSource<R> {
             return Ok(self.api.resolve_ref(repo, git_ref).await?);
         }
         self.take_request()?;
-        match self.api.resolve_ref(repo, &format!("tags/{git_ref}")).await {
+        match self
+            .api
+            .resolve_ref(repo, &format!("refs/tags/{git_ref}"))
+            .await
+        {
             Err(ApiError::NotFound) => {
                 self.take_request()?;
                 Ok(self
                     .api
-                    .resolve_ref(repo, &format!("heads/{git_ref}"))
+                    .resolve_ref(repo, &format!("refs/heads/{git_ref}"))
                     .await?)
             }
             other => Ok(other?),
@@ -321,7 +327,7 @@ impl<R: Repository> Source for GithubSource<R> {
         self.root = root.clone();
 
         self.take_request().map_err(stop)?;
-        let branch_ref = format!("heads/{}", info.default_branch);
+        let branch_ref = format!("refs/heads/{}", info.default_branch);
         let commit = match self.api.resolve_ref(&root, &branch_ref).await {
             Ok(commit) => commit,
             // Dépôt public sans aucun commit : aucun workflow.

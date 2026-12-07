@@ -170,7 +170,7 @@ async fn sends_the_expected_headers_and_never_the_token_without_one() {
     assert!(client.is_authenticated());
     let api = client.for_analysis(None);
     api.repository(&repo()).await.result.unwrap();
-    api.resolve_ref(&repo(), "heads/main").await.unwrap();
+    api.resolve_ref(&repo(), "refs/heads/main").await.unwrap();
     api.list_workflows(&repo(), SHA).await.unwrap();
     api.read_file(&repo(), SHA, "action.yml", 100)
         .await
@@ -336,7 +336,7 @@ async fn other_endpoints_do_not_follow_redirects() {
     let server = Server::start(|_| redirect_to("/repositories/1/contents/x")).await;
     let api = server.api();
     assert_eq!(
-        api.resolve_ref(&repo(), "tags/v1").await,
+        api.resolve_ref(&repo(), "refs/tags/v1").await,
         Err(ApiError::Unreadable)
     );
     assert_eq!(
@@ -361,8 +361,12 @@ async fn refs_and_paths_are_encoded_segment_by_segment() {
     })
     .await;
     let api = server.api();
-    api.resolve_ref(&repo(), "tags/release/v1+2").await.unwrap();
-    api.resolve_ref(&repo(), "heads/a?b#c&d%2e").await.unwrap();
+    api.resolve_ref(&repo(), "refs/tags/release/v1+2")
+        .await
+        .unwrap();
+    api.resolve_ref(&repo(), "refs/heads/a?b#c&d%2e")
+        .await
+        .unwrap();
     api.read_file(&repo(), SHA, ".github/workflows/my ci é?ref=x#.yml", 10)
         .await
         .unwrap();
@@ -372,8 +376,8 @@ async fn refs_and_paths_are_encoded_segment_by_segment() {
     assert_eq!(
         server.targets(),
         [
-            "/repos/o/r/commits/tags/release/v1%2B2".to_owned(),
-            "/repos/o/r/commits/heads/a%3Fb%23c%26d%252e".to_owned(),
+            "/repos/o/r/commits/refs/tags/release/v1%2B2".to_owned(),
+            "/repos/o/r/commits/refs/heads/a%3Fb%23c%26d%252e".to_owned(),
             format!(
                 "/repos/o/r/contents/.github/workflows/my%20ci%20%C3%A9%3Fref%3Dx%23.yml?ref={SHA}"
             ),
@@ -381,7 +385,7 @@ async fn refs_and_paths_are_encoded_segment_by_segment() {
         ]
     );
 
-    for bad in ["tags/../x", "tags//x", ".."] {
+    for bad in ["refs/tags/../x", "refs/tags//x", ".."] {
         assert_eq!(
             api.resolve_ref(&repo(), bad).await,
             Err(ApiError::NotFound),
@@ -415,27 +419,27 @@ async fn commit_ids_must_be_forty_hex_digits() {
         let owned = body.to_owned();
         let server = Server::start(move |_| ok(owned.clone())).await;
         assert_eq!(
-            server.api().resolve_ref(&repo(), "tags/v1").await,
+            server.api().resolve_ref(&repo(), "refs/tags/v1").await,
             Err(ApiError::Unreadable),
             "{body}"
         );
     }
     let long = Server::start(|_| ok("a".repeat(1000))).await;
     assert_eq!(
-        long.api().resolve_ref(&repo(), "tags/v1").await,
+        long.api().resolve_ref(&repo(), "refs/tags/v1").await,
         Err(ApiError::Unreadable)
     );
     for status in [404, 409, 422] {
         let server = Server::start(move |_| answer(status, "{}")).await;
         assert_eq!(
-            server.api().resolve_ref(&repo(), "tags/v1").await,
+            server.api().resolve_ref(&repo(), "refs/tags/v1").await,
             Err(ApiError::NotFound)
         );
     }
     for status in [401, 500, 451] {
         let server = Server::start(move |_| answer(status, "{}")).await;
         assert_eq!(
-            server.api().resolve_ref(&repo(), "tags/v1").await,
+            server.api().resolve_ref(&repo(), "refs/tags/v1").await,
             Err(ApiError::Unreadable)
         );
     }
@@ -506,7 +510,7 @@ async fn cache_is_shared_between_analyses() {
         let reply = api.repository(&repo()).await;
         reply.result.unwrap();
         assert_eq!(reply.redirects, if round == 0 { 1 } else { 0 });
-        api.resolve_ref(&repo(), "tags/v1").await.unwrap();
+        api.resolve_ref(&repo(), "refs/tags/v1").await.unwrap();
         assert_eq!(
             api.read_file(&repo(), SHA, "a", 100).await.unwrap(),
             b"content"
@@ -695,7 +699,7 @@ async fn full_analysis_over_http_uses_the_canonical_name_and_reads_unusual_file_
     let server = Server::start(|target| match target {
         "/repos/Old/App" => redirect_to("/repositories/7"),
         "/repositories/7" => repository("me/app", false, "public"),
-        "/repos/me/app/commits/heads/main" => ok(SHA),
+        "/repos/me/app/commits/refs/heads/main" => ok(SHA),
         t if t.starts_with("/repos/me/app/contents/.github/workflows?") => {
             ok(r#"[{"name":"my ci é.yml","type":"file"}]"#)
         }
@@ -704,8 +708,8 @@ async fn full_analysis_over_http_uses_the_canonical_name_and_reads_unusual_file_
         }
         "/repos/o/branch-action" => repository("o/branch-action", false, "public"),
         // aucun tag de ce nom : repli sur la branche
-        "/repos/o/branch-action/commits/tags/release/v1" => answer(422, "{}"),
-        "/repos/o/branch-action/commits/heads/release/v1" => ok(SHA),
+        "/repos/o/branch-action/commits/refs/tags/release/v1" => answer(422, "{}"),
+        "/repos/o/branch-action/commits/refs/heads/release/v1" => ok(SHA),
         t if t.starts_with("/repos/o/branch-action/contents/action.yml?") => {
             ok("name: Branch\nruns:\n  using: node24\n")
         }
@@ -742,7 +746,7 @@ async fn full_analysis_over_http_uses_the_canonical_name_and_reads_unusual_file_
 async fn deadline_during_an_analysis_gives_timeout_not_a_failed_reference() {
     let server = Server::start(|target| match target {
         "/repos/o/r" => repository("o/r", false, "public"),
-        "/repos/o/r/commits/heads/main" => ok(SHA),
+        "/repos/o/r/commits/refs/heads/main" => ok(SHA),
         t if t.contains("/contents/.github/workflows?") => {
             ok(r#"[{"name":"ci.yml","type":"file"}]"#)
         }
@@ -801,19 +805,19 @@ async fn redirects_are_reported_even_when_the_destination_is_refused() {
 #[tokio::test]
 async fn a_missing_ref_is_remembered_and_the_branch_stays_readable_without_quota() {
     let server = Server::start(|target| match target {
-        "/repos/o/r/commits/tags/main" => answer(422, "{}"),
-        "/repos/o/r/commits/heads/main" => ok(SHA),
+        "/repos/o/r/commits/refs/tags/main" => answer(422, "{}"),
+        "/repos/o/r/commits/refs/heads/main" => ok(SHA),
         _ => answer(429, ""),
     })
     .await;
     let client = server.client();
     let api = client.for_analysis(None);
     assert_eq!(
-        api.resolve_ref(&repo(), "tags/main").await,
+        api.resolve_ref(&repo(), "refs/tags/main").await,
         Err(ApiError::NotFound)
     );
     assert_eq!(
-        api.resolve_ref(&repo(), "heads/main").await,
+        api.resolve_ref(&repo(), "refs/heads/main").await,
         Ok(SHA.to_owned())
     );
     assert!(
@@ -822,11 +826,11 @@ async fn a_missing_ref_is_remembered_and_the_branch_stays_readable_without_quota
     );
     let other = client.for_analysis(None);
     assert_eq!(
-        other.resolve_ref(&repo(), "tags/main").await,
+        other.resolve_ref(&repo(), "refs/tags/main").await,
         Err(ApiError::NotFound)
     );
     assert_eq!(
-        other.resolve_ref(&repo(), "heads/main").await,
+        other.resolve_ref(&repo(), "refs/heads/main").await,
         Ok(SHA.to_owned())
     );
     assert_eq!(server.count(), 3);
@@ -846,7 +850,7 @@ async fn visibility_refs_and_absences_are_asked_again_after_they_expire() {
     for _ in 0..2 {
         for _ in 0..2 {
             api.repository(&repo()).await.result.unwrap();
-            api.resolve_ref(&repo(), "tags/v1").await.unwrap();
+            api.resolve_ref(&repo(), "refs/tags/v1").await.unwrap();
             assert!(api.read_file(&repo(), SHA, "missing", 10).await.is_err());
             api.read_file(&repo(), SHA, "kept", 10).await.unwrap();
         }
@@ -879,7 +883,7 @@ async fn the_deadline_also_cuts_a_body_that_stops_arriving() {
 async fn a_private_referenced_repository_gets_no_ref_nor_content_request() {
     let server = Server::start(|target| match target {
         "/repos/o/r" => repository("o/r", false, "public"),
-        "/repos/o/r/commits/heads/main" => ok(SHA),
+        "/repos/o/r/commits/refs/heads/main" => ok(SHA),
         t if t.contains("/contents/.github/workflows?") => {
             ok(r#"[{"name":"ci.yml","type":"file"}]"#)
         }
