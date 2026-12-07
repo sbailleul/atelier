@@ -247,13 +247,13 @@ Les nombres viennent de `summary`, calculés par le serveur. Le front ne compte 
 
 ## Langues
 
-La solution technique (bibliothèque, stockage du choix, forme des adresses, chargement des catalogues) relève de l'ADR 0008 : ce document ne fixe que le comportement attendu.
+La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/2dd74b2bcc0ac61b935c4668ab69f0ef0109b3d8/docs/adr/0008-internationalisation.md) (proposition à valider au moment de cette rédaction) : ce document ne fixe que le comportement attendu.
 
 ### Choix de la langue
 - Anglais par défaut. Français si, parmi les langues préférées du navigateur prises dans l'ordre, la première prise en charge est le français (`fr`, `fr-CA`, etc.). Exemples : `de, fr, en` donne le français ; `en-GB, fr` donne l'anglais ; `de` seul donne l'anglais.
-- Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (à valider).
+- Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (l'ADR 0008 propose un cookie d'un an, posé seulement quand le visiteur choisit).
 - Le premier rendu est déjà dans la bonne langue : pas d'affichage en anglais qui bascule ensuite.
-- L'adresse `/analyse?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (à valider avec l'ADR 0008).
+- L'adresse `/analyse?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (comme dans l'ADR 0008).
 
 ### Sélecteur
 - Emplacement : à droite de l'en-tête, sur mobile comme sur desktop ; premier élément interactif après le nom du produit. Pas de menu : les deux options restent visibles.
@@ -268,9 +268,9 @@ La solution technique (bibliothèque, stockage du choix, forme des adresses, cha
 - Les messages du serveur (`Problem.title`, `Problem.detail`, `Issue.message`) ne sont jamais affichés : le texte vient du `code`, de `reason` et de `truncationCauses`.
 
 ### Dates, heures et nombres
-- Formatage selon la langue de l'interface et la région du navigateur quand elles concordent (`en-GB` : « 5 Dec 2026 », 14:05) ; sinon `en-US` ou `fr-FR`. Fuseau du visiteur. Aucun format écrit à la main.
+- Formatage selon la langue de l'interface seule (ADR 0008), sans tenir compte de la région du navigateur : un visiteur `en-GB` voit le format américain. Fuseau du visiteur, donc jamais au rendu serveur. Aucun format écrit à la main.
 
-| Donnée | `en-US` | `fr-FR` |
+| Donnée | Interface anglaise | Interface française |
 |---|---|---|
 | `{date}` (date moyenne) | Dec 5, 2026 | 5 déc. 2026 |
 | `{time}` (heure courte) | 2:05 PM | 14:05 |
@@ -279,7 +279,7 @@ La solution technique (bibliothèque, stockage du choix, forme des adresses, cha
 - `{time}` d'une reprise est arrondie à la minute supérieure. Si elle tombe un autre jour, la date précède l'heure.
 
 ### Pluriels
-Chaque texte compté a ses formes complètes ; aucune phrase n'est assemblée mot à mot, aucun « (s) ». En français, 0 et 1 sont au singulier ; en anglais, seul 1.
+Chaque texte compté a ses formes complètes ; aucune phrase n'est assemblée mot à mot, aucun « (s) ». En français, 0 et 1 sont au singulier ; en anglais, seul 1. Toute autre catégorie renvoyée par la plateforme (`many` en français) prend la forme « autres ».
 
 | Texte | EN, 1 | EN, autres | FR, 0 ou 1 | FR, autres |
 |---|---|---|---|---|
@@ -444,6 +444,8 @@ Les compteurs sont des segments séparés par « · », avec les formes du table
 | Titre, résultat | {repo} · atelier | {repo} · atelier |
 | Titre, partiel | {repo}, partial result · atelier | {repo}, résultat partiel · atelier |
 | Titre, erreur | {title} · atelier | {title} · atelier |
+
+Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) viennent aussi de ce catalogue ou sont désactivés.
 
 `{workflows}`, `{dependencies}` et `{missing}` désignent les segments du tableau « Pluriels ». La version est omise d'un nom accessible quand il n'y en a pas. « atelier » ne se traduit pas.
 
