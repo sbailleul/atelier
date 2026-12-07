@@ -206,7 +206,7 @@ Si la bibliothèque ne le permet pas à 300 nœuds, le rendu des seuls nœuds vi
 - **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont insérés dans l'ordre du contrat, déjà garanti, sans nouveau tri. Qu'un même document donne la même disposition, et que dagre place correctement les cycles, sont des points à vérifier (conditions de sortie de l'ADR 0007) ; rien n'est démontré à ce jour. Le temps de mise en page à 300 nœuds et 1 000 liens est un critère à mesurer (voir « Graphe sur petit écran »), si besoin dans un Web Worker. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
 - **Retenu** ([ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md), option A, acceptée par l'utilisateur) : `@xyflow/react` pour le rendu (nœuds en composants React, donc boutons et textes réels) et `@dagrejs/dagre` pour la mise en page en couches. Cytoscape.js et Sigma dessinent en canvas (ni texte ni focus dans le DOM) : écartés. Le zoom minimal de 0,4 est à régler (le défaut de la bibliothèque n'a pas été relu).
 - **Lecture seule en V1, édition ensuite** : après la V1, l'utilisateur pourra déplacer des nœuds, les annoter, ajouter ou retirer des nœuds et des liens, et corriger leurs données, le tout conservé dans le lien partagé (issue #20 ; voir « Après la V1 » du [cadrage](../product/cadrage.md)). Cette passation ne conçoit aucune édition. `GraphNode` ne la ferme pas : un nœud est un bouton à état (sélectionné), ses lignes de texte et son contour sont des variantes, une position peut être portée par le nœud.
-- **Non vérifié sur cette proposition** : maintenance actuelle et dernière version stable, licences des dépendances, taille du paquet envoyé au navigateur, compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (le clavier décrit ci-dessus peut demander du code propre, la navigation par flèches n'étant pas fournie telle quelle), performance mesurée à 300 nœuds. À instruire par l'architecte et le dev-front (veille) avant adoption.
+- **Non vérifié** : compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (la navigation par flèches demande du code propre) et performance à 300 nœuds, à contrôler par l'essai prévu à l'ADR 0007.
 
 ## Comportements
 
@@ -247,11 +247,11 @@ Les nombres viennent de `summary`, calculés par le serveur. Le front ne compte 
 
 ## Langues
 
-La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/2dd74b2bcc0ac61b935c4668ab69f0ef0109b3d8/docs/adr/0008-internationalisation.md) (proposition à valider au moment de cette rédaction) : ce document ne fixe que le comportement attendu.
+La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/2dd74b2bcc0ac61b935c4668ab69f0ef0109b3d8/docs/adr/0008-internationalisation.md) (accepté) : ce document ne fixe que le comportement attendu.
 
 ### Choix de la langue
 - Anglais par défaut. Français si, parmi les langues préférées du navigateur prises dans l'ordre, la première prise en charge est le français (`fr`, `fr-CA`, etc.). Exemples : `de, fr, en` donne le français ; `en-GB, fr` donne l'anglais ; `de` seul donne l'anglais.
-- Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (l'ADR 0008 propose un cookie d'un an, posé seulement quand le visiteur choisit).
+- Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (ADR 0008 : cookie d'un an, posé seulement quand le visiteur choisit).
 - Le premier rendu est déjà dans la bonne langue : pas d'affichage en anglais qui bascule ensuite.
 - L'adresse `/analyse?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (comme dans l'ADR 0008).
 
@@ -265,7 +265,7 @@ La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/ateli
 ### Attributs `lang`
 - `<html lang="en">` ou `<html lang="fr">`, mis à jour au changement (WCAG 3.1.1). Le front pose aujourd'hui `lang="fr"` en dur (`frontend/src/routes/__root.tsx`) : à changer.
 - Noms de dépôts, chemins, `@ref`, URL et noms issus des YAML ne sont jamais traduits (`translate="no"`).
-- Les messages du serveur (`Problem.title`, `Problem.detail`, `Issue.message`) ne sont jamais affichés : le texte vient du `code`, de `reason` et de `truncationCauses`.
+- L'API ne porte pas de texte d'interface (ADR 0008) : le texte vient du `code`, de `reason` et de `truncationCauses`. `Problem.title` et `Problem.detail` ne sont jamais affichés ; `Issue.message` est retiré du contrat.
 
 ### Dates, heures et nombres
 - Formatage selon la langue de l'interface seule (ADR 0008), sans tenir compte de la région du navigateur : un visiteur `en-GB` voit le format américain. Fuseau du visiteur, donc jamais au rendu serveur. Aucun format écrit à la main.
