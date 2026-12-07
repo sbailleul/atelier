@@ -5,6 +5,8 @@ Service public, sans compte, qui dépense un quota partagé. L'analyse doit êtr
 
 ## Décision
 
+> Les points marqués **(#35)** et **(#36)** décrivent la tranche 3 du back, dans des PR **non mergées** au 2026-12-07 : `main` ne les applique pas encore.
+
 ### Exécution synchrone
 `POST /api/analyses` répond avec le graphe complet ou partiel. Pas de file de tâches ni de base de données. `POST` car l'appel consomme du quota et ne doit pas être préchargé.
 
@@ -19,7 +21,7 @@ Son adresse est `/analyse?repo=<owner>/<repo>` (`%2F` équivaut à `/`). L'ouvri
 Le navigateur n'appelle pas le back. La fonction serveur rend au navigateur soit le graphe, soit un échec `{ status, code, retryAfter? }` : le statut HTTP du back et `Problem.code`, plus `retryAfter` en secondes. `retryAfter` n'est présent que si le back a envoyé `Retry-After`, soit `429` et les deux `503` (qui le portent toujours) ; il est absent des autres échecs. Si le back ne répond pas (délai de 35 s, connexion refusée), l'échec n'a ni statut ni code. Elle ne relance jamais d'elle-même.
 
 ### Cache des résultats
-- En mémoire, borné en octets, clé `owner/repo` en minuscules (sans `.git`), durée de 5 minutes à partir de la fin de l'analyse.
+- En mémoire, borné à 32 Mio de graphes sérialisés (#36), clé `owner/repo` en minuscules (sans `.git`), durée de 5 minutes à partir de la fin de l'analyse.
 - Seules les réponses `200` sont gardées, sauf les graphes coupés par `quota_exhausted` ou `timeout`, pour qu'une nouvelle tentative relance l'analyse. Les erreurs ne sont pas gardées.
 - **Une réponse en cache ne compte ni dans la limite de débit ni dans le quota GitHub**, et n'occupe pas de place d'analyse : elle ne fait aucun appel à GitHub. Un client limité peut donc encore la lire.
 - Ordre de traitement : validation de la requête, cache, place d'analyse, limite de débit, analyse. Une requête invalide, servie par le cache ou refusée (`busy`, `rate_limited`) ne consomme pas de jeton.
@@ -36,44 +38,51 @@ Valeurs initiales, constantes dans le code, à ajuster à l'usage.
 |---|---|---|
 | Profondeur depuis un point d'entrée | 10 | `depth_limit` |
 | Nœuds / liens | 300 / 1 000 | `node_limit` / `edge_limit` |
-| Requêtes GitHub par analyse | 200 | `request_limit` |
+| Requêtes GitHub par analyse | 200 opérations, cache compris | `request_limit` |
 | Workflows du dépôt racine | 100, par ordre alphabétique | `entrypoint_limit` |
 | Taille d'un fichier | 512 Kio | `file_too_large` |
 | YAML | profondeur 64, 20 000 nœuds, 1 000 alias | `parse_error` |
 | Occurrences par lien | 20 | tronquées sans signalement |
 | Problèmes dans la réponse | 100 | le dernier est `issue_limit` |
-| Délai par requête GitHub | `min(10 s, temps restant)` | référence `failed` (`unreadable`) |
-| Durée d'une analyse | 30 s | `timeout` |
-| Corps de la requête entrante | 2 Kio | `400` |
+| Délai par requête GitHub | `min(10 s, temps restant)` | 10 s : référence `failed` (`unreadable`). Échéance de l'analyse : `not_analyzed` (`timeout`) |
+| Échéance interne d'une analyse | 29 s (#36) | `timeout` : graphe partiel, ou `analysis_timeout` si rien n'est reçu |
+| Délai de secours | 30 s (#36) | `analysis_timeout`, sans graphe |
+| Lecture du corps de la requête entrante | 5 s (#36) | `400 invalid_request` |
+| Corps de la requête entrante | 2 Kio, `Content-Type: application/json` exigé, champs inconnus refusés (#36) | `400 invalid_request` |
 
 La profondeur 10 reprend la limite GitHub d'imbrication des workflows réutilisables. Une borne atteinte donne un graphe partiel (`200`, `truncated: true`), pas une erreur. Les nœuds non lus sont `not_analyzed` avec leur `reason` ; ce qui n'a pas de nœud est compté dans `summary.omitted` ([ADR 0003](0003-modele-de-graphe.md)). Seule exception : si aucun workflow racine n'est reçu avant 30 s, `504`.
 
-### Comportement de l'analyse (tranche 1 du back)
-Ce que le domaine fait aujourd'hui et que le contrat laissait implicite.
+### Comportement de l'analyse
+Ce que le back fait aujourd'hui et que le contrat laissait implicite.
 - **Profondeur 10** : les points d'entrée sont à la profondeur 0 ; une cible a la profondeur de sa source plus un. Un nœud à la profondeur 10 est créé, mais **pas lu** : `not_analyzed`, `depth_limit`, cause de troncature `depth_limit`, et ses propres cibles ne sont pas découvertes (ni nœuds, ni liens, ni compte dans `summary.omitted`). `missing` le compte.
 - **`docker://` au niveau d'un job** : nœud `unknown`, `failed`, `invalid_reference` (ADR 0003). Dans une étape : nœud `container-image`.
 - **Jeu de caractères** des chemins et refs lus dans un YAML : `[A-Za-z0-9._+-]` et `/` (ADR 0004). Ailleurs : `invalid_reference`.
 - **`assumed`** d'un lien est vrai seulement si **toutes** ses occurrences reposent sur l'hypothèse ; un lien est unique par (`from`, `to`, `kind`).
-- **Erreur ou graphe partiel au quota ou au délai** : erreur (`provider_quota_exhausted`, `analysis_timeout`) tant qu'aucun workflow racine n'a été « reçu », c'est-à-dire lu ou en `parse_error` ; graphe partiel dès qu'un l'a été (ADR 0004). La limite de requêtes n'est jamais une erreur : elle donne un graphe partiel. L'échéance de 30 s est vérifiée avant chaque lecture ; la borne par requête sera ajoutée en tranche 2.
+- **Erreur ou graphe partiel au quota ou au délai** : erreur (`provider_quota_exhausted`, `analysis_timeout`) tant qu'aucun workflow racine n'a été « reçu », c'est-à-dire lu ou en `parse_error` ; graphe partiel dès qu'un l'a été (ADR 0004). La limite de requêtes n'est jamais une erreur : elle donne un graphe partiel. L'échéance (29 s) est vérifiée avant chaque lecture et borne chaque requête. Une requête coupée par elle donne le même résultat qu'une échéance constatée entre deux lectures : nœuds `not_analyzed` (`timeout`), jamais `failed`.
+- **Borne de 200 requêtes** : elle compte les opérations demandées pendant l'analyse, **même servies par le cache partagé**, pour que le graphe ne dépende pas de l'état du cache. Ce que l'analyse a déjà demandé (même dépôt, même ref) n'est pas recompté ; les redirections s'ajoutent, même quand `GET /repos` échoue (#35). Le quota GitHub réellement consommé peut donc être inférieur.
 - **Politique des problèmes (`issues`)** : un par borne atteinte (même code que la cause de troncature), puis un par nœud `failed`, dans l'ordre de `nodes`, avec son `nodeId`. **Aucun** pour un nœud `not_analyzed` : sa cause est dans `Node.reason`. Au-delà de 100, le dernier est `issue_limit` et `summary` reste exact.
-- **`timeout` global** (tranche 3) : la route enveloppe l'analyse d'un délai de secours, un peu au-dessus de l'échéance interne, pour ne jamais dépasser 30 s ; l'échéance interne sert à rendre un graphe partiel proprement, le délai de secours ne produit que `analysis_timeout` (`504`) sans graphe. La marge exacte est fixée à l'implémentation.
+- **Délai de secours** (#36) : la même échéance interne (29 s) vaut pour le parcours et le client GitHub, et sert à rendre un graphe partiel proprement. Un délai de secours à 30 s enveloppe l'analyse ; s'il se déclenche (anomalie), la réponse est `analysis_timeout` (`504`) sans graphe, même si des workflows avaient été reçus.
 
 ### Débit
-- Par client (hors réponses en cache) : 10 analyses par heure, rafale de 3. Au-delà : `429` avec `Retry-After` (secondes avant le prochain jeton). Compteurs en mémoire, nombre de clés borné ; crate `governor` 0.10.
+- Par client (hors réponses en cache) : 10 analyses par heure, rafale de 3. Au-delà : `429` avec `Retry-After` (secondes avant le prochain jeton). Compteurs en mémoire (crate `governor` 0.10), dans un cache borné à 10 000 clients, le moins récemment vu étant évincé, et oubliés après 20 minutes d'inactivité (#36). La rafale étant reconstituée après 18 minutes, l'oubli ne change rien ; un client évincé parce que le cache est plein repart en revanche avec sa rafale.
 - Global : 4 analyses simultanées ; la cinquième reçoit `503 busy` avec `Retry-After: 10`, sans file d'attente.
 - Appels GitHub en série dans une analyse, donc 4 simultanés au plus. GitHub conseille la série stricte ; 4 reste loin de la limite de 100.
 
 ### Identité du client
 Le front appelle le back depuis le serveur (ADR 0001) : le back ne voit que l'adresse du front.
 - Le front transmet l'adresse du visiteur dans `X-Client-IP`, en écrasant toute valeur reçue du navigateur.
-- Le back ne lit cet en-tête que si `TRUST_CLIENT_IP_HEADER=true` ; sinon il utilise l'adresse de la connexion.
+- Le back ne lit cet en-tête que si `TRUST_CLIENT_IP_HEADER=true` ; sinon, ou si l'en-tête est absent, multiple ou illisible, il utilise l'adresse de la connexion (#36).
 - Activer ce réglage suppose que **le back n'est pas joignable depuis Internet**.
 - La façon dont le front obtient l'adresse réelle (mandataire, plateforme) dépend de l'hébergement, non choisi.
 - IPv6 est regroupé par préfixe /64. L'adresse n'est ni conservée sur disque ni journalisée.
 
 Le délai d'appel du front vers `POST /api/analyses` doit dépasser 30 s (35 s conseillées).
 
+### Arrêt (#36)
+Sur `SIGTERM`, le back cesse d'accepter et laisse 35 s aux requêtes en cours. Docker coupe à 10 s par défaut : le déploiement devra porter ce délai (`stop_grace_period` avec Compose). Une analyse détachée dont le client est parti n'est pas attendue.
+
 ## Conséquences
+- Restes connus de #36 : pas de délai de lecture des en-têtes ni de limite globale de connexions ; une route inconnue et un `405` ne sont pas au format `Problem` ; `compose.yaml` ne transmet ni `GITHUB_TOKEN` ni `TRUST_CLIENT_IP_HEADER` (en développement : appels anonymes et un seul seau de débit pour tous les visiteurs du front).
 - Pendant 5 minutes, recharger montre le même graphe, même si le dépôt a changé.
 - Les réponses en cache ne sont pas limitées en débit : leur coût est local (mémoire, sérialisation).
 - Une analyse annulée ou en erreur a consommé son jeton.
