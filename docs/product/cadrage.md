@@ -1,6 +1,6 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.5.0).
+Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.5.0) ; interface en français et en anglais dès la V1.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
@@ -26,6 +26,21 @@ Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; p
 - Le lien partageable réaffiche le même document de graphe (mêmes nœuds et liens), pas forcément la même disposition.
 - Le graphe est la vue par défaut ; sa lisibilité est mesurée à 300 nœuds et 1 000 liens.
 - Utilisable au clavier, avec une vue en liste équivalente au graphe (WCAG 2.2 AA).
+
+## Langues de l'interface (V1)
+Décidé : les écrans, les messages d'erreur et les textes accessibles de l'application sont disponibles en français et en anglais. L'anglais est la langue par défaut ; le français est servi selon la préférence du navigateur. Le site de documentation, le README et GitHub ne sont pas traduits.
+
+Critères d'acceptation :
+- aucun texte visible ou accessible (libellés, messages d'erreur, titre de page, textes alternatifs, noms accessibles, annonces vocales) n'est codé en dur dans les composants ; un contrôle automatisé en CI le vérifie ;
+- chaque texte existe dans les deux langues ; une traduction manquante fait échouer la CI ;
+- un texte de l'API rédigé dans une seule langue (`message`, `title`, `detail`) n'est jamais affiché tel quel ;
+- les dates, heures et nombres affichés suivent la langue de la page ;
+- l'attribut `lang` de la page correspond à la langue affichée, dès le rendu serveur ;
+- les tests couvrent les deux langues : navigateur préférant le français, l'anglais, et une autre langue (anglais attendu).
+
+Les données issues du dépôt analysé (noms de workflows, chemins, références) ne sont pas traduites.
+
+La solution technique relève de l'ADR 0008 (architecte, en cours) et les textes anglais de l'ux-designer (en cours).
 
 ## Hypothèses à confirmer
 - Dépôts **publics uniquement** (le privé demanderait une connexion GitHub).
