@@ -1,6 +1,6 @@
 # 0007 — Rendu et mise en page du graphe
 
-Statut : accepté le 2026-12-06. Décision validée par l'utilisateur : option A. Elle reste soumise aux conditions de sortie ci-dessous.
+Statut : accepté le 2026-12-06 (option A, validée par l'utilisateur). Complété le 2026-12-08 après l'essai : trois décisions validées par l'utilisateur (« Décisions après essai ») ; le choix du moteur de mise en page est rouvert, avec une recommandation **à valider par l'utilisateur**. Tant qu'elle ne l'est pas, le moteur reste `@dagrejs/dagre`.
 
 ## Contexte
 L'issue #9 affiche le graphe (jusqu'à 300 nœuds et 1 000 liens, ADR 0005) comme vue par défaut, mobile compris, avec une liste équivalente. Le contrat ne porte aucune position : la mise en page se fait dans le navigateur. La maquette (`docs/design/8-analyse-depot.md`) demande :
@@ -42,7 +42,7 @@ Cytoscape.js et Sigma dessinent en canvas (pas de focus ni de texte dans le DOM)
 ## Décision
 **Option A : `@xyflow/react` pour le rendu et l'interaction, `@dagrejs/dagre` pour la mise en page automatique.** Validée par l'utilisateur le 2026-12-06.
 
-**Ce qui a changé par rapport à la première version.** Elle recommandait C parce que le graphe était en lecture seule : React Flow n'apportait alors que des fonctions inutiles et se heurtait au clavier demandé. Avec l'édition, le rapport s'inverse. Glisser, créer des liens, la sélection multiple, l'état contrôlé et le redimensionnement existent dans A ; en C, il faut les écrire avec leurs gestes tactiles et leur accessibilité, ou migrer plus tard. L'annulation, elle, manque dans les deux cas, et le clavier d'édition est à écrire dans les deux cas. **Ce qui n'a pas changé** : le clavier itinérant de la maquette contredit les comportements par défaut de React Flow et doit être écrit à la main (en V1 : nœuds non déplaçables ni connectables, focus propre) ; le poids (environ 104 ko gzip contre 16 ko) et l'attribution restent des coûts réels ; `elkjs` pèse trente fois plus et sa double licence demande une lecture juridique, sans que le besoin l'exige encore.
+**Ce qui a changé par rapport à la première version.** Elle recommandait C parce que le graphe était en lecture seule : React Flow n'apportait alors que des fonctions inutiles et se heurtait au clavier demandé. Avec l'édition, le rapport s'inverse. Glisser, créer des liens, la sélection multiple, l'état contrôlé et le redimensionnement existent dans A ; en C, il faut les écrire avec leurs gestes tactiles et leur accessibilité, ou migrer plus tard. L'annulation, elle, manque dans les deux cas, et le clavier d'édition est à écrire dans les deux cas. **Ce qui n'a pas changé** : le clavier itinérant de la maquette contredit les comportements par défaut de React Flow et doit être écrit à la main (en V1 : nœuds non déplaçables ni connectables, focus propre) ; le poids (environ 104 ko gzip contre 16 ko) et l'attribution restent des coûts réels ; `elkjs` pèse trente fois plus et sa double licence demande une lecture juridique, sans que le besoin l'exige encore (jugement du 2026-12-06, revu après mesure : voir « Moteur de mise en page »).
 
 **Coût d'un choix inverse (C puis édition).** Soit on écrit un éditeur de graphe : déplacement, connexion, sélection multiple, tactile, accessibilité des gestes, annulation. C'est la partie la plus risquée, à refaire dans un second temps sur un code déjà livré. Soit on migre vers A : le module de mise en page, les composants de contenu des nœuds et le modèle restent ; les gestes, la fenêtre de zoom et le clavier se réécrivent. L'ordre de grandeur est « plusieurs semaines » dans les deux cas, non estimé finement.
 
@@ -55,7 +55,7 @@ Règles pour que ce verrouillage reste borné :
 - Dagre veut la taille de chaque nœud avant de placer : largeur fixe, hauteur calculée d'après le nombre de lignes, vérifiée contre le rendu.
 - Le composant graphe n'est monté que côté navigateur (`ClientOnly` de `@tanstack/react-router`, avec un repli) ; l'analyse n'est lancée que par le navigateur (ADR 0005).
 - En V1 : `nodesDraggable`, `nodesConnectable` et `nodesFocusable` à faux ; focus itinérant et flèches écrits par nous.
-- Si la mise en page bloque l'interface à 300 nœuds, la passer dans un Web Worker (seuil à mesurer).
+- La mise en page se calcule dans un Web Worker (décision du 2026-12-08, voir « Décisions après essai »).
 - La disposition manuelle mêlée à l'automatique n'est pas conçue ici. Dagre ne figeant pas de nœud, il faudra soit tout replacer à la demande, soit ne placer automatiquement que les nœuds sans position enregistrée ; ou s'orienter vers `elkjs`, à instruire alors.
 - La dépendance s'ajoute dans sa propre PR (skill `veille-techno`), après lecture du changelog et `pnpm audit`.
 
@@ -70,6 +70,57 @@ Règles pour que ce verrouillage reste borné :
 7. **Dépendances** : versions, licences et `pnpm audit` revérifiés à l'ajout (skill `veille-techno`), dans une PR dédiée.
 
 Rien n'est installé par cet ADR.
+
+## Résultats de l'essai (2026-12-07)
+Essai de `dev-front` ([PR #40](https://github.com/sbailleul/atelier/pull/40), [méthode et mesures](https://github.com/sbailleul/atelier/blob/08079bf/docs/veille/2026-12.md)), en Chromium sans affichage : aucun appareil réel, ni Safari, ni Firefox, ni lecteur d'écran.
+
+| Condition | Résultat |
+|---|---|
+| 1. React 19 | réussie à l'exécution ; un avertissement au build (`"use no memo"`, dépendance de la bibliothèque) |
+| 2. Rendu serveur | réussie |
+| 3. Performance | **échouée** : mise en page dagre en 2,5 à 2,7 s au profil téléphone (processeur ×4), 26 à 31 s au pire cas, pour un seuil de 1 s. Déplacement et zoom tiennent 30 images/s |
+| 4. Clavier et ordre du DOM | réussie avec tous les nœuds rendus ; **échouée avec `onlyRenderVisibleElements`**. Au profil téléphone, la latence du clavier est instable (95e centile de 38 à 122 ms, seuil 100 ms) |
+| 5. Zoom minimal | réussie |
+| 5. Un doigt, deux doigts | **échouée avec les seuls réglages** ; un filtre de quelques lignes la fait passer en émulation |
+| 6. Identifiants | réussie |
+| 7. Dépendances | réussie : MIT, ISC et BSD-3-Clause (`d3-ease`), `pnpm audit` sans faille connue, 103 ko gzip chargés à la demande |
+
+## Décisions après essai
+Validées par l'utilisateur le 2026-12-08.
+1. **Le graphe reste la vue par défaut, toujours.** La mise en page se calcule dans un Web Worker, avec un indicateur d'attente et un lien « Voir la liste ». Aucune bascule automatique vers la liste. Techniquement : le worker exécute le module pur de mise en page ; la liste n'attend pas ce calcul ; un calcul devenu inutile (nouvelle analyse, départ de la page) s'arrête en terminant le worker.
+2. **Filtre tactile « un doigt fait défiler, deux déplacent » adopté, sous réserve d'un essai par l'utilisateur sur un iPhone et un Android réels.** Il arrête en phase de capture les `touchstart` à un seul doigt, dépend d'un détail interne de la bibliothèque et reste gardé par un test. S'il échoue sur appareil, cette condition est rouverte.
+3. **`onlyRenderVisibleElements` est abandonné** : tous les nœuds (300 au plus) restent dans le DOM. La maquette, qui prévoyait le rendu des seuls visibles au-delà d'environ 150 nœuds, est à mettre à jour par `ux-designer`, avec l'indicateur et le lien de la décision 1.
+
+Réserves constatées, à traiter à l'implémentation : le lien d'attribution est un second arrêt de Tab, avec un `aria-label` anglais non traduisible (ADR 0008) ; la bibliothèque impose `role="application"` à son conteneur (effet sur un lecteur d'écran non testé) ; le cadrage « Ajuster » d'un grand graphe est à calculer par nous ; l'ordre des couches CSS est à déclarer ; le clavier d'édition reste à écrire (risque ouvert).
+
+## Moteur de mise en page : mesure d'elkjs
+Mesure de `architecte` le 2026-12-08, `elkjs` 0.12.2 contre `@dagrejs/dagre` 3.1.4 : mêmes graphes que l'essai (300 nœuds, 1 000 liens ; « en couches », la forme attendue, et « dense », le pire cas), même Chromium, calcul sur le fil principal, processeur ×4 pour le profil téléphone, machine au repos. Détail et limites : [veille](../veille/2026-12-elkjs.md). Les durées de dagre sont du même ordre que celles de l'essai, un peu plus basses.
+
+| Mise en page, médianes de deux séries | Dagre | `elkjs`, réglages par défaut | `elkjs`, réglages rapides | Idem, placement `SIMPLE` |
+|---|---|---|---|---|
+| En couches, bureau | 0,55 à 0,68 s | 0,52 à 0,57 s | 0,25 à 0,28 s | 0,22 à 0,23 s |
+| En couches, téléphone ×4 | 2,4 s | 2,1 à 2,2 s | **1,0 s** | 0,9 à 1,0 s |
+| Dense, bureau | 5,4 à 5,7 s | 1,1 s | 0,6 s | 0,5 s |
+| Dense, téléphone ×4 | **23 à 24 s** | 4,7 à 5,1 s | **2,5 à 2,8 s** | 2,1 à 2,3 s |
+| Chargement et évaluation du moteur, téléphone ×4 (hors lignes ci-dessus) | 7 ms | 0,5 s | 0,5 s | 0,5 s |
+
+- **Réglages.** Avec ses réglages par défaut, `elkjs` ne gagne presque rien sur la forme attendue. Les « réglages rapides », nécessaires au gain, sont `elk.edgeRouting: POLYLINE` (la bibliothèque trace elle-même les liens) et `elk.layered.thoroughness: 1`. Le placement `SIMPLE` gagne encore un peu et resserre le dessin, au prix de plus de croisements au pire cas.
+- **Seuil d'1 s.** Avec `elkjs`, le profil téléphone arrive à la limite sur la forme attendue (1,5 s avec le chargement du moteur) et reste à plusieurs secondes au pire cas : l'indicateur d'attente reste nécessaire.
+- **Dessin** (indicateurs calculés, aucun rendu regardé) : aucun chevauchement avec l'un ou l'autre ; croisements proches sur la forme attendue ; au pire cas, 176 liens à contresens au lieu de 324.
+- **Cycles** : cycle et boucle sur soi acceptés, graphe dense à nombreux cycles calculé sans erreur.
+- **Déterminisme** : à graine fixée (`elk.randomSeed: 1`), positions identiques d'une exécution à l'autre, entre Node, la page et un worker. La graine 0 demande à ELK une graine tirée au hasard : à ne pas utiliser.
+- **Web Worker** : fonctionne avec le fichier worker livré (`elk-worker.min.js`) comme dans un worker à nous qui importe `elk.bundled.js` ; le fil principal reste libre. Interface asynchrone. Le ralentissement ×4 de Chromium ne s'applique pas aux workers : les durées en worker ne simulent pas un téléphone. Terminer le worker pour annuler oblige à recharger le moteur au calcul suivant.
+- **Poids** (minifié / gzip) : `elk.bundled.js` 1 497 / 452 ko, contre 48 / 17 ko pour dagre.
+
+**Licence.** `elkjs` est publié sous `EPL-2.0 OR GPL-3.0-or-later` ; nous retiendrions l'EPL-2.0. C'est un copyleft limité au composant : notre code, qui l'appelle sans en reprendre le contenu, reste sous MIT ; `elkjs` reste sous EPL-2.0. Servir son JavaScript aux navigateurs est à traiter comme une distribution (section 3) : dire que le code source est disponible sous EPL-2.0 et où l'obtenir (`kieler/elkjs` et `eclipse-elk/elk`, à la version servie), joindre la licence, ne retirer aucune notice (la minification essayée les a toutes retirées), et publier sous EPL-2.0 toute modification du composant. Concrètement : `elkjs` non modifié, dans son propre fichier, et une page ou un fichier de notices tierces. La section 4 ajoute des obligations d'indemnisation en cas d'offre commerciale. Ce serait, à notre connaissance, la première dépendance servie aux navigateurs sous un copyleft imposé (arbre du front non audité sur ce point). Lecture de `architecte`, pas un avis juridique.
+
+**Recommandation (à valider par l'utilisateur) : passer à `elkjs`**, avec `POLYLINE` et `thoroughness: 1`, dans un worker à nous. Raison : le graphe reste toujours la vue par défaut, et au profil téléphone, `elkjs` fait passer le calcul de 2,4 à 1,0 s sur la forme attendue (1,5 s avec le chargement du moteur) et de 23 s à moins de 3 s au pire cas. Prix : environ 435 ko gzip de plus à télécharger une fois (environ 2 s sur un réseau à 1,6 Mbit/s, ce qui annule le gain sur la forme attendue à la première visite sur un tel réseau), 0,5 s de chargement du moteur au profil téléphone, du code généré depuis Java, difficile à déboguer, et les obligations de l'EPL-2.0.
+
+**Si l'utilisateur préfère garder dagre** : rien d'autre ne change (worker, indicateur, lien « Voir la liste »). Son option `disableOptimalOrderHeuristic` ramène alors le pire cas à 10 s au profil téléphone et la forme attendue à 2,0 s, avec 16 à 24 % de croisements en plus.
+
+Dans les deux cas, le module pur de mise en page expose une signature asynchrone, pour que le moteur reste remplaçable. Utiliser les deux moteurs selon la taille est écarté : deux dispositions à tester pour un même produit.
+
+Non vérifié : appareils réels, Safari et Firefox (dont la taille de pile des workers pour ce code), intégration au build Vite, aspect visuel des dispositions, mémoire consommée, nœuds de hauteurs différentes, options d'`elkjs` pour figer des positions manuelles.
 
 ## Ce que l'édition impose, pour que la V1 ne ferme aucune porte
 Sans concevoir l'édition ; ADR 0003 et 0006 ne sont pas modifiés.
@@ -93,4 +144,5 @@ Sans concevoir l'édition ; ADR 0003 et 0006 ne sont pas modifiés.
 - Une dépendance de plus à suivre (`@xyflow/react`, majeure récente) et une attribution affichée tant qu'on n'est pas abonné.
 - Le clavier et le lecteur d'écran restent du code à écrire et à tester, avant comme après l'édition.
 - Le front ne dépend de la bibliothèque que par un module de conversion et le composant graphe.
-- Non mesuré, à mesurer à l'implémentation : durée de la mise en page à 300 nœuds et 1 000 liens, poids réel au build, fluidité du zoom et du défilement, comportement du rendu serveur avec React 19.
+- L'attente de la mise en page est un état normal de l'écran sur un grand graphe, à concevoir et à tester.
+- Reste à vérifier : le filtre tactile sur appareils réels (par l'utilisateur), un lecteur d'écran, Safari et Firefox, la durée de la mise en page sur un vrai téléphone.
