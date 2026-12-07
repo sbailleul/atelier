@@ -11,17 +11,21 @@ API REST, en-tête `X-GitHub-Api-Version: 2026-03-10` (sans en-tête, GitHub app
 | Besoin | Requête | Coût |
 |---|---|---|
 | Dépôt public ? branche par défaut | `GET /repos/{o}/{r}` | 1 par dépôt |
-| Version vers SHA | `GET /repos/{o}/{r}/commits/{ref}` (`application/vnd.github.sha`) | 1 par couple dépôt, ref |
+| Version vers SHA | `GET /repos/{o}/{r}/commits/tags/{ref}` puis, si absent, `commits/heads/{ref}` (`application/vnd.github.sha`) | 1 pour un tag, 2 pour une branche ; 1 pour un SHA de 40 hexadécimaux (`commits/{sha}`) et pour la branche par défaut (`heads/`) |
 | Liste des workflows | `GET /repos/{o}/{r}/contents/.github/workflows?ref={sha}` | 1 |
 | Contenu d'un fichier | `GET /repos/{o}/{r}/contents/{chemin}?ref={sha}` (`application/vnd.github.raw+json`) | 1 par fichier, 2 si `action.yml` est absent |
 
-Seuls les fichiers `.yml` et `.yaml` directement dans `.github/workflows` sont des points d'entrée.
+Seuls les fichiers `.yml` et `.yaml` directement dans `.github/workflows` sont des points d'entrée (liens symboliques listés compris).
 
-Vérifications faites par l'implémentation HTTP (tranche 2), le domaine ne rendant que `default_branch` et un SHA :
-- le dépôt est public : `private: false` **et** `visibility: public`, sinon `repository_not_found` ou nœud `failed` `not_found` ;
-- le SHA rendu par `commits/{ref}` est de 40 caractères hexadécimaux (format actuel de GitHub, à relire s'il change), faute de quoi la requête est une erreur `provider_error` : il entre dans `source.revision` et dans les `url` ;
+**Tag avant branche.** GitHub Actions donne la priorité au tag, et la priorité de `commits/{ref}` sans préfixe n'est pas documentée : les deux espaces sont donc interrogés explicitement. Défaut connu : une ref écrite en forme longue (`@refs/heads/…`, `@refs/tags/…`) est cherchée sous `tags/refs/…` puis `heads/refs/…` et devient `not_found` ; à corriger en la résolvant directement.
+
+**Dépôt public sans aucun commit** : la branche par défaut ne se résout pas, la réponse est `no_workflows`.
+
+Vérifications faites par le client HTTP :
+- le dépôt est public : `private: false` **et** `visibility: public`, les deux champs étant exigés, sinon `repository_not_found` ou nœud `failed` `not_found` ;
+- le SHA rendu par `commits/{ref}` est de 40 caractères hexadécimaux (format actuel de GitHub, à relire s'il change), faute de quoi la lecture échoue (`provider_error` pour le dépôt analysé, nœud `unreadable` pour une référence) : il entre dans `source.revision` et dans les `url` ;
 - `default_branch` est du texte non fiable : borné en longueur, sans caractère de contrôle, encodé segment par segment dans les requêtes ;
-- l'espace de noms du dépôt analysé est le `full_name` rendu par `GET /repos`, pour que `source.name` soit la forme canonique ;
+- l'espace de noms du dépôt analysé est le `full_name` rendu par `GET /repos`, pour que `source.name` soit la forme canonique ; pour un dépôt référencé, ce nom sert aux requêtes, l'identité du nœud gardant le nom déclaré (ADR 0003) ;
 - la taille d'un fichier est revérifiée par le domaine (`file_too_large` au-delà de 512 Kio), même si le client réseau oublie sa propre borne.
 
 Alternatives écartées :
@@ -43,36 +47,43 @@ L'URL saisie n'est **jamais** appelée.
 - Seule forme acceptée : `https://github.com/{owner}/{repo}`, avec `/` final ou `.git` facultatifs, 200 caractères au plus. Refus de tout autre schéma, hôte, port, identifiants, requête ou fragment.
 - `owner` : `[A-Za-z0-9-]{1,39}` ; `repo` : `[A-Za-z0-9._-]{1,100}`, hors `.` et `..`.
 - Les `owner`, `repo`, `path` et `ref` lus dans un YAML sont tout aussi hostiles : mêmes règles, segments `.`, `..` ou vides refusés, caractères de contrôle refusés. Une ref ne peut pas ajouter de paramètre de requête.
-- **Retenu et fait (tranche 1)** : un chemin ou une `ref` lus dans un YAML ne contiennent que `[A-Za-z0-9._+-]` et `/` (`..` interdit dans une ref). Au-delà, la référence est refusée : nœud `unknown`, `invalid_reference`, sans aucune requête. Une vraie ref hors de ce jeu apparaît donc comme référence invalide, visible et jamais silencieuse.
-- **Nom d'un fichier de workflow du dépôt analysé** : GitHub accepte espaces et Unicode, mais la tranche 1 ignore en silence un fichier dont le nom sort du jeu (pas de nœud, pas de compte dans `omitted.entrypoints`, et `no_workflows` si tous sont dans ce cas). **À faire en tranche 2** : ces noms viennent de la liste de GitHub, pas d'un YAML ; le client HTTP les encode segment par segment (pourcentage, hors `/`), et le nœud garde le nom brut (texte non fiable) avec une `url` encodée. Tant que ce n'est pas fait, c'est un défaut connu.
+- **Retenu** : un chemin ou une `ref` lus dans un YAML ne contiennent que `[A-Za-z0-9._+-]` et `/` (`..` interdit dans une ref). Au-delà, la référence est refusée : nœud `unknown`, `invalid_reference`, sans aucune requête. Une vraie ref hors de ce jeu apparaît donc comme référence invalide, visible et jamais silencieuse.
+- **Nom d'un fichier de workflow du dépôt analysé** : ces noms viennent de la liste de GitHub, pas d'un YAML. GitHub acceptant espaces et Unicode, ils ne sont pas soumis au jeu de caractères : le client les encode segment par segment (RFC 3986), le nœud garde le chemin brut (texte non fiable, libellé tronqué à 200 caractères) et une `url` encodée.
 - Hôte constant `api.github.com`, HTTPS seulement. Aucune URL renvoyée par l'API n'est suivie (`download_url`, `git_url`, sous-modules).
-- Redirections automatiques désactivées. Un dépôt renommé répond `301` : on la suit à la main, 3 fois au plus, uniquement vers `https://api.github.com`. La visibilité est revérifiée à l'arrivée.
+- Redirections automatiques désactivées. Elles ne sont suivies, à la main, que pour `GET /repos` (un dépôt renommé répond `301`) : 3 au plus, vers la même origine et sans identifiants ; la visibilité est lue sur la réponse d'arrivée, et les lectures suivantes utilisent le nom canonique. Une redirection sur toute autre requête rend la lecture illisible (`unreadable`, ou `provider_error` pour le dépôt analysé).
 - Corps des réponses lu en flux avec une taille maximale ; délai par requête.
 - YAML analysé avec un budget (alias, ancres, profondeur, nœuds) contre les bombes. Aucun contenu n'est exécuté ni interpolé.
 - Les noms issus des YAML sont du texte non fiable pour le front : pas de HTML brut ; les `url` des nœuds sont construites par le back, toujours en `https://github.com/`.
 
 ### Quota
-- `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s au moins). Pas de nouvelle tentative dans la requête en cours. Les autres `403` rendent la référence `failed`.
+- `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s). Pas de nouvelle tentative dans la requête en cours. **Tout `429`** est traité comme un quota ; un `403` l'est avec ces en-têtes ou un corps mentionnant une limite de débit. Les autres `403` rendent la référence `failed`. L'attente est **plafonnée à 1 h**, pour qu'une échéance aberrante ne bloque pas le service ; une échéance absente ou passée vaut 60 s. Le blocage est partagé par toutes les analyses ; ce qui est en cache reste lisible. Quand GitHub annonce moins de 60 s, le client suit cette échéance ; le contrat exigeant un `Retry-After` de 60 au moins pour `provider_quota_exhausted`, la route (tranche 3) relève la valeur de l'en-tête.
 - « Reçu » signifie lu, ou lu mais en `parse_error` (le contenu est arrivé). Un workflow racine `not_found`, `unreadable` ou `file_too_large` ne compte pas.
 - Tant qu'aucun contenu de workflow racine n'a été reçu : erreur `provider_quota_exhausted` avec `Retry-After`.
 - Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, cause `quota_exhausted`, `quotaResetAt` toujours renseigné (échéance GitHub, ou 60 s à défaut). Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
 
 ### Délai par requête
-Chaque requête est bornée par `min(10 s, temps restant avant l'échéance de l'analyse)`. Une lecture de fichier d'action peut enchaîner quatre requêtes (dépôt, ref, `action.yml`, `action.yaml`) : sans cette borne, l'échéance de 30 s, vérifiée entre deux lectures seulement dans la tranche 1, pourrait être dépassée. À faire en tranche 2.
+Chaque requête est bornée par `min(10 s, temps restant avant l'échéance de l'analyse)`. Les deux dépassements ne se valent pas ([ADR 0005](0005-bornes-et-debit.md)) : les 10 s seules rendent la référence `failed` (`unreadable`) ; une requête coupée par l'échéance de l'analyse arrête le parcours (`timeout`, nœuds `not_analyzed`).
 
 ### Cache
-En mémoire, borné en octets, partagé entre analyses :
-- contenu d'un fichier par (dépôt, SHA, chemin) : immuable ;
-- visibilité d'un dépôt et résolution d'une ref : 5 minutes ;
-- graphe d'une analyse, par dépôt : 5 minutes ([ADR 0005](0005-bornes-et-debit.md)).
+En mémoire, borné en octets, partagé entre analyses, clés insensibles à la casse de `owner/repo` :
+
+| Contenu | Taille | Durée |
+|---|---|---|
+| Fichier par (dépôt, SHA, chemin), immuable | 64 Mio | jusqu'à éviction |
+| Visibilité et nom canonique d'un dépôt | 2 Mio | 5 minutes |
+| Résolution d'une ref | 2 Mio | 5 minutes |
+| Graphe d'une analyse, par dépôt (tranche 3, [ADR 0005](0005-bornes-et-debit.md)) | à fixer | 5 minutes |
+
+Les échecs ne sont pas gardés, **sauf l'absence d'un fichier à un commit**. Défauts connus : cette absence n'a pas de durée (un `404` passager reste jusqu'à éviction ou redémarrage) ; l'échec sur `tags/{ref}` n'étant pas gardé, chaque analyse d'une branche refait une requête, et échoue si le quota est épuisé même quand `heads/{ref}` est en cache. Le coût fixe d'une entrée est estimé, non mesuré.
 
 Les requêtes conditionnelles (`ETag`) attendront une mesure : un `304` authentifié ne compte pas dans le quota primaire.
 
-### Dépendances proposées
+### Dépendances
 `reqwest` 0.13 (HTTP), `serde-saphyr` 2 (YAML), `moka` 0.12 (cache). `serde_yaml` est abandonné. `octocrab` est écarté : quatre requêtes ne justifient pas un client complet, et on veut maîtriser les redirections.
 
 ## Conséquences
 - Un secret à fournir et à renouveler en production.
 - Le quota est commun à tous les visiteurs : environ 25 analyses/h dans le pire cas (200 requêtes chacune) sans cache.
 - Un dépôt qui devient privé peut rester servi jusqu'à 10 minutes : un graphe gardé 5 minutes peut s'appuyer sur une visibilité vérifiée jusqu'à 5 minutes plus tôt.
-- À vérifier par des tests à l'implémentation : encodage d'une ref contenant `/`, et priorité tag/branche de `commits/{ref}` (GitHub Actions donne la priorité au tag).
+- Le client n'est testé que contre un faux serveur local : à vérifier contre GitHub réel (jeton, quota, dépôt renommé, ref contenant `/`).
+- Un `401` (jeton expiré) ne se voit que par des `provider_error` : à journaliser, sans le jeton, en tranche 3.
