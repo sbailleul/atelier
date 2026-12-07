@@ -161,7 +161,7 @@ Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La lis
 - **Hauteur du graphe** : la plus petite de 70 % de la hauteur de la fenêtre et 480 px, minimum 360 px, pour que la page reste défilable autour.
 - **Sélection** : toucher un nœud le sélectionne et le recentre dans la partie haute du graphe ; le détail est une carte sous le graphe, amenée dans la vue (sans animation si `prefers-reduced-motion`). Le nœud sélectionné n'est jamais masqué par la carte.
 - **Grand nombre de nœuds (jusqu'à 300)** : tous les nœuds sont rendus dans le DOM ; le rendu des seuls nœuds visibles est abandonné (il démonte le nœud qui a le focus et ralentit le clavier). Quand le graphe entier ne tient pas dans le cadre au zoom 0,6, un bandeau d'information « Grand graphe : {n} nœuds » le dit et renvoie vers « Ouvrir la liste » (écran 28).
-- **Critères d'acceptation pour #9** (300 nœuds et 1 000 liens) : disposition calculée hors du fil principal, saisie et onglets restant réactifs (aucun blocage de plus de 200 ms) ; état « disposition en cours » ci-dessous ; déplacement et zoom à 30 images par seconde au moins ; focus clavier visible et jamais masqué ; « Ajuster » conforme au cadrage ci-dessous ; aucune perte d'information entre graphe et liste. La durée de la disposition n'a plus de seuil : l'essai mesure 2,5 à 2,7 s sur téléphone simulé et jusqu'à 31 s au pire cas.
+- **Critères d'acceptation pour #9** (300 nœuds et 1 000 liens) : disposition calculée hors du fil principal, saisie et onglets restant réactifs (aucun blocage de plus de 200 ms) ; état « disposition en cours » ci-dessous ; déplacement et zoom à 30 images par seconde au moins ; focus clavier visible et jamais masqué ; « Ajuster » conforme au cadrage ci-dessous ; aucune perte d'information entre graphe et liste. La durée de la disposition n'a pas de seuil d'acceptation : avec `elkjs`, l'[ADR 0007](https://github.com/sbailleul/atelier/blob/ebae7885f57308606ff909dca0afc401b2fbc177/docs/adr/0007-rendu-du-graphe.md) attend environ 1,5 s sur téléphone simulé (moteur à charger compris) et environ 3 s au pire cas, hors téléchargement.
 
 ### Disposition en cours
 Écrans [31](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=21-358) (mobile) et [32](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=21-430) (desktop). Le graphe reste la vue par défaut ; la disposition est calculée en arrière-plan. **Aucune bascule automatique** vers la liste.
@@ -169,12 +169,13 @@ Le graphe est la vue par défaut sur toutes les largeurs, mobile compris. La lis
 - Ce qui reste utilisable : en-tête, compteurs, avertissement de résultat partiel, onglets et liste (elle n'attend aucun calcul).
 - Dans le cadre du graphe, à sa taille définitive (pas de saut de page) : « Préparation du graphe… », le nombre de nœuds et de liens, une barre indéterminée (fixe si `prefers-reduced-motion`), sans pourcentage ni durée estimée. Le cadre porte `aria-busy="true"`.
 - L'indicateur n'apparaît qu'après 300 ms, pour ne pas clignoter sur un petit graphe.
-- **Après 5 s** s'ajoute « Le calcul est plus long que prévu. La liste est déjà complète. » Le calcul continue, y compris si l'utilisateur est sur la liste. Pas de bouton d'annulation.
+- L'attente couvre le téléchargement du moteur (environ 2 s de plus à la première visite sur un réseau à 1,6 Mbit/s), son chargement et le calcul.
+- **Après 5 s** s'ajoute « C'est plus long que prévu. La liste est déjà complète. » Le seuil reste au-dessus des temps attendus (1,5 s, 3 s au pire) ; seul un réseau ou un appareil lent l'atteint. Le calcul continue, y compris si l'utilisateur est sur la liste. Pas de bouton d'annulation.
 - Lien « Voir la liste » **sous** le cadre. Il ouvre l'onglet Liste et reste en place après le calcul : le focus posé dessus n'est donc jamais perdu.
 - Zoom, flèches, détail et aide tactile n'apparaissent qu'avec le graphe.
 - **Quand le graphe est prêt** : sur l'onglet Graphe, il remplace l'indicateur sur place ; sur l'onglet Liste, rien ne bascule et le libellé de l'onglet devient « Graphe · prêt » jusqu'à sa première ouverture. Dans les deux cas le focus et le défilement ne bougent pas.
 - Annonces, dans la région `role="status"` : au début (après 300 ms), à 5 s, puis à la fin. Une seule fois chacune.
-- Si le calcul échoue : « Le graphe n'a pas pu être dessiné. La liste est complète. » dans le cadre, annoncé ; le lien « Voir la liste » reste. Pas de relance automatique.
+- Si le téléchargement du moteur ou le calcul échoue : « Le graphe n'a pas pu être dessiné. La liste est complète. » dans le cadre, annoncé ; le lien « Voir la liste » reste. Pas de relance automatique.
 - Un changement de langue recalcule la disposition (hauteur des nœuds) et repasse par cet état.
 
 ### Cadrage de « Ajuster »
@@ -212,7 +213,7 @@ Le zoom est borné par le front (0,4 à 2) : un cadre posé par programme n'appl
 - `prefers-reduced-motion` : le cadre se déplace sans animation.
 
 ### Contraintes de la bibliothèque
-Relevées par l'[essai du graphe](https://github.com/sbailleul/atelier/blob/08079bfa62de8f8d146eff5ceefd1344850bfd63/docs/veille/2026-12.md) (PR #40) ; elles complètent l'[ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md).
+Relevées par l'[essai du graphe](https://github.com/sbailleul/atelier/blob/08079bfa62de8f8d146eff5ceefd1344850bfd63/docs/veille/2026-12.md) (PR #40) ; elles complètent l'[ADR 0007](https://github.com/sbailleul/atelier/blob/ebae7885f57308606ff909dca0afc401b2fbc177/docs/adr/0007-rendu-du-graphe.md).
 
 - **Attribution** : le lien « React Flow », en bas à droite du cadre, reste (le retirer demande un abonnement). C'est un **second arrêt de Tab**, après les nœuds et avant les commandes ; l'ordre est donc : onglets, graphe (un nœud), attribution, commandes, détail. Rien ne le recouvre. Son nom accessible est en anglais et n'est pas traduisible : écart accepté à la règle des textes traduits.
 - **`role="application"`** : la bibliothèque l'impose à son conteneur. Un lecteur d'écran y passe en mode application : le curseur virtuel ne lit plus le contenu. Conséquences exigées : toute information du cadre est portée par le nom d'un nœud focalisable (la mention de cycle comprise) ; légende, avertissement, aide, détail et lien vers la liste restent **hors** du cadre ; le groupe nommé qui l'entoure annonce que la vue Liste a le même contenu. La liste est l'équivalent que l'on parcourt librement.
@@ -225,10 +226,16 @@ Relevées par l'[essai du graphe](https://github.com/sbailleul/atelier/blob/0807
 - Le détail est une région `aria-live="polite"` : la sélection annonce le nom et le statut, sans déplacer le focus.
 
 ### Mise en page et bibliothèque
-- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont insérés dans l'ordre du contrat, déjà garanti, sans nouveau tri. L'essai a vérifié qu'un même document donne la même disposition (à tailles de nœuds égales) et que les cycles sont dessinés sans chevauchement. Le calcul se fait en arrière-plan (voir « Disposition en cours ») ; son exécution dans un Web Worker n'a pas été essayée. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
-- **Retenu** ([ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md), option A, acceptée par l'utilisateur) : `@xyflow/react` pour le rendu (nœuds en composants React, donc boutons et textes réels) et `@dagrejs/dagre` pour la mise en page en couches. Cytoscape.js et Sigma dessinent en canvas (ni texte ni focus dans le DOM) : écartés. Le zoom minimal de 0,4 est à régler (le défaut de la bibliothèque n'a pas été relu).
+- **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont insérés dans l'ordre du contrat, déjà garanti, sans nouveau tri. Le calcul se fait dans un Web Worker (voir « Disposition en cours »). La mesure d'`elkjs` donne des positions identiques à graine fixée et accepte les cycles ; disposition identique, cycles sans chevauchement et « Ajuster » restent à revérifier dans l'application. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
+- **Retenu** ([ADR 0007](https://github.com/sbailleul/atelier/blob/ebae7885f57308606ff909dca0afc401b2fbc177/docs/adr/0007-rendu-du-graphe.md), option B, validée par l'utilisateur) : `@xyflow/react` pour le rendu (nœuds en composants React, donc boutons et textes réels) et `elkjs` pour la mise en page en couches, chargé seulement à l'affichage du graphe. Cytoscape.js et Sigma dessinent en canvas (ni texte ni focus dans le DOM) : écartés. Le zoom minimal de 0,4 est à régler (le défaut de la bibliothèque n'a pas été relu).
 - **Lecture seule en V1, édition ensuite** : après la V1, l'utilisateur pourra déplacer des nœuds, les annoter, ajouter ou retirer des nœuds et des liens, et corriger leurs données, le tout conservé dans le lien partagé (issue #20 ; voir « Après la V1 » du [cadrage](../product/cadrage.md)). Cette passation ne conçoit aucune édition. `GraphNode` ne la ferme pas : un nœud est un bouton à état (sélectionné), ses lignes de texte et son contour sont des variantes, une position peut être portée par le nœud.
-- **Non vérifié** : appareils réels, Safari, Firefox, lecteur d'écran, zoom du navigateur à 200 %, calcul dans un Web Worker ; délai clavier instable sur téléphone simulé (38 à 122 ms pour 100 visés).
+- **Non vérifié** : appareils réels, Safari, Firefox, lecteur d'écran, zoom du navigateur à 200 %, aspect des dispositions d'`elkjs`, son Web Worker dans l'application et sa durée sur un vrai téléphone ; délai clavier instable sur téléphone simulé (38 à 122 ms pour 100 visés).
+
+### Licences tierces (proposition)
+`elkjs` est sous EPL-2.0 : l'[ADR 0007](https://github.com/sbailleul/atelier/blob/ebae7885f57308606ff909dca0afc401b2fbc177/docs/adr/0007-rendu-du-graphe.md) exige un fichier de notices servi par l'application (mentions, texte de la licence, accès au code source) et un lien traduit vers lui depuis l'interface. Emplacement proposé, à livrer avec le graphe (#9) :
+
+- un lien « Licences tierces (en anglais, nouvel onglet) » / « Third-party notices (new tab) » dans un pied de page présent sur tous les écrans, après le contenu principal, hors du cadre du graphe ;
+- il ouvre le fichier de notices dans un nouvel onglet, pour ne pas perdre le résultat (`hreflang="en"`) ; dernier arrêt de Tab de la page, 24 px de haut au moins, jetons de lien existants.
 
 ## Comportements
 
@@ -455,13 +462,19 @@ Les compteurs sont des segments séparés par « · », avec les formes du table
 | Volume | {nodes} and {links} to place. | {nodes} et {links} à placer. |
 | `{nodes}` | {n} node / {n} nodes | {n} nœud / {n} nœuds |
 | `{links}` | {n} link / {n} links | {n} lien / {n} liens |
-| Après 5 s | This is taking longer than expected. The list is already complete. | Le calcul est plus long que prévu. La liste est déjà complète. |
+| Après 5 s | This is taking longer than expected. The list is already complete. | C'est plus long que prévu. La liste est déjà complète. |
 | Lien | Show the list | Voir la liste |
 | Onglet, graphe prêt pendant que la liste est ouverte | Graph · ready | Graphe · prêt |
 | Échec | The graph could not be drawn. The list is complete. | Le graphe n'a pas pu être dessiné. La liste est complète. |
 | Annonce de début | Preparing the graph. The list is available. | Préparation du graphe. La liste est disponible. |
 | Annonce à 5 s | Still preparing the graph. The list is available. | Le graphe est toujours en préparation. La liste est disponible. |
 | Annonce de fin | Graph ready. | Graphe prêt. |
+
+### Pied de page
+
+| Emplacement | English | Français |
+|---|---|---|
+| Lien vers les notices | Third-party notices (new tab) | Licences tierces (en anglais, nouvel onglet) |
 
 ### Textes accessibles, annonces et titres de document
 
@@ -545,6 +558,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 30. Graphe prêt : focus et défilement inchangés, que l'on soit sur le graphe, sur le lien ou sur la liste ; onglet « Graphe · prêt » dans ce dernier cas. Échec du calcul : message et lien.
 31. « Ajuster » et premier affichage avec 40 points d'entrée : au moins un point d'entrée entier, en haut à gauche, zoom 0,6.
 32. Tab : nœud, attribution, commandes ; aucune information du cadre accessible seulement au curseur virtuel.
+33. Pied de page : lien vers les notices présent sur chaque écran, traduit, atteint au clavier ; le fichier servi s'ouvre.
 
 ## Besoins de données
 
@@ -570,6 +584,7 @@ Décision de l'utilisateur : le résultat s'affiche d'abord en graphe sur toutes
 ## Non vérifié
 
 - Écrans 31 et 32 (disposition en cours) : relus par capture seulement, en français ; seuils de 300 ms et 5 s choisis sans test ; états « Graphe · prêt » et échec décrits mais non maquettés.
+- Pied de page des licences : proposition non maquettée ; les obligations viennent de la lecture de l'ADR 0007, pas d'un avis juridique.
 
 - Langues : textes anglais non relus par un anglophone ; aucun test avec un lecteur d'écran ni changement de langue réel ; formats de dates et de nombres donnés d'après l'usage, à vérifier à l'implémentation ; seuls les écrans 29 et 30 sont maquettés en anglais ; longueurs non mesurées au-delà de ces deux écrans.
 
