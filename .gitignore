@@ -7,3 +7,5 @@ dist/
 !.env.example
 .claude/settings.local.json
 .claude/worktrees/
+docs/.vitepress/cache/
+docs/public/

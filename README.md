@@ -26,4 +26,11 @@ docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clip
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
 ```
 
+### Documentation
+Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à chaque merge sur `main`. En local, sur http://localhost:5174 :
+
+```bash
+docker compose up docs
+```
+
 Si votre UID n'est pas 1000, exporter `UID` et `GID` avant de construire.
