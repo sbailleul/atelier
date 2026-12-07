@@ -3,15 +3,18 @@
 //! ([ADR 0003](../../../docs/adr/0003-modele-de-graphe.md),
 //! [ADR 0004](../../../docs/adr/0004-recuperation-github.md)).
 //!
-//! L'accès réseau est derrière le trait [`Repository`] ; son implémentation HTTP vient avec
-//! la récupération GitHub (issue #8, tranche 2).
+//! L'accès réseau est derrière le trait [`Repository`], implémenté en HTTP par [`GithubApi`].
 
+mod client;
 mod name;
 mod reference;
 mod source;
+mod url;
 mod yaml;
 
+pub use client::{ClientError, GithubApi, GithubClient};
 pub use name::RepoName;
 pub use reference::{Level, Origin, resolve};
 pub use source::{ApiError, GithubSource, RepoInfo, Repository};
+pub use url::{UrlError, parse_repository_url};
 pub use yaml::{Declaration, ParseError, Parsed};
