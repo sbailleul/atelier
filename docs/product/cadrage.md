@@ -1,6 +1,6 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.5.0) ; interface en français et en anglais dès la V1.
+Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.6.0) ; interface en français et en anglais dès la V1.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
@@ -41,7 +41,7 @@ Critères d'acceptation :
 
 Les données issues du dépôt analysé (noms de workflows, chemins, références) ne sont pas traduites.
 
-Solution technique, acceptée : sans bibliothèque, dictionnaires TypeScript typés et `Intl` ([ADR 0008](https://github.com/sbailleul/atelier/blob/2dd74b2bcc0ac61b935c4668ab69f0ef0109b3d8/docs/adr/0008-internationalisation.md)). `Issue.message` est retiré de l'API : le front écrit tous les textes à partir des codes. Les textes anglais relèvent de l'ux-designer.
+Solution technique, acceptée : sans bibliothèque, dictionnaires TypeScript typés et `Intl` ([ADR 0008](https://github.com/sbailleul/atelier/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md)). `Issue.message` est retiré de l'API : le front écrit tous les textes à partir des codes. Les textes anglais relèvent de l'ux-designer.
 
 ## Hypothèses à confirmer
 - Dépôts **publics uniquement** (le privé demanderait une connexion GitHub).
