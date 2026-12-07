@@ -34,6 +34,12 @@ docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clip
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
 ```
 
+Tests de bout en bout (Playwright, Chromium inclus dans l'image : la reconstruire avec `docker compose build dev` après un changement de version) :
+
+```bash
+docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm test:e2e"
+```
+
 ### Documentation
 Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à chaque merge sur `main`. En local, sur http://localhost:5174 :
 
