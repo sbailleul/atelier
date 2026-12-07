@@ -20,9 +20,9 @@ use reqwest::{StatusCode, Url, redirect};
 use serde::Deserialize;
 use time::OffsetDateTime;
 
-use self::cache::Caches;
+use self::cache::{Caches, MUTABLE_TTL};
 use super::name::RepoName;
-use super::source::{ApiError, RepoInfo, Repository};
+use super::source::{ApiError, RepoInfo, Repository, RepositoryReply};
 use super::url::encode_path;
 
 const API_BASE: &str = "https://api.github.com";
@@ -44,6 +44,11 @@ const MAX_BRANCH_BYTES: usize = 255;
 
 /// Attente quand GitHub ne donne pas d'échéance (ADR 0004).
 const DEFAULT_BACKOFF: time::Duration = time::Duration::seconds(60);
+/// Journalisé sur un `401` : sans lui, un jeton expiré ne se voit que par des `502`.
+/// Texte constant : le jeton ne peut pas y entrer.
+const UNAUTHORIZED_LOG: &str =
+    "github: 401 Unauthorized, check that GITHUB_TOKEN is valid and not expired";
+
 /// Une échéance aberrante ne doit pas bloquer le service indéfiniment.
 const MAX_BACKOFF: time::Duration = time::Duration::hours(1);
 
@@ -154,10 +159,20 @@ impl GithubClient {
                 http: builder.build().map_err(ClientError::Http)?,
                 base,
                 authorization,
-                caches: Caches::new(),
+                caches: Caches::new(MUTABLE_TTL),
                 blocked_until: Mutex::new(None),
             }),
         })
+    }
+
+    /// Réservé aux tests : cache à durée courte, pour observer l'expiration.
+    #[cfg(test)]
+    fn for_tests_with_ttl(base: &str, ttl: Duration) -> Self {
+        let mut client = Self::for_tests(base, None);
+        if let Some(inner) = Arc::get_mut(&mut client.inner) {
+            inner.caches = Caches::new(ttl);
+        }
+        client
     }
 
     /// Réservé aux tests : un faux serveur local en HTTP. La production n'a aucun moyen de
@@ -330,6 +345,10 @@ impl GithubApi {
                 .map(Reply::Redirect)
                 .ok_or(ApiError::Unreadable),
             StatusCode::NOT_FOUND => Ok(Reply::NotFound),
+            StatusCode::UNAUTHORIZED => {
+                eprintln!("{UNAUTHORIZED_LOG}");
+                Err(ApiError::Unreadable)
+            }
             StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY => Ok(Reply::Unprocessable),
             StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
                 let headers = response.headers().clone();
@@ -371,7 +390,7 @@ struct Entry {
     kind: String,
 }
 
-fn parse_repository(body: &[u8], redirects: u8) -> Result<RepoInfo, ApiError> {
+fn parse_repository(body: &[u8]) -> Result<RepoInfo, ApiError> {
     let body: RepositoryBody = serde_json::from_slice(body).map_err(|_| ApiError::Unreadable)?;
     // Les deux champs sont exigés : un dépôt `internal` a `private` à vrai ou une autre
     // visibilité, et un champ absent ne prouve rien. Même réponse qu'un dépôt inexistant.
@@ -389,27 +408,30 @@ fn parse_repository(body: &[u8], redirects: u8) -> Result<RepoInfo, ApiError> {
     Ok(RepoInfo {
         name,
         default_branch: branch,
-        redirects,
     })
 }
 
-impl Repository for GithubApi {
-    async fn repository(&self, repo: &RepoName) -> Result<RepoInfo, ApiError> {
+impl GithubApi {
+    /// `GET /repos`, en suivant à la main les redirections d'un dépôt renommé.
+    async fn fetch_repository(
+        &self,
+        repo: &RepoName,
+        redirects: &mut u8,
+    ) -> Result<RepoInfo, ApiError> {
         if let Some(info) = self.inner.caches.repository(repo) {
             return Ok(info);
         }
         let mut url = self.url(&Self::repo_path(repo)?)?;
-        let mut redirects = 0;
         loop {
             match self.get(url, ACCEPT_JSON, MAX_REPOSITORY_BYTES).await? {
                 Reply::Body(body) => {
                     // La visibilité est lue sur la réponse d'arrivée.
-                    let info = parse_repository(&body, redirects)?;
+                    let info = parse_repository(&body)?;
                     self.inner.caches.insert_repository(repo, &info);
                     return Ok(info);
                 }
-                Reply::Redirect(next) if redirects < MAX_REDIRECTS && self.same_origin(&next) => {
-                    redirects += 1;
+                Reply::Redirect(next) if *redirects < MAX_REDIRECTS && self.same_origin(&next) => {
+                    *redirects += 1;
                     url = next;
                 }
                 Reply::NotFound => return Err(ApiError::NotFound),
@@ -417,10 +439,18 @@ impl Repository for GithubApi {
             }
         }
     }
+}
+
+impl Repository for GithubApi {
+    async fn repository(&self, repo: &RepoName) -> RepositoryReply {
+        let mut redirects = 0;
+        let result = self.fetch_repository(repo, &mut redirects).await;
+        RepositoryReply { redirects, result }
+    }
 
     async fn resolve_ref(&self, repo: &RepoName, git_ref: &str) -> Result<String, ApiError> {
-        if let Some(sha) = self.inner.caches.commit(repo, git_ref) {
-            return Ok(sha);
+        if let Some(known) = self.inner.caches.commit(repo, git_ref) {
+            return known.ok_or(ApiError::NotFound);
         }
         let encoded = encode_path(git_ref).ok_or(ApiError::NotFound)?;
         let url = self.url(&format!("{}/commits/{encoded}", Self::repo_path(repo)?))?;
@@ -431,11 +461,15 @@ impl Repository for GithubApi {
                     .map(str::trim)
                     .filter(|sha| is_sha(sha))
                     .ok_or(ApiError::Unreadable)?;
-                self.inner.caches.insert_commit(repo, git_ref, sha);
+                self.inner.caches.insert_commit(repo, git_ref, Some(sha));
                 Ok(sha.to_owned())
             }
             // GitHub répond `422` à une ref inconnue, `409` à un dépôt vide.
-            Ok(Reply::NotFound | Reply::Unprocessable) => Err(ApiError::NotFound),
+            // Gardé 5 minutes aussi : une branche est d'abord cherchée comme tag.
+            Ok(Reply::NotFound | Reply::Unprocessable) => {
+                self.inner.caches.insert_commit(repo, git_ref, None);
+                Err(ApiError::NotFound)
+            }
             Ok(Reply::Redirect(_)) | Err(ApiError::TooLarge) => Err(ApiError::Unreadable),
             Err(error) => Err(error),
         }
@@ -494,13 +528,11 @@ impl Repository for GithubApi {
         ))?;
         match self.get(url, ACCEPT_RAW, max_bytes).await? {
             Reply::Body(body) => {
-                self.inner
-                    .caches
-                    .insert_file(repo, commit, path, Some(&body));
+                self.inner.caches.insert_file(repo, commit, path, &body);
                 Ok(body)
             }
             Reply::NotFound => {
-                self.inner.caches.insert_file(repo, commit, path, None);
+                self.inner.caches.insert_absent_file(repo, commit, path);
                 Err(ApiError::NotFound)
             }
             Reply::Redirect(_) | Reply::Unprocessable => Err(ApiError::Unreadable),

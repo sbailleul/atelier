@@ -41,18 +41,21 @@ pub struct RepoInfo {
     /// `full_name` rendu par GitHub : forme canonique, nouveau nom d'un dépôt renommé.
     pub name: RepoName,
     pub default_branch: String,
-    /// Redirections suivies, comptées dans la borne de requêtes.
+}
+
+/// Réponse de [`Repository::repository`] : les redirections suivies comptent dans la borne
+/// de requêtes, que la lecture réussisse ou non.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepositoryReply {
     pub redirects: u8,
+    pub result: Result<RepoInfo, ApiError>,
 }
 
 /// Les quatre requêtes de l'ADR 0004. L'implémentation vérifie la visibilité dans
 /// [`Repository::repository`] et rend [`ApiError::NotFound`] pour un dépôt privé ; elle ne
 /// suit aucune URL renvoyée par l'API.
 pub trait Repository: Send + Sync {
-    fn repository(
-        &self,
-        repo: &RepoName,
-    ) -> impl Future<Output = Result<RepoInfo, ApiError>> + Send;
+    fn repository(&self, repo: &RepoName) -> impl Future<Output = RepositoryReply> + Send;
 
     /// SHA du commit désigné par `git_ref` (branche, tag ou SHA).
     fn resolve_ref(
@@ -136,6 +139,13 @@ impl<R: Repository> GithubSource<R> {
         Ok(())
     }
 
+    /// `GET /repos`, redirections comprises dans le compte.
+    async fn query_repository(&mut self, repo: &RepoName) -> Result<RepoInfo, ApiError> {
+        let reply = self.api.repository(repo).await;
+        self.requests = self.requests.saturating_add(u32::from(reply.redirects));
+        reply.result
+    }
+
     /// Vérifie que le dépôt est public et rend son nom canonique, utilisé pour les lectures.
     async fn ensure_public(&mut self, repo: &RepoName) -> Result<RepoName, Fail> {
         let key = repo.full();
@@ -143,9 +153,8 @@ impl<R: Repository> GithubSource<R> {
             return known.clone().map_err(Fail::Failed);
         }
         self.take_request()?;
-        match self.api.repository(repo).await {
+        match self.query_repository(repo).await {
             Ok(info) => {
-                self.count_redirects(info.redirects);
                 self.visibility.insert(key, Ok(info.name.clone()));
                 Ok(info.name)
             }
@@ -159,12 +168,10 @@ impl<R: Repository> GithubSource<R> {
         }
     }
 
-    fn count_redirects(&mut self, redirects: u8) {
-        self.requests = self.requests.saturating_add(u32::from(redirects));
-    }
-
     /// SHA à lire. Une ref est cherchée comme tag puis comme branche : GitHub Actions donne la
     /// priorité au tag, et `commits/{ref}` sans préfixe ne documente pas la sienne.
+    /// La forme longue `refs/…` est exigée : `commits/tags/{ref}` répond `422` à un tag annoté
+    /// (observé le 2026-12-07 sur `github/codeql-action@v4`).
     async fn commit_of(&mut self, repo: &RepoName, spec: &Spec) -> Result<String, Fail> {
         if let Some(commit) = &spec.revision {
             return Ok(commit.clone());
@@ -191,17 +198,22 @@ impl<R: Repository> GithubSource<R> {
 
     async fn resolve_declared(&mut self, repo: &RepoName, git_ref: &str) -> Result<String, Fail> {
         let is_sha = git_ref.len() == 40 && git_ref.bytes().all(|b| b.is_ascii_hexdigit());
-        if is_sha {
+        // Un SHA ou une forme longue désigne sa cible : résolu tel quel.
+        if is_sha || git_ref.starts_with("refs/heads/") || git_ref.starts_with("refs/tags/") {
             self.take_request()?;
             return Ok(self.api.resolve_ref(repo, git_ref).await?);
         }
         self.take_request()?;
-        match self.api.resolve_ref(repo, &format!("tags/{git_ref}")).await {
+        match self
+            .api
+            .resolve_ref(repo, &format!("refs/tags/{git_ref}"))
+            .await
+        {
             Err(ApiError::NotFound) => {
                 self.take_request()?;
                 Ok(self
                     .api
-                    .resolve_ref(repo, &format!("heads/{git_ref}"))
+                    .resolve_ref(repo, &format!("refs/heads/{git_ref}"))
                     .await?)
             }
             other => Ok(other?),
@@ -307,8 +319,7 @@ impl<R: Repository> Source for GithubSource<R> {
 
         let requested = self.root.clone();
         self.take_request().map_err(stop)?;
-        let info = self.api.repository(&requested).await.map_err(error)?;
-        self.count_redirects(info.redirects);
+        let info = self.query_repository(&requested).await.map_err(error)?;
         // Le nom canonique devient l'espace de noms du dépôt analysé.
         let root = info.name;
         self.visibility.insert(requested.full(), Ok(root.clone()));
@@ -316,7 +327,7 @@ impl<R: Repository> Source for GithubSource<R> {
         self.root = root.clone();
 
         self.take_request().map_err(stop)?;
-        let branch_ref = format!("heads/{}", info.default_branch);
+        let branch_ref = format!("refs/heads/{}", info.default_branch);
         let commit = match self.api.resolve_ref(&root, &branch_ref).await {
             Ok(commit) => commit,
             // Dépôt public sans aucun commit : aucun workflow.

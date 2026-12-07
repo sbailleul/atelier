@@ -150,7 +150,6 @@ impl From<FailureReason> for IssueCode {
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
     pub code: IssueCode,
-    pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub node_id: Option<String>,
 }

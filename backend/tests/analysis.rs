@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use backend::github::{ApiError, GithubSource, RepoInfo, RepoName, Repository};
+use backend::github::{ApiError, GithubSource, RepoInfo, RepoName, Repository, RepositoryReply};
 use backend::graph::{AnalysisError, Graph, Limits, SkipReason, Status, TruncationCause, analyze};
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -21,6 +21,8 @@ struct State {
     log: Vec<String>,
     quota_after: Option<usize>,
     read_delay: Duration,
+    /// Redirections annoncées par chaque `GET /repos`.
+    redirects: u8,
     /// Rend le fichier même au-delà de la taille demandée.
     ignores_max_bytes: bool,
 }
@@ -45,7 +47,7 @@ impl Fake {
             let mut s = fake.state.lock().unwrap();
             s.repos.insert(ROOT.to_owned());
             s.refs
-                .insert((ROOT.to_owned(), "heads/main".to_owned()), sha);
+                .insert((ROOT.to_owned(), "refs/heads/main".to_owned()), sha);
         }
         fake
     }
@@ -81,7 +83,7 @@ impl Fake {
             let mut s = self.state.lock().unwrap();
             s.repos.insert(ns.to_owned());
             s.refs
-                .insert((ns.to_owned(), format!("tags/{git_ref}")), sha.clone());
+                .insert((ns.to_owned(), format!("refs/tags/{git_ref}")), sha.clone());
         }
         self.file(ns, &sha, path, content)
     }
@@ -132,17 +134,23 @@ impl Fake {
 }
 
 impl Repository for &Fake {
-    async fn repository(&self, repo: &RepoName) -> Result<RepoInfo, ApiError> {
-        self.step(format!("repository {}", repo.full()))?;
-        let s = self.state.lock().unwrap();
-        s.repos
-            .contains(&repo.full())
-            .then(|| RepoInfo {
-                name: repo.clone(),
-                default_branch: "main".to_owned(),
-                redirects: 0,
-            })
-            .ok_or(ApiError::NotFound)
+    async fn repository(&self, repo: &RepoName) -> RepositoryReply {
+        let result = self
+            .step(format!("repository {}", repo.full()))
+            .and_then(|()| {
+                let s = self.state.lock().unwrap();
+                s.repos
+                    .contains(&repo.full())
+                    .then(|| RepoInfo {
+                        name: repo.clone(),
+                        default_branch: "main".to_owned(),
+                    })
+                    .ok_or(ApiError::NotFound)
+            });
+        RepositoryReply {
+            redirects: self.state.lock().unwrap().redirects,
+            result,
+        }
     }
 
     async fn resolve_ref(&self, repo: &RepoName, git_ref: &str) -> Result<String, ApiError> {
@@ -904,8 +912,11 @@ async fn json_matches_the_contract_shape() {
     assert_eq!(edge["kind"], "uses");
     assert_eq!(edge["assumed"], false);
     assert_eq!(edge["occurrences"][0]["location"], "jobs.j.steps[1]");
-    assert_eq!(json["issues"][0]["code"], "invalid_reference");
-    assert_eq!(json["issues"][0]["nodeId"], unknown["id"]);
+    // un code et un nœud, aucun texte (contrat 0.6.0)
+    assert_eq!(
+        json["issues"][0],
+        serde_json::json!({"code": "invalid_reference", "nodeId": unknown["id"]})
+    );
 
     let partial = Fake::new("a")
         .wf("ci.yml", "jobs:\n  j:\n    steps:\n      - uses: a/x@v1\n")
@@ -945,15 +956,67 @@ async fn a_branch_is_used_when_no_tag_has_the_name_and_a_tag_wins_otherwise() {
         .remote("a/x", "both", "action.yml", NODE_ACTION);
     {
         let mut s = fake.state.lock().unwrap();
+        s.refs.insert(
+            ("a/x".into(), "refs/heads/both".into()),
+            "branch-both".into(),
+        );
         s.refs
-            .insert(("a/x".into(), "heads/both".into()), "branch-both".into());
-        s.refs
-            .insert(("a/x".into(), "heads/dev".into()), "branch-dev".into());
+            .insert(("a/x".into(), "refs/heads/dev".into()), "branch-dev".into());
     }
     let fake = fake.file("a/x", "branch-dev", "action.yml", NODE_ACTION);
     let graph = run(&fake).await;
     let resolved = |i: usize| graph.nodes[i].version.as_ref().unwrap().resolved.clone();
     assert_eq!(resolved(1).as_deref(), Some("aa/x@both"), "le tag");
     assert_eq!(resolved(2).as_deref(), Some("branch-dev"), "la branche");
-    assert_eq!(fake.calls("resolve a/x heads/both"), 0);
+    assert_eq!(fake.calls("resolve a/x refs/heads/both"), 0);
+}
+
+#[tokio::test]
+async fn long_form_refs_are_resolved_as_written() {
+    let fake = Fake::new("a").wf(
+        "ci.yml",
+        "jobs:\n  j:\n    steps:\n      - uses: a/x@refs/heads/dev\n      - uses: a/x@refs/tags/v1\n",
+    );
+    {
+        let mut s = fake.state.lock().unwrap();
+        s.repos.insert("a/x".into());
+        s.refs
+            .insert(("a/x".into(), "refs/heads/dev".into()), "sha-dev".into());
+        s.refs
+            .insert(("a/x".into(), "refs/tags/v1".into()), "sha-v1".into());
+    }
+    let fake = fake.file("a/x", "sha-dev", "action.yml", NODE_ACTION).file(
+        "a/x",
+        "sha-v1",
+        "action.yml",
+        NODE_ACTION,
+    );
+    let graph = run(&fake).await;
+    assert!(graph.nodes.iter().all(|n| n.status == Status::Analyzed));
+    let requested = graph.nodes[1].version.as_ref().unwrap().requested.clone();
+    assert_eq!(
+        requested.as_deref(),
+        Some("refs/heads/dev"),
+        "tel que déclaré"
+    );
+    assert_eq!(fake.calls("resolve a/x"), 2);
+}
+
+#[tokio::test]
+async fn redirects_count_in_the_request_bound_even_when_the_repository_is_not_found() {
+    let fake = Fake::new("a").wf(
+        "ci.yml",
+        "jobs:\n  j:\n    steps:\n      - uses: a/gone@v1\n      - uses: b/x@v1\n",
+    );
+    fake.state.lock().unwrap().redirects = 2;
+    // open : 3 + 2 redirections, ci.yml : 1, a/gone : 1 + 2 ; plus rien pour b/x
+    let mut source = GithubSource::with_request_limit(&fake, RepoName::parse(ROOT).unwrap(), 9);
+    let graph = analyze(&mut source, &Limits::default(), OffsetDateTime::UNIX_EPOCH)
+        .await
+        .unwrap();
+    assert_eq!(
+        graph.nodes[2].status,
+        Status::NotAnalyzed(SkipReason::RequestLimit)
+    );
+    assert_eq!(fake.calls("repository b/x"), 0);
 }
