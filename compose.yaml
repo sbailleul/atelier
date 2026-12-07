@@ -18,6 +18,9 @@ services:
     command: watchexec --restart --watch src --watch Cargo.toml -- cargo run
     environment:
       BIND_ADDR: 0.0.0.0:8081
+      # Voir .env.example
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      TRUST_CLIENT_IP_HEADER: ${TRUST_CLIENT_IP_HEADER:-false}
     ports:
       - "127.0.0.1:8081:8081"
     volumes:

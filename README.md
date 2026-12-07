@@ -15,6 +15,14 @@ docker compose up --build
 
 Front : http://localhost:5173 — API : http://localhost:8081/api/health
 
+### Variables du back
+Facultatives, à placer dans un fichier `.env` à la racine (ignoré par Git), d'après [.env.example](.env.example).
+
+| Variable | Rôle | Par défaut |
+|---|---|---|
+| `GITHUB_TOKEN` | Jeton GitHub limité à la lecture des dépôts publics. Sans lui, GitHub n'accorde que 60 requêtes par heure. Ne jamais le commiter. | absent |
+| `TRUST_CLIENT_IP_HEADER` | `true` : la limite de débit suit l'en-tête `X-Client-IP`. À n'activer que si seul le front peut joindre le back. | `false` |
+
 ### VS Code
 Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
 
