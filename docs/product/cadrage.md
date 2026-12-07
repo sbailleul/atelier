@@ -1,6 +1,6 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.5.0).
+Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.6.0) ; interface en français et en anglais dès la V1.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
@@ -23,9 +23,25 @@ Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; p
 - Les références vers d'autres dépôts publics apparaissent avec leur version (`@ref`).
 - Une référence illisible ou introuvable est signalée sans faire échouer le graphe ; un cycle ne bloque pas l'analyse.
 - Dépôt introuvable, sans workflow, ou quota atteint sans rien avoir lu : message clair. Quota atteint en cours d'analyse : graphe partiel avec avertissement.
-- Le lien partageable réaffiche le même document de graphe (mêmes nœuds et liens), pas forcément la même disposition.
+- Le lien partageable réaffiche le même document de graphe (mêmes nœuds et liens), pas forcément la même disposition (elle peut aussi différer d'une langue à l'autre).
 - Le graphe est la vue par défaut ; sa lisibilité est mesurée à 300 nœuds et 1 000 liens.
 - Utilisable au clavier, avec une vue en liste équivalente au graphe (WCAG 2.2 AA).
+
+## Langues de l'interface (V1)
+Décidé : les écrans, les messages d'erreur et les textes accessibles de l'application sont disponibles en français et en anglais. La langue est celle du choix manuel, sinon celle de la préférence du navigateur, sinon l'anglais. L'anglais est américain, formats de dates compris. Un sélecteur « English » / « Français » est toujours visible dans l'en-tête ; le choix est retenu un an par cookie. L'adresse ne porte aucune langue : un lien s'affiche dans la langue du visiteur, et seul l'anglais est indexable. La disposition du graphe peut différer d'une langue à l'autre. Le site de documentation, le README et GitHub ne sont pas traduits.
+
+Critères d'acceptation :
+- aucun texte visible ou accessible (libellés, messages d'erreur, titre de page, textes alternatifs, noms accessibles, annonces vocales) n'est codé en dur dans les composants ; un contrôle automatisé en CI le vérifie ;
+- chaque texte existe dans les deux langues ; une traduction manquante fait échouer la CI ;
+- un texte de l'API rédigé dans une seule langue (`message`, `title`, `detail`) n'est jamais affiché tel quel ;
+- les dates, heures et nombres affichés suivent la langue de la page (`en-US` en anglais) ;
+- le sélecteur est présent sur chaque écran ; après un choix, la langue est conservée à la visite suivante et l'emporte sur la préférence du navigateur ;
+- l'attribut `lang` de la page correspond à la langue affichée, dès le rendu serveur ;
+- les tests couvrent les deux langues : navigateur préférant le français, l'anglais, et une autre langue (anglais attendu), choix manuel contraire à cette préférence.
+
+Les données issues du dépôt analysé (noms de workflows, chemins, références) ne sont pas traduites.
+
+Solution technique, acceptée : sans bibliothèque, dictionnaires TypeScript typés et `Intl` ([ADR 0008](https://github.com/sbailleul/atelier/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md)). `Issue.message` est retiré de l'API : le front écrit tous les textes à partir des codes. Les textes anglais relèvent de l'ux-designer.
 
 ## Hypothèses à confirmer
 - Dépôts **publics uniquement** (le privé demanderait une connexion GitHub).

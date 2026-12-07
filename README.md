@@ -40,3 +40,6 @@ docker compose run --rm dev sh -c "cargo audit --file backend/Cargo.lock && (cd 
 ```
 
 Si votre UID n'est pas 1000, exporter `UID` et `GID` avant de construire.
+
+## Licence
+[MIT](LICENSE). Les skills tiers de `.claude/skills/` gardent leur propre licence, indiquée dans leur dossier.

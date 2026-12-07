@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.5.0
+  version: 0.6.0
   description: |
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
@@ -297,7 +297,8 @@ components:
               location: { type: string, examples: ["jobs.build.steps[2]"] }
     Issue:
       type: object
-      required: [code, message]
+      description: Un code, sans texte lisible ; le front écrit les messages (ADR 0008)
+      required: [code]
       properties:
         code:
           type: string
@@ -305,7 +306,6 @@ components:
             Liste ouverte : `invalid_reference`, `not_found`, `unreadable`, `parse_error`,
             `file_too_large`, `depth_limit`, `node_limit`, `edge_limit`, `request_limit`,
             `entrypoint_limit`, `issue_limit`, `timeout`, `quota_exhausted`.
-        message: { type: string }
         nodeId: { type: string, description: Nœud concerné, s'il y en a un }
     Problem:
       type: object
@@ -313,9 +313,9 @@ components:
       required: [title, status, code]
       properties:
         type: { type: string, format: uri-reference }
-        title: { type: string }
+        title: { type: string, description: "Diagnostic en anglais, fixe pour un `code` ; jamais affiché au visiteur" }
         status: { type: integer }
-        detail: { type: string }
+        detail: { type: string, description: "Non émis en V1 ; jamais affiché au visiteur" }
         code:
           type: string
           enum:
