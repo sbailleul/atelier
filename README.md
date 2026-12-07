@@ -33,6 +33,12 @@ Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à ch
 docker compose up docs
 ```
 
+Failles connues dans les dépendances (aussi contrôlées en CI à chaque PR et chaque lundi) :
+
+```bash
+docker compose run --rm dev sh -c "cargo audit --file backend/Cargo.lock && (cd frontend && pnpm audit) && (cd docs && pnpm audit)"
+```
+
 Si votre UID n'est pas 1000, exporter `UID` et `GID` avant de construire.
 
 ## Licence

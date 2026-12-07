@@ -8,7 +8,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && npm install -g --prefix /usr/local pnpm@12.26.0 \
  && rustup component add rustfmt clippy rust-analyzer rust-src \
- && cargo install watchexec-cli --locked
+ && cargo install watchexec-cli --locked \
+ && cargo install cargo-audit --locked --version 0.23.0
 
 ARG UID=1000
 ARG GID=1000
