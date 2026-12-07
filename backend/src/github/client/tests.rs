@@ -28,6 +28,8 @@ struct Answer {
     delay: Duration,
     /// Corps envoyé par morceaux, sans `Content-Length`.
     chunked: bool,
+    /// Les en-têtes et le début du corps partent, la suite n'arrive jamais.
+    stall: bool,
 }
 
 fn answer(status: u16, body: impl Into<Vec<u8>>) -> Answer {
@@ -37,6 +39,7 @@ fn answer(status: u16, body: impl Into<Vec<u8>>) -> Answer {
         body: body.into(),
         delay: Duration::ZERO,
         chunked: false,
+        stall: false,
     }
 }
 
@@ -89,10 +92,11 @@ impl Server {
                 for (name, value) in answer.headers {
                     response = response.header(name, value);
                 }
-                let body = if answer.chunked {
-                    Body::new(Chunks(
-                        answer.body.chunks(1024).map(<[u8]>::to_vec).collect(),
-                    ))
+                let body = if answer.chunked || answer.stall {
+                    Body::new(Chunks {
+                        parts: answer.body.chunks(1024).map(<[u8]>::to_vec).collect(),
+                        stall: answer.stall,
+                    })
                 } else {
                     Body::from(answer.body)
                 };
@@ -126,7 +130,10 @@ impl Server {
 }
 
 /// Corps sans taille annoncée.
-struct Chunks(std::collections::VecDeque<Vec<u8>>);
+struct Chunks {
+    parts: std::collections::VecDeque<Vec<u8>>,
+    stall: bool,
+}
 
 impl axum::body::HttpBody for Chunks {
     type Data = axum::body::Bytes;
@@ -136,11 +143,12 @@ impl axum::body::HttpBody for Chunks {
         mut self: std::pin::Pin<&mut Self>,
         _: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
-        std::task::Poll::Ready(
-            self.0
-                .pop_front()
-                .map(|c| Ok(http_body::Frame::data(c.into()))),
-        )
+        match self.parts.pop_front() {
+            Some(part) => std::task::Poll::Ready(Some(Ok(http_body::Frame::data(part.into())))),
+            // Jamais réveillé : le client doit abandonner de lui-même.
+            None if self.stall => std::task::Poll::Pending,
+            None => std::task::Poll::Ready(None),
+        }
     }
 }
 
@@ -161,7 +169,7 @@ async fn sends_the_expected_headers_and_never_the_token_without_one() {
     let client = GithubClient::for_tests(&server.url, Some(FAKE_TOKEN));
     assert!(client.is_authenticated());
     let api = client.for_analysis(None);
-    api.repository(&repo()).await.unwrap();
+    api.repository(&repo()).await.result.unwrap();
     api.resolve_ref(&repo(), "heads/main").await.unwrap();
     api.list_workflows(&repo(), SHA).await.unwrap();
     api.read_file(&repo(), SHA, "action.yml", 100)
@@ -187,7 +195,7 @@ async fn sends_the_expected_headers_and_never_the_token_without_one() {
 
     let anonymous = Server::start(|_| repository("o/r", false, "public")).await;
     assert!(!anonymous.client().is_authenticated());
-    anonymous.api().repository(&repo()).await.unwrap();
+    anonymous.api().repository(&repo()).await.result.unwrap();
     assert!(
         !anonymous.seen.lock().unwrap()[0]
             .headers
@@ -216,7 +224,7 @@ async fn only_public_repositories_are_readable() {
     ] {
         let server = Server::start(move |_| repository("o/r", private, visibility)).await;
         assert_eq!(
-            server.api().repository(&repo()).await,
+            server.api().repository(&repo()).await.result,
             Err(ApiError::NotFound),
             "{private} {visibility}"
         );
@@ -225,12 +233,12 @@ async fn only_public_repositories_are_readable() {
         Server::start(|_| ok(r#"{"full_name":"o/r","private":false,"default_branch":"main"}"#))
             .await;
     assert_eq!(
-        without.api().repository(&repo()).await,
+        without.api().repository(&repo()).await.result,
         Err(ApiError::NotFound)
     );
     let absent = Server::start(|_| answer(404, "{}")).await;
     assert_eq!(
-        absent.api().repository(&repo()).await,
+        absent.api().repository(&repo()).await.result,
         Err(ApiError::NotFound)
     );
 }
@@ -246,7 +254,7 @@ async fn repository_answers_are_validated() {
     ] {
         let server = Server::start(move |_| ok(body)).await;
         assert_eq!(
-            server.api().repository(&repo()).await,
+            server.api().repository(&repo()).await.result,
             Err(ApiError::Unreadable),
             "{body}"
         );
@@ -261,9 +269,10 @@ async fn renamed_repository_redirect_is_followed_on_the_same_origin_only() {
         _ => answer(404, ""),
     })
     .await;
-    let info = server.api().repository(&repo()).await.unwrap();
+    let reply = server.api().repository(&repo()).await;
+    assert_eq!(reply.redirects, 1);
+    let info = reply.result.unwrap();
     assert_eq!(info.name.full(), "New/Name");
-    assert_eq!(info.redirects, 1);
     assert_eq!(server.targets(), ["/repos/o/r", "/repositories/1"]);
 
     let private = Server::start(|target| match target {
@@ -272,7 +281,7 @@ async fn renamed_repository_redirect_is_followed_on_the_same_origin_only() {
     })
     .await;
     assert_eq!(
-        private.api().repository(&repo()).await,
+        private.api().repository(&repo()).await.result,
         Err(ApiError::NotFound)
     );
 }
@@ -291,7 +300,7 @@ async fn redirects_elsewhere_or_in_a_loop_are_refused() {
         let server = Server::start(move |_| redirect_to(to.clone())).await;
         let api = GithubClient::for_tests(&server.url, Some(FAKE_TOKEN)).for_analysis(None);
         assert_eq!(
-            api.repository(&repo()).await,
+            api.repository(&repo()).await.result,
             Err(ApiError::Unreadable),
             "{location}"
         );
@@ -305,7 +314,7 @@ async fn redirects_elsewhere_or_in_a_loop_are_refused() {
 
     let server = Server::start(|_| redirect_to("/repos/o/r")).await;
     assert_eq!(
-        server.api().repository(&repo()).await,
+        server.api().repository(&repo()).await.result,
         Err(ApiError::Unreadable)
     );
     assert_eq!(server.count(), 4, "la requête puis trois redirections");
@@ -316,7 +325,7 @@ async fn redirects_elsewhere_or_in_a_loop_are_refused() {
         Server::start(move |_| redirect_to(format!("{}/x", own_url.lock().unwrap()))).await;
     *own.lock().unwrap() = host_with_credentials(&server.url);
     assert_eq!(
-        server.api().repository(&repo()).await,
+        server.api().repository(&repo()).await.result,
         Err(ApiError::Unreadable)
     );
     assert_eq!(server.count(), 1);
@@ -494,8 +503,9 @@ async fn cache_is_shared_between_analyses() {
     let client = server.client();
     for round in 0..2 {
         let api = client.for_analysis(None);
-        let info = api.repository(&repo()).await.unwrap();
-        assert_eq!(info.redirects, if round == 0 { 1 } else { 0 });
+        let reply = api.repository(&repo()).await;
+        reply.result.unwrap();
+        assert_eq!(reply.redirects, if round == 0 { 1 } else { 0 });
         api.resolve_ref(&repo(), "tags/v1").await.unwrap();
         assert_eq!(
             api.read_file(&repo(), SHA, "a", 100).await.unwrap(),
@@ -550,7 +560,7 @@ async fn exhausted_quota_stops_all_calls_until_the_reset() {
     let other = client.for_analysis(None);
     assert_eq!(other.read_file(&repo(), SHA, "b", 10).await, expected);
     assert_eq!(
-        other.repository(&repo()).await.map(|_| ()),
+        other.repository(&repo()).await.result.map(|_| ()),
         expected.clone().map(|_: Vec<u8>| ())
     );
     assert_eq!(
@@ -772,4 +782,125 @@ async fn deadline_during_an_analysis_gives_timeout_not_a_failed_reference() {
         analyze(&mut source, &Limits::default(), OffsetDateTime::UNIX_EPOCH).await,
         Err(AnalysisError::Timeout)
     );
+}
+
+#[tokio::test]
+async fn redirects_are_reported_even_when_the_destination_is_refused() {
+    let server = Server::start(|target| match target {
+        "/repos/o/r" => redirect_to("/repositories/1"),
+        _ => answer(404, ""),
+    })
+    .await;
+    let reply = server.api().repository(&repo()).await;
+    assert_eq!(
+        (reply.redirects, reply.result),
+        (1, Err(ApiError::NotFound))
+    );
+}
+
+#[tokio::test]
+async fn a_missing_ref_is_remembered_and_the_branch_stays_readable_without_quota() {
+    let server = Server::start(|target| match target {
+        "/repos/o/r/commits/tags/main" => answer(422, "{}"),
+        "/repos/o/r/commits/heads/main" => ok(SHA),
+        _ => answer(429, ""),
+    })
+    .await;
+    let client = server.client();
+    let api = client.for_analysis(None);
+    assert_eq!(
+        api.resolve_ref(&repo(), "tags/main").await,
+        Err(ApiError::NotFound)
+    );
+    assert_eq!(
+        api.resolve_ref(&repo(), "heads/main").await,
+        Ok(SHA.to_owned())
+    );
+    assert!(
+        api.read_file(&repo(), SHA, "x", 10).await.is_err(),
+        "quota épuisé"
+    );
+    let other = client.for_analysis(None);
+    assert_eq!(
+        other.resolve_ref(&repo(), "tags/main").await,
+        Err(ApiError::NotFound)
+    );
+    assert_eq!(
+        other.resolve_ref(&repo(), "heads/main").await,
+        Ok(SHA.to_owned())
+    );
+    assert_eq!(server.count(), 3);
+}
+
+#[tokio::test]
+async fn visibility_refs_and_absences_are_asked_again_after_they_expire() {
+    let server = Server::start(|target| match target {
+        "/repos/o/r" => repository("o/r", false, "public"),
+        t if t.contains("/commits/") => ok(SHA),
+        t if t.contains("missing") => answer(404, ""),
+        _ => ok("content"),
+    })
+    .await;
+    let client = GithubClient::for_tests_with_ttl(&server.url, Duration::from_millis(300));
+    let api = client.for_analysis(None);
+    for _ in 0..2 {
+        for _ in 0..2 {
+            api.repository(&repo()).await.result.unwrap();
+            api.resolve_ref(&repo(), "tags/v1").await.unwrap();
+            assert!(api.read_file(&repo(), SHA, "missing", 10).await.is_err());
+            api.read_file(&repo(), SHA, "kept", 10).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(450)).await;
+    }
+    // 4 requêtes, puis 3 : seul le contenu d'un fichier, immuable, reste en cache
+    assert_eq!(server.count(), 7);
+}
+
+#[tokio::test]
+async fn the_deadline_also_cuts_a_body_that_stops_arriving() {
+    let server = Server::start(|_| Answer {
+        stall: true,
+        ..ok(vec![b'a'; 100])
+    })
+    .await;
+    let started = Instant::now();
+    let api = server
+        .client()
+        .for_analysis(Some(started + Duration::from_millis(300)));
+    assert_eq!(
+        api.read_file(&repo(), SHA, "a", 1000).await,
+        Err(ApiError::DeadlineExceeded)
+    );
+    assert!(started.elapsed() >= Duration::from_millis(300));
+    assert!(started.elapsed() < Duration::from_secs(4));
+}
+
+#[tokio::test]
+async fn a_private_referenced_repository_gets_no_ref_nor_content_request() {
+    let server = Server::start(|target| match target {
+        "/repos/o/r" => repository("o/r", false, "public"),
+        "/repos/o/r/commits/heads/main" => ok(SHA),
+        t if t.contains("/contents/.github/workflows?") => {
+            ok(r#"[{"name":"ci.yml","type":"file"}]"#)
+        }
+        t if t.contains("/contents/.github/workflows/ci.yml") => ok(
+            "jobs:\n  a:\n    steps:\n      - uses: o/hidden@v1\n  b:\n    uses: o/hidden/.github/workflows/w.yml@v1\n",
+        ),
+        "/repos/o/hidden" => repository("o/hidden", true, "private"),
+        _ => ok(SHA),
+    })
+    .await;
+    let mut source = GithubSource::new(server.api(), repo());
+    let graph = analyze(&mut source, &Limits::default(), OffsetDateTime::UNIX_EPOCH)
+        .await
+        .unwrap();
+    let not_found = Status::Failed(crate::graph::FailureReason::NotFound);
+    assert_eq!(graph.nodes.len(), 3);
+    assert!(graph.nodes[1..].iter().all(|n| n.status == not_found));
+    let hidden: Vec<_> = server
+        .targets()
+        .into_iter()
+        .filter(|t| t.contains("hidden") && !t.contains("/contents/.github/workflows/ci.yml"))
+        .collect();
+    assert_eq!(hidden, ["/repos/o/hidden"]);
 }

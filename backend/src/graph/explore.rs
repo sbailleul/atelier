@@ -254,7 +254,7 @@ impl<'a> Builder<'a> {
             .saturating_add(omitted.entrypoints)
             .saturating_add(omitted.dependencies);
 
-        let issues = build_issues(&slots, &causes, self.limits);
+        let issues = build_issues(&slots, &causes);
 
         let nodes = slots
             .into_iter()
@@ -305,70 +305,33 @@ impl<'a> Builder<'a> {
     }
 }
 
-fn cause_message(cause: TruncationCause, limits: &Limits) -> String {
-    match cause {
-        TruncationCause::QuotaExhausted => {
-            "Quota du fournisseur atteint : l'analyse est partielle.".to_owned()
-        }
-        TruncationCause::Timeout => "Délai d'analyse dépassé : l'analyse est partielle.".to_owned(),
-        TruncationCause::DepthLimit => {
-            format!("Profondeur maximale de {} atteinte.", limits.max_depth)
-        }
-        TruncationCause::NodeLimit => format!("Limite de {} nœuds atteinte.", limits.max_nodes),
-        TruncationCause::EdgeLimit => format!("Limite de {} liens atteinte.", limits.max_edges),
-        TruncationCause::EntrypointLimit => format!(
-            "Seuls les {} premiers workflows du dépôt sont analysés.",
-            limits.max_entrypoints
-        ),
-        TruncationCause::RequestLimit => "Limite de requêtes au fournisseur atteinte.".to_owned(),
-    }
-}
-
-fn failure_message(reason: FailureReason, name: &str) -> String {
-    let what = match reason {
-        FailureReason::InvalidReference => "Référence invalide",
-        FailureReason::NotFound => "Introuvable ou privé",
-        FailureReason::Unreadable => "Lecture impossible",
-        FailureReason::ParseError => "YAML illisible",
-        FailureReason::FileTooLarge => "Fichier trop volumineux",
-    };
-    format!("{what} : {name}")
-}
-
 /// Une entrée par borne atteinte, puis une par nœud en échec, dans l'ordre des nœuds.
-/// Au-delà de [`ISSUE_CAP`], le dernier problème est `issue_limit`.
-fn build_issues(slots: &[Slot], causes: &BTreeSet<TruncationCause>, limits: &Limits) -> Vec<Issue> {
+/// Au-delà de [`ISSUE_CAP`], le dernier problème est `issue_limit`. Des codes seulement :
+/// le front écrit les textes (ADR 0008).
+fn build_issues(slots: &[Slot], causes: &BTreeSet<TruncationCause>) -> Vec<Issue> {
     let mut issues: Vec<Issue> = Vec::new();
     let mut total = 0usize;
-    let mut push = |issue: Issue| {
+    let mut push = |code: IssueCode, node_id: Option<&String>| {
         total += 1;
         if issues.len() < ISSUE_CAP {
-            issues.push(issue);
+            issues.push(Issue {
+                code,
+                node_id: node_id.cloned(),
+            });
         }
     };
     for &cause in causes {
-        push(Issue {
-            code: cause.issue_code(),
-            message: cause_message(cause, limits),
-            node_id: None,
-        });
+        push(cause.issue_code(), None);
     }
     for slot in slots {
         if let Some(Status::Failed(reason)) = slot.status {
-            push(Issue {
-                code: reason.into(),
-                message: failure_message(reason, &slot.spec.name),
-                node_id: Some(slot.id.clone()),
-            });
+            push(reason.into(), Some(&slot.id));
         }
     }
     if total > ISSUE_CAP {
         issues.truncate(ISSUE_CAP - 1);
         issues.push(Issue {
             code: IssueCode::IssueLimit,
-            message: format!(
-                "Plus de {ISSUE_CAP} problèmes : la liste est tronquée, le résumé reste exact."
-            ),
             node_id: None,
         });
     }
