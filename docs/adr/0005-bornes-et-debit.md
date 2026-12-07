@@ -42,11 +42,21 @@ Valeurs initiales, constantes dans le code, à ajuster à l'usage.
 | YAML | profondeur 64, 20 000 nœuds, 1 000 alias | `parse_error` |
 | Occurrences par lien | 20 | tronquées sans signalement |
 | Problèmes dans la réponse | 100 | le dernier est `issue_limit` |
-| Délai par requête GitHub | 10 s | référence `failed` |
+| Délai par requête GitHub | `min(10 s, temps restant)` | référence `failed` (`unreadable`) |
 | Durée d'une analyse | 30 s | `timeout` |
 | Corps de la requête entrante | 2 Kio | `400` |
 
 La profondeur 10 reprend la limite GitHub d'imbrication des workflows réutilisables. Une borne atteinte donne un graphe partiel (`200`, `truncated: true`), pas une erreur. Les nœuds non lus sont `not_analyzed` avec leur `reason` ; ce qui n'a pas de nœud est compté dans `summary.omitted` ([ADR 0003](0003-modele-de-graphe.md)). Seule exception : si aucun workflow racine n'est reçu avant 30 s, `504`.
+
+### Comportement de l'analyse (tranche 1 du back)
+Ce que le domaine fait aujourd'hui et que le contrat laissait implicite.
+- **Profondeur 10** : les points d'entrée sont à la profondeur 0 ; une cible a la profondeur de sa source plus un. Un nœud à la profondeur 10 est créé, mais **pas lu** : `not_analyzed`, `depth_limit`, cause de troncature `depth_limit`, et ses propres cibles ne sont pas découvertes (ni nœuds, ni liens, ni compte dans `summary.omitted`). `missing` le compte.
+- **`docker://` au niveau d'un job** : nœud `unknown`, `failed`, `invalid_reference` (ADR 0003). Dans une étape : nœud `container-image`.
+- **Jeu de caractères** des chemins et refs lus dans un YAML : `[A-Za-z0-9._+-]` et `/` (ADR 0004). Ailleurs : `invalid_reference`.
+- **`assumed`** d'un lien est vrai seulement si **toutes** ses occurrences reposent sur l'hypothèse ; un lien est unique par (`from`, `to`, `kind`).
+- **Erreur ou graphe partiel au quota ou au délai** : erreur (`provider_quota_exhausted`, `analysis_timeout`) tant qu'aucun workflow racine n'a été « reçu », c'est-à-dire lu ou en `parse_error` ; graphe partiel dès qu'un l'a été (ADR 0004). La limite de requêtes n'est jamais une erreur : elle donne un graphe partiel. L'échéance de 30 s est vérifiée avant chaque lecture ; la borne par requête sera ajoutée en tranche 2.
+- **Politique des problèmes (`issues`)** : un par borne atteinte (même code que la cause de troncature), puis un par nœud `failed`, dans l'ordre de `nodes`, avec son `nodeId`. **Aucun** pour un nœud `not_analyzed` : sa cause est dans `Node.reason`. Au-delà de 100, le dernier est `issue_limit` et `summary` reste exact.
+- **`timeout` global** (tranche 3) : la route enveloppe l'analyse d'un délai de secours, un peu au-dessus de l'échéance interne, pour ne jamais dépasser 30 s ; l'échéance interne sert à rendre un graphe partiel proprement, le délai de secours ne produit que `analysis_timeout` (`504`) sans graphe. La marge exacte est fixée à l'implémentation.
 
 ### Débit
 - Par client (hors réponses en cache) : 10 analyses par heure, rafale de 3. Au-delà : `429` avec `Retry-After` (secondes avant le prochain jeton). Compteurs en mémoire, nombre de clés borné ; crate `governor` 0.10.

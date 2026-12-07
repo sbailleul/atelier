@@ -21,6 +21,8 @@ struct State {
     log: Vec<String>,
     quota_after: Option<usize>,
     read_delay: Duration,
+    /// Rend le fichier même au-delà de la taille demandée.
+    ignores_max_bytes: bool,
 }
 
 struct Fake {
@@ -42,7 +44,8 @@ impl Fake {
         {
             let mut s = fake.state.lock().unwrap();
             s.repos.insert(ROOT.to_owned());
-            s.refs.insert((ROOT.to_owned(), "main".to_owned()), sha);
+            s.refs
+                .insert((ROOT.to_owned(), "heads/main".to_owned()), sha);
         }
         fake
     }
@@ -78,7 +81,7 @@ impl Fake {
             let mut s = self.state.lock().unwrap();
             s.repos.insert(ns.to_owned());
             s.refs
-                .insert((ns.to_owned(), git_ref.to_owned()), sha.clone());
+                .insert((ns.to_owned(), format!("tags/{git_ref}")), sha.clone());
         }
         self.file(ns, &sha, path, content)
     }
@@ -135,7 +138,9 @@ impl Repository for &Fake {
         s.repos
             .contains(&repo.full())
             .then(|| RepoInfo {
+                name: repo.clone(),
                 default_branch: "main".to_owned(),
+                redirects: 0,
             })
             .ok_or(ApiError::NotFound)
     }
@@ -176,7 +181,7 @@ impl Repository for &Fake {
         let delay = self.state.lock().unwrap().read_delay;
         std::thread::sleep(delay);
         let s = self.state.lock().unwrap();
-        if s.large.contains(&(repo.full(), path.to_owned())) {
+        if !s.ignores_max_bytes && s.large.contains(&(repo.full(), path.to_owned())) {
             return Err(ApiError::TooLarge);
         }
         s.files
@@ -914,4 +919,41 @@ async fn json_matches_the_contract_shape() {
     assert_eq!(json["quotaResetAt"], "2027-01-15T08:00:00Z");
     assert_eq!(json["nodes"][1]["status"], "not_analyzed");
     assert_eq!(json["nodes"][1]["reason"], "quota_exhausted");
+}
+
+#[tokio::test]
+async fn file_size_is_checked_again_when_the_repository_ignores_the_bound() {
+    let huge = format!("name: x\n# {}\n", "a".repeat(512 * 1024));
+    let fake = Fake::new("a")
+        .wf("ci.yml", "jobs:\n  j:\n    steps:\n      - uses: a/x@v1\n")
+        .remote("a/x", "v1", "action.yml", &huge);
+    fake.state.lock().unwrap().ignores_max_bytes = true;
+    let graph = run(&fake).await;
+    assert_eq!(
+        graph.nodes[1].status,
+        Status::Failed(backend::graph::FailureReason::FileTooLarge)
+    );
+}
+
+#[tokio::test]
+async fn a_branch_is_used_when_no_tag_has_the_name_and_a_tag_wins_otherwise() {
+    let fake = Fake::new("a")
+        .wf(
+            "ci.yml",
+            "jobs:\n  j:\n    steps:\n      - uses: a/x@both\n      - uses: a/x@dev\n",
+        )
+        .remote("a/x", "both", "action.yml", NODE_ACTION);
+    {
+        let mut s = fake.state.lock().unwrap();
+        s.refs
+            .insert(("a/x".into(), "heads/both".into()), "branch-both".into());
+        s.refs
+            .insert(("a/x".into(), "heads/dev".into()), "branch-dev".into());
+    }
+    let fake = fake.file("a/x", "branch-dev", "action.yml", NODE_ACTION);
+    let graph = run(&fake).await;
+    let resolved = |i: usize| graph.nodes[i].version.as_ref().unwrap().resolved.clone();
+    assert_eq!(resolved(1).as_deref(), Some("aa/x@both"), "le tag");
+    assert_eq!(resolved(2).as_deref(), Some("branch-dev"), "la branche");
+    assert_eq!(fake.calls("resolve a/x heads/both"), 0);
 }

@@ -219,6 +219,21 @@ jobs:
     }
 
     #[test]
+    fn more_than_a_thousand_aliases_are_refused() {
+        // Assez d'ancres pour que ni le budget de nœuds ni le rapport alias/ancres de la
+        // bibliothèque ne tranche : seule la borne de 1 000 alias sépare les deux cas.
+        let document = |aliases: usize| {
+            let anchors: String = (0..200).map(|i| format!("  - &a{i} x\n")).collect();
+            let used: String = (0..aliases)
+                .map(|i| format!("  - *a{}\n", i % 200))
+                .collect();
+            format!("anchors:\n{anchors}used:\n{used}")
+        };
+        assert!(workflow(document(1_000).as_bytes()).is_ok());
+        assert_eq!(workflow(document(1_001).as_bytes()), Err(ParseError));
+    }
+
+    #[test]
     fn deep_nesting_is_refused() {
         let yaml = format!("{}1{}", "[".repeat(300), "]".repeat(300));
         assert_eq!(workflow(yaml.as_bytes()), Err(ParseError));

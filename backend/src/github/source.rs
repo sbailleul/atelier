@@ -6,8 +6,9 @@ use std::future::Future;
 
 use time::OffsetDateTime;
 
-use super::name::{RepoName, truncate_chars, valid_path};
+use super::name::{RepoName, truncate_chars};
 use super::reference::{Origin, PROVIDER_URL, blob_url, resolve};
+use super::url::encode_path;
 use super::yaml::{self, Parsed};
 use crate::graph::{
     AnalysisError, FailureReason, NodeKind, Opened, Read, Reference, Source, SourceInfo, Spec, Stop,
@@ -31,11 +32,17 @@ pub enum ApiError {
     Unreadable,
     /// Quota ou limite secondaire : plus aucun appel jusqu'à `reset_at`.
     QuotaExhausted { reset_at: OffsetDateTime },
+    /// L'échéance de l'analyse est atteinte : plus aucune lecture.
+    DeadlineExceeded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoInfo {
+    /// `full_name` rendu par GitHub : forme canonique, nouveau nom d'un dépôt renommé.
+    pub name: RepoName,
     pub default_branch: String,
+    /// Redirections suivies, comptées dans la borne de requêtes.
+    pub redirects: u8,
 }
 
 /// Les quatre requêtes de l'ADR 0004. L'implémentation vérifie la visibilité dans
@@ -83,6 +90,7 @@ impl From<ApiError> for Fail {
             ApiError::TooLarge => Self::Failed(FailureReason::FileTooLarge),
             ApiError::Unreadable => Self::Failed(FailureReason::Unreadable),
             ApiError::QuotaExhausted { reset_at } => Self::Stop(Stop::QuotaExhausted { reset_at }),
+            ApiError::DeadlineExceeded => Self::Stop(Stop::Timeout),
         }
     }
 }
@@ -93,8 +101,9 @@ pub struct GithubSource<R> {
     max_requests: u32,
     requests: u32,
     root_commit: String,
-    /// Dépôts déjà vérifiés pendant cette analyse (`Err` : refus définitif).
-    visibility: HashMap<String, Result<(), FailureReason>>,
+    /// Dépôts déjà vérifiés pendant cette analyse, avec leur nom canonique
+    /// (`Err` : refus définitif).
+    visibility: HashMap<String, Result<RepoName, FailureReason>>,
     /// (dépôt, ref) déjà résolus pendant cette analyse.
     commits: HashMap<(String, String), Result<String, FailureReason>>,
 }
@@ -127,16 +136,18 @@ impl<R: Repository> GithubSource<R> {
         Ok(())
     }
 
-    async fn ensure_public(&mut self, repo: &RepoName) -> Result<(), Fail> {
+    /// Vérifie que le dépôt est public et rend son nom canonique, utilisé pour les lectures.
+    async fn ensure_public(&mut self, repo: &RepoName) -> Result<RepoName, Fail> {
         let key = repo.full();
         if let Some(known) = self.visibility.get(&key) {
-            return known.map_err(Fail::Failed);
+            return known.clone().map_err(Fail::Failed);
         }
         self.take_request()?;
         match self.api.repository(repo).await {
-            Ok(_) => {
-                self.visibility.insert(key, Ok(()));
-                Ok(())
+            Ok(info) => {
+                self.count_redirects(info.redirects);
+                self.visibility.insert(key, Ok(info.name.clone()));
+                Ok(info.name)
             }
             Err(error) => {
                 let fail = Fail::from(error);
@@ -148,6 +159,12 @@ impl<R: Repository> GithubSource<R> {
         }
     }
 
+    fn count_redirects(&mut self, redirects: u8) {
+        self.requests = self.requests.saturating_add(u32::from(redirects));
+    }
+
+    /// SHA à lire. Une ref est cherchée comme tag puis comme branche : GitHub Actions donne la
+    /// priorité au tag, et `commits/{ref}` sans préfixe ne documente pas la sienne.
     async fn commit_of(&mut self, repo: &RepoName, spec: &Spec) -> Result<String, Fail> {
         if let Some(commit) = &spec.revision {
             return Ok(commit.clone());
@@ -159,19 +176,35 @@ impl<R: Repository> GithubSource<R> {
         if let Some(known) = self.commits.get(&key) {
             return known.clone().map_err(Fail::Failed);
         }
-        self.take_request()?;
-        match self.api.resolve_ref(repo, git_ref).await {
+        let result = self.resolve_declared(repo, git_ref).await;
+        match &result {
             Ok(sha) => {
                 self.commits.insert(key, Ok(sha.clone()));
-                Ok(sha)
             }
-            Err(error) => {
-                let fail = Fail::from(error);
-                if let Fail::Failed(reason) = fail {
-                    self.commits.insert(key, Err(reason));
-                }
-                Err(fail)
+            Err(Fail::Failed(reason)) => {
+                self.commits.insert(key, Err(*reason));
             }
+            Err(Fail::Stop(_)) => {}
+        }
+        result
+    }
+
+    async fn resolve_declared(&mut self, repo: &RepoName, git_ref: &str) -> Result<String, Fail> {
+        let is_sha = git_ref.len() == 40 && git_ref.bytes().all(|b| b.is_ascii_hexdigit());
+        if is_sha {
+            self.take_request()?;
+            return Ok(self.api.resolve_ref(repo, git_ref).await?);
+        }
+        self.take_request()?;
+        match self.api.resolve_ref(repo, &format!("tags/{git_ref}")).await {
+            Err(ApiError::NotFound) => {
+                self.take_request()?;
+                Ok(self
+                    .api
+                    .resolve_ref(repo, &format!("heads/{git_ref}"))
+                    .await?)
+            }
+            other => Ok(other?),
         }
     }
 
@@ -199,6 +232,10 @@ impl<R: Repository> GithubSource<R> {
             self.take_request()?;
             match self.api.read_file(repo, commit, file, MAX_FILE_BYTES).await {
                 Ok(bytes) => {
+                    // Revérifié ici même si l'implémentation oublie sa propre borne.
+                    if bytes.len() > MAX_FILE_BYTES {
+                        return Err(Fail::Failed(FailureReason::FileTooLarge));
+                    }
                     let parsed = match spec.kind {
                         NodeKind::Workflow => yaml::workflow(&bytes),
                         _ => yaml::action(&bytes),
@@ -216,7 +253,7 @@ impl<R: Repository> GithubSource<R> {
         let Some(repo) = spec.namespace.as_deref().and_then(RepoName::parse) else {
             return Err((Fail::Failed(FailureReason::InvalidReference), None));
         };
-        self.ensure_public(&repo).await.map_err(|f| (f, None))?;
+        let repo = self.ensure_public(&repo).await.map_err(|f| (f, None))?;
         let commit = self.commit_of(&repo, spec).await.map_err(|f| (f, None))?;
         match self.fetch(&repo, &commit, spec).await {
             Ok(parsed) => Ok((commit, parsed)),
@@ -257,6 +294,7 @@ impl<R: Repository> Source for GithubSource<R> {
             match e {
                 ApiError::NotFound => AnalysisError::RepositoryNotFound,
                 ApiError::QuotaExhausted { reset_at } => AnalysisError::QuotaExhausted { reset_at },
+                ApiError::DeadlineExceeded => AnalysisError::Timeout,
                 ApiError::TooLarge | ApiError::Unreadable => AnalysisError::Provider,
             }
         }
@@ -267,16 +305,24 @@ impl<R: Repository> Source for GithubSource<R> {
             Fail::Stop(_) | Fail::Failed(_) => AnalysisError::Provider,
         };
 
-        let root = self.root.clone();
+        let requested = self.root.clone();
         self.take_request().map_err(stop)?;
-        let info = self.api.repository(&root).await.map_err(error)?;
-        self.visibility.insert(root.full(), Ok(()));
+        let info = self.api.repository(&requested).await.map_err(error)?;
+        self.count_redirects(info.redirects);
+        // Le nom canonique devient l'espace de noms du dépôt analysé.
+        let root = info.name;
+        self.visibility.insert(requested.full(), Ok(root.clone()));
+        self.visibility.insert(root.full(), Ok(root.clone()));
+        self.root = root.clone();
+
         self.take_request().map_err(stop)?;
-        let commit = self
-            .api
-            .resolve_ref(&root, &info.default_branch)
-            .await
-            .map_err(error)?;
+        let branch_ref = format!("heads/{}", info.default_branch);
+        let commit = match self.api.resolve_ref(&root, &branch_ref).await {
+            Ok(commit) => commit,
+            // Dépôt public sans aucun commit : aucun workflow.
+            Err(ApiError::NotFound) => return Err(AnalysisError::NoWorkflows),
+            Err(e) => return Err(error(e)),
+        };
         self.take_request().map_err(stop)?;
         let names = match self.api.list_workflows(&root, &commit).await {
             Ok(names) => names,
@@ -287,20 +333,24 @@ impl<R: Repository> Source for GithubSource<R> {
         self.root_commit.clone_from(&commit);
 
         let namespace = root.full();
+        // Les noms viennent de la liste de GitHub, pas d'un YAML : tous sont gardés, encodés
+        // segment par segment dans les requêtes et les URL (ADR 0004).
         let entrypoints = names
             .iter()
-            .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
-            .map(|n| format!("{WORKFLOWS_DIR}/{n}"))
-            .filter(|path| valid_path(path))
-            .map(|path| Spec {
-                kind: NodeKind::Workflow,
-                name: path.rsplit('/').next().unwrap_or(&path).to_owned(),
-                namespace: Some(namespace.clone()),
-                url: Some(blob_url(&namespace, &commit, &path)),
-                path: Some(path),
-                requested: None,
-                declared: None,
-                revision: Some(commit.clone()),
+            .filter(|n| (n.ends_with(".yml") || n.ends_with(".yaml")) && !n.contains('/'))
+            .filter_map(|n| {
+                let path = format!("{WORKFLOWS_DIR}/{n}");
+                let url = blob_url(&namespace, &commit, &encode_path(&path)?);
+                Some(Spec {
+                    kind: NodeKind::Workflow,
+                    name: truncate_chars(n, MAX_NAME),
+                    namespace: Some(namespace.clone()),
+                    url: Some(url),
+                    path: Some(path),
+                    requested: None,
+                    declared: None,
+                    revision: Some(commit.clone()),
+                })
             })
             .collect();
 
