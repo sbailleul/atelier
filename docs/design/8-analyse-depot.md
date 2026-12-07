@@ -6,6 +6,8 @@ Périmètre : saisie de l'URL, analyse en cours, erreurs, et résultat présent�
 
 L'issue #8 exclut l'interface d'exploration : cette maquette prépare le front (#9) et ses critères « saisie, chargement, vide, erreur ».
 
+**Langues** : l'interface est en anglais et en français dès la V1 (voir « Langues » et « Textes »). Ailleurs dans ce document, les libellés cités entre guillemets sont les versions françaises ; le tableau « Textes » fait foi pour les deux langues. La documentation du dépôt n'est pas traduite.
+
 ## Ce qui est dans #8 et dans #9
 
 | Sujet | Conçu dans cette passation | Issue qui le livre |
@@ -24,7 +26,7 @@ L'issue #8 exclut l'interface d'exploration : cette maquette prépare le front (
 
 Ce qui change pour les issues :
 - **#8** (API et contrat) : rien de plus que les champs listés dans « Besoins de données » ; la fonction serveur du front est assignée à #9.
-- **#9** : sa vue en liste n'est plus la vue principale mais l'équivalent du graphe ; elle gagne la bascule, la sélection synchronisée (« Voir dans la liste ») et la bibliothèque de rendu proposée plus bas. Ses critères d'acceptation « graphe, détail d'un nœud, clavier » sont à confronter à ce document avant développement.
+- **#9** : sa vue en liste n'est plus la vue principale mais l'équivalent du graphe ; elle gagne la bascule, la sélection synchronisée (« Voir dans la liste ») et la bibliothèque de rendu retenue (voir plus bas). Ses critères d'acceptation « graphe, détail d'un nœud, clavier » sont à confronter à ce document avant développement.
 
 ## Parcours
 
@@ -93,6 +95,10 @@ Mobile : 360 px. Desktop : 1280 px, contenu centré sur 720 px.
 | Graphe, succès | [26](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-346) | [24](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-221) |
 | Graphe, partiel, nœud non analysé sélectionné | [27](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-400) | [25](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=10-276) |
 | Graphe, 300 nœuds, petit écran | [28](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=12-333) | |
+| Graphe partiel en anglais | [29](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=13-570) | |
+| Accueil en anglais, 320 px | [30](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=13-655) | |
+
+Le sélecteur de langue figure sur [01](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-64), [10](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-235), 29 et 30. Il appartient à l'en-tête de **tous** les écrans ; les autres maquettes ne sont pas reprises ni dupliquées.
 
 Les écrans de liste 08, 09, 13, 22 et 23 montrent l'onglet « Liste » sélectionné : ils sont l'équivalent accessible du graphe. Les écrans 24 à 28 montrent l'onglet « Graphe », ouvert par défaut sur toutes les largeurs. Les mises en page de 24 et 25 comptent 1280 px de large, contenu à 1200 px (le graphe a besoin de la largeur ; le reste de l'application reste centré sur 720 px).
 
@@ -135,6 +141,7 @@ Limites du fichier Figma (plan Starter, un seul mode par collection) : le thème
 | `Alert` | erreur, avertissement, information | titre et message |
 | `DependencyItem` | ok, introuvable, illisible, cycle, limite atteinte, image, non reconnue | `<li>` : référence, type, `@ref`, origine, statut en texte |
 | `GraphNode` | normal, point d'entrée, non analysé, image | `<button>` focusable, 176 px de large, contour épais bleu (entrée), tireté ambre (non analysé), pointillé gris (image), cause écrite |
+| `LanguageSwitch` | anglais actif, français actif | deux options dans l'en-tête, voir « Langues » |
 | `ViewTabs` | graphe (par défaut), liste | `role="tablist"`, deux `role="tab"`, 48 px de haut, indicateur sous l'onglet actif |
 
 Dessinés hors composants : le bouton secondaire « Annuler » (bord `--color-input`), les liens soulignés, les groupes de workflow et la barre de progression.
@@ -199,7 +206,7 @@ Si la bibliothèque ne le permet pas à 300 nœuds, le rendu des seuls nœuds vi
 - **Mise en page côté client**, en couches de gauche à droite depuis les points d'entrée. Le contrat ne porte aucune position. Les nœuds et liens sont insérés dans l'ordre du contrat, déjà garanti, sans nouveau tri. Qu'un même document donne la même disposition, et que dagre place correctement les cycles, sont des points à vérifier (conditions de sortie de l'ADR 0007) ; rien n'est démontré à ce jour. Le temps de mise en page à 300 nœuds et 1 000 liens est un critère à mesurer (voir « Graphe sur petit écran »), si besoin dans un Web Worker. Un lien d'instantané (#10) garantit le même document, pas une disposition identique. Le serveur n'a rien à calculer, et un graphe mis en cache (ADR 0005) reste utilisable tel quel.
 - **Retenu** ([ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md), option A, acceptée par l'utilisateur) : `@xyflow/react` pour le rendu (nœuds en composants React, donc boutons et textes réels) et `@dagrejs/dagre` pour la mise en page en couches. Cytoscape.js et Sigma dessinent en canvas (ni texte ni focus dans le DOM) : écartés. Le zoom minimal de 0,4 est à régler (le défaut de la bibliothèque n'a pas été relu).
 - **Lecture seule en V1, édition ensuite** : après la V1, l'utilisateur pourra déplacer des nœuds, les annoter, ajouter ou retirer des nœuds et des liens, et corriger leurs données, le tout conservé dans le lien partagé (issue #20 ; voir « Après la V1 » du [cadrage](../product/cadrage.md)). Cette passation ne conçoit aucune édition. `GraphNode` ne la ferme pas : un nœud est un bouton à état (sélectionné), ses lignes de texte et son contour sont des variantes, une position peut être portée par le nœud.
-- **Non vérifié sur cette proposition** : maintenance actuelle et dernière version stable, licences des dépendances, taille du paquet envoyé au navigateur, compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (le clavier décrit ci-dessus peut demander du code propre, la navigation par flèches n'étant pas fournie telle quelle), performance mesurée à 300 nœuds. À instruire par l'architecte et le dev-front (veille) avant adoption.
+- **Non vérifié** : compatibilité avec le rendu serveur de TanStack Start, accessibilité réelle (la navigation par flèches demande du code propre) et performance à 300 nœuds, à contrôler par l'essai prévu à l'ADR 0007.
 
 ## Comportements
 
@@ -238,41 +245,222 @@ Les nombres viennent de `summary`, calculés par le serveur. Le front ne compte 
 - Sous un workflow : « {n} dépendances directes », cibles distinctes d'après les liens affichés.
 - Accorder le singulier et le pluriel.
 
+## Langues
+
+La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/atelier/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md) (accepté) : ce document ne fixe que le comportement attendu.
+
+### Choix de la langue
+- Anglais par défaut. Français si, parmi les langues préférées du navigateur prises dans l'ordre, la première prise en charge est le français (`fr`, `fr-CA`, etc.). Exemples : `de, fr, en` donne le français ; `en-GB, fr` donne l'anglais ; `de` seul donne l'anglais.
+- Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (ADR 0008 : cookie d'un an, posé seulement quand le visiteur choisit).
+- Le premier rendu est déjà dans la bonne langue : pas d'affichage en anglais qui bascule ensuite.
+- L'adresse `/analyse?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (comme dans l'ADR 0008).
+
+### Sélecteur
+- Emplacement : à droite de l'en-tête, sur mobile comme sur desktop ; premier élément interactif après le nom du produit. Pas de menu : les deux options restent visibles.
+- Libellés : « English » et « Français », chacun écrit dans sa langue. Ni drapeau ni code seul.
+- Groupe nommé (« Language » ou « Langue » selon la langue active). L'option active porte `aria-current="true"`, un soulignement et une graisse plus forte (pas la couleur seule). Chaque option porte son attribut `lang`.
+- Cibles de 44 px de haut ; focus visible ; activables à Entrée.
+- Changer de langue ne relance **aucune** analyse et ne change ni l'état, ni la saisie, ni l'onglet, ni le nœud sélectionné. Le focus reste sur le sélecteur ; la région `role="status"` annonce le changement dans la nouvelle langue. Le titre du document suit.
+
+### Attributs `lang`
+- `<html lang="en">` ou `<html lang="fr">`, mis à jour au changement (WCAG 3.1.1). Le front pose aujourd'hui `lang="fr"` en dur (`frontend/src/routes/__root.tsx`) : à changer.
+- Noms de dépôts, chemins, `@ref`, URL et noms issus des YAML ne sont jamais traduits (`translate="no"`).
+- L'API ne porte pas de texte d'interface (ADR 0008) : le texte vient du `code`, de `reason` et de `truncationCauses`. `Problem.title` et `Problem.detail` ne sont jamais affichés ; `Issue.message` est retiré du contrat (0.6.0).
+
+### Dates, heures et nombres
+- Formatage selon la langue de l'interface seule (ADR 0008), sans tenir compte de la région du navigateur : un visiteur `en-GB` voit le format américain. Fuseau du visiteur, donc jamais au rendu serveur. Aucun format écrit à la main.
+
+| Donnée | Interface anglaise | Interface française |
+|---|---|---|
+| `{date}` (date moyenne) | Dec 5, 2026 | 5 déc. 2026 |
+| `{time}` (heure courte) | 2:05 PM | 14:05 |
+| Nombre | 1,000 | 1 000 (espace insécable) |
+
+- `{time}` d'une reprise est arrondie à la minute supérieure. Si elle tombe un autre jour, la date précède l'heure.
+
+### Pluriels
+Chaque texte compté a ses formes complètes ; aucune phrase n'est assemblée mot à mot, aucun « (s) ». En français, 0 et 1 sont au singulier ; en anglais, seul 1. Toute autre catégorie renvoyée par la plateforme (`many` en français) prend la forme « autres ».
+
+| Texte | EN, 1 | EN, autres | FR, 0 ou 1 | FR, autres |
+|---|---|---|---|---|
+| Workflows | {n} workflow | {n} workflows | {n} workflow | {n} workflows |
+| Workflows omis (accord sur `{total}`) | {shown} of {total} workflow shown | {shown} of {total} workflows shown | {shown} workflow affiché sur {total} | {shown} workflows affichés sur {total} |
+| Dépendances | {n} unique dependency | {n} unique dependencies | {n} dépendance unique | {n} dépendances uniques |
+| Dépendances, minimum | at least {n} unique dependency | at least {n} unique dependencies | au moins {n} dépendance unique | au moins {n} dépendances uniques |
+| Non analysés | {n} item not analyzed | {n} items not analyzed | {n} élément non analysé | {n} éléments non analysés |
+| Directes | {n} direct dependency | {n} direct dependencies | {n} dépendance directe | {n} dépendances directes |
+| Délai | Try again in {n} second. | Try again in {n} seconds. | Réessayez dans {n} seconde. | Réessayez dans {n} secondes. |
+| Grand graphe | Large graph: {n} node | Large graph: {n} nodes | Grand graphe : {n} nœud | Grand graphe : {n} nœuds |
+| Appelé par (nom accessible) | called by {n} node | called by {n} nodes | appelé par {n} nœud | appelé par {n} nœuds |
+
 ## Textes
+
+### Communs, saisie et analyse
+
+| Emplacement | English | Français |
+|---|---|---|
+| Groupe du sélecteur | Language | Langue |
+| Titre d'accueil | Understand a repository's workflows | Comprendre les workflows d'un dépôt |
+| Introduction | Enter the URL of a public repository to see its workflows and the actions and workflows they reuse. | Saisissez l'URL d'un dépôt public pour voir ses workflows et les actions et workflows qu'ils réutilisent. |
+| Libellé du champ | GitHub repository URL | URL du dépôt GitHub |
+| Aide du champ | Public repository. Example: https://github.com/owner/repo | Dépôt public. Exemple : https://github.com/owner/repo |
+| Indication dans le champ | https://github.com/… | https://github.com/… |
+| Bouton | Analyze | Analyser |
+| Sans JavaScript | JavaScript is required to analyze a repository. | JavaScript est nécessaire pour analyser un dépôt. |
+| Titre en cours | Analysis in progress | Analyse en cours |
+| Message en cours | Reading workflows and dependencies… This may take a moment. | Lecture des workflows et des dépendances… Cela peut prendre quelques instants. |
+| Annulation | Cancel | Annuler |
+
+### Erreurs
 
 Le champ et un bouton accompagnent chaque erreur. Le titre est le `h1`, l'intertitre celui de l'`Alert`.
 
-| Cas (statut, `code`) | Titre | Intertitre | Message | Action | Ton |
+| Cas (statut, `code`) ; ton | | Titre | Intertitre | Message | Action |
 |---|---|---|---|---|---|
-| Accueil | Comprendre les workflows d'un dépôt | | Saisissez l'URL d'un dépôt public pour voir ses workflows et les actions et workflows qu'ils réutilisent. | Analyser | |
-| Format invalide (front, ou `400 invalid_repository_url`, `400 invalid_request`) | | | Erreur : indiquez une URL de la forme https://github.com/owner/repo. | Analyser | champ |
-| Autre hébergeur (front, ou `400 unsupported_host`) | | | Erreur : seuls les dépôts github.com sont pris en charge. Indiquez une URL de la forme https://github.com/owner/repo. | Analyser | champ |
-| Adresse de résultat invalide | Adresse invalide | Cette adresse ne désigne pas un dépôt | Aucune analyse n'a été lancée. Saisissez l'URL d'un dépôt. | Analyser | erreur |
-| En cours | Analyse en cours | | Lecture des workflows et des dépendances… Cela peut prendre quelques instants. | Annuler | |
-| `404 repository_not_found` | Dépôt introuvable | Impossible de trouver {owner/repo} | Vérifiez l'orthographe. Les dépôts privés ne sont pas pris en charge. | Analyser | erreur |
-| `422 no_workflows` | Aucun workflow | {owner/repo} ne contient aucun workflow | Nous n'avons trouvé aucun fichier YAML dans .github/workflows sur la branche par défaut. | Analyser un autre dépôt | information |
-| `429 rate_limited` | Limite d'analyses atteinte | Patientez avant la prochaine analyse | Le service permet 3 analyses à la suite, puis une toutes les 6 minutes. Réessayez après {heure} (heure locale). | Réessayer | avertissement |
-| `503 provider_quota_exhausted` | Quota GitHub atteint | L'analyse est momentanément indisponible | La limite de requêtes vers GitHub est atteinte. Réessayez après {heure} (heure locale). | Réessayer | avertissement |
-| `503 busy` | Service occupé | Trop d'analyses sont en cours | Réessayez dans {n} secondes. | Réessayer | avertissement |
-| `504 analysis_timeout` | Analyse trop longue | Rien n'a pu être lu à temps | L'analyse s'est arrêtée après 30 secondes. Réessayez dans quelques instants. | Réessayer | avertissement |
-| `502 provider_error` | Analyse impossible | GitHub a répondu de façon inattendue | Le dépôt n'a pas pu être lu. Réessayez dans quelques instants. | Réessayer | erreur |
-| `500 internal_error`, code inconnu | Analyse impossible | Une erreur est survenue | Le service a rencontré une erreur. Votre saisie est conservée. | Réessayer | erreur |
-| Pas de réponse (réseau, délai) | Analyse impossible | Le service ne répond pas | Le service n'a pas répondu. Votre saisie est conservée. | Réessayer | erreur |
+| Format invalide (front, `400 invalid_repository_url`) ; champ | EN | | | Error: enter a URL like https://github.com/owner/repo. | Analyze |
+| | FR | | | Erreur : indiquez une URL de la forme https://github.com/owner/repo. | Analyser |
+| Autre hébergeur (front, `400 unsupported_host`) ; champ | EN | | | Error: only github.com repositories are supported. Enter a URL like https://github.com/owner/repo. | Analyze |
+| | FR | | | Erreur : seuls les dépôts github.com sont pris en charge. Indiquez une URL de la forme https://github.com/owner/repo. | Analyser |
+| Adresse de résultat invalide ; erreur | EN | Invalid address | This address does not point to a repository | No analysis was started. Enter a repository URL. | Analyze |
+| | FR | Adresse invalide | Cette adresse ne désigne pas un dépôt | Aucune analyse n'a été lancée. Saisissez l'URL d'un dépôt. | Analyser |
+| `404 repository_not_found` ; erreur | EN | Repository not found | Could not find {repo} | Check the spelling. Private repositories are not supported. | Analyze |
+| | FR | Dépôt introuvable | Impossible de trouver {repo} | Vérifiez l'orthographe. Les dépôts privés ne sont pas pris en charge. | Analyser |
+| `422 no_workflows` ; information | EN | No workflows | {repo} has no workflows | We found no YAML file in .github/workflows on the default branch. | Analyze another repository |
+| | FR | Aucun workflow | {repo} ne contient aucun workflow | Nous n'avons trouvé aucun fichier YAML dans .github/workflows sur la branche par défaut. | Analyser un autre dépôt |
+| `429 rate_limited` ; avertissement | EN | Analysis limit reached | Wait before your next analysis | The service allows 3 analyses in a row, then one every 6 minutes. Try again after {time} (local time). | Try again |
+| | FR | Limite d'analyses atteinte | Patientez avant la prochaine analyse | Le service permet 3 analyses à la suite, puis une toutes les 6 minutes. Réessayez après {time} (heure locale). | Réessayer |
+| `503 provider_quota_exhausted` ; avertissement | EN | GitHub quota reached | Analysis is temporarily unavailable | The limit of requests to GitHub has been reached. Try again after {time} (local time). | Try again |
+| | FR | Quota GitHub atteint | L'analyse est momentanément indisponible | La limite de requêtes vers GitHub est atteinte. Réessayez après {time} (heure locale). | Réessayer |
+| `503 busy` ; avertissement | EN | Service busy | Too many analyses are running | Try again in {n} seconds. | Try again |
+| | FR | Service occupé | Trop d'analyses sont en cours | Réessayez dans {n} secondes. | Réessayer |
+| `504 analysis_timeout` ; avertissement | EN | Analysis took too long | Nothing could be read in time | The analysis stopped after 30 seconds. Try again in a moment. | Try again |
+| | FR | Analyse trop longue | Rien n'a pu être lu à temps | L'analyse s'est arrêtée après 30 secondes. Réessayez dans quelques instants. | Réessayer |
+| `502 provider_error` ; erreur | EN | Analysis failed | GitHub sent an unexpected response | The repository could not be read. Try again in a moment. | Try again |
+| | FR | Analyse impossible | GitHub a répondu de façon inattendue | Le dépôt n'a pas pu être lu. Réessayez dans quelques instants. | Réessayer |
+| `400 invalid_request` ; erreur | EN | Analysis failed | The request was not understood | Reload the page, then try again. | Reload page |
+| | FR | Analyse impossible | La demande n'a pas été comprise | Rechargez la page, puis réessayez. | Recharger la page |
+| `500 internal_error`, code inconnu ; erreur | EN | Analysis failed | Something went wrong | The service ran into an error. Your input has been kept. | Try again |
+| | FR | Analyse impossible | Une erreur est survenue | Le service a rencontré une erreur. Votre saisie est conservée. | Réessayer |
+| Pas de réponse (réseau, délai) ; erreur | EN | Analysis failed | The service is not responding | The service did not respond. Your input has been kept. | Try again |
+| | FR | Analyse impossible | Le service ne répond pas | Le service n'a pas répondu. Votre saisie est conservée. | Réessayer |
 
-Pour les erreurs, heures et délais viennent de `retryAfter` (secondes), relayé par la fonction serveur du front avec le statut et le `code` ; l'heure est arrondie à la minute supérieure. Pour un résultat partiel, l'heure vient de `quotaResetAt`. Sans `retryAfter` (valeur manquante) : « Réessayez plus tard. » (quota), « Réessayez dans quelques minutes. » (débit), « Réessayez dans quelques instants. » (service occupé). Pas de compte à rebours ; le bouton reste actif.
+Pour les erreurs, heures et délais viennent de `retryAfter` (secondes), relayé par la fonction serveur du front avec le statut et le `code`. Pour un résultat partiel, l'heure vient de `quotaResetAt`. Pas de compte à rebours ; le bouton reste actif. Sans `retryAfter`, la phrase avec l'heure ou le délai est remplacée :
 
-Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
+| Cas | English | Français |
+|---|---|---|
+| Quota | Try again later. | Réessayez plus tard. |
+| Débit | Try again in a few minutes. | Réessayez dans quelques minutes. |
+| Service occupé | Try again in a moment. | Réessayez dans quelques instants. |
 
-| Cause | Phrase |
-|---|---|
-| `truncationCauses` contient `quota_exhausted` | Le quota GitHub a été atteint pendant l'analyse. |
-| `truncationCauses` contient une autre valeur | Une limite d'analyse a été atteinte. |
-| n ≥ 1, sans troncature | {n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans la liste. |
-| n ≥ 1, avec troncature | {n} éléments n'ont pas été analysés et d'autres peuvent manquer. |
-| n = 0, avec troncature | D'autres références peuvent manquer. |
-| `quota_exhausted` (`quotaResetAt` toujours présent) | Nouvelle analyse possible après {heure}. |
+### Résultat et avertissement
+
+| Emplacement | English | Français |
+|---|---|---|
+| Source | Branch {branch} · commit {sha} | Branche {branch} · commit {sha} |
+| Date d'analyse | Analyzed on {date} at {time} | Analyse du {date} à {time} |
+| Retour | Analyze another repository | Analyser un autre dépôt |
+| Onglets | Graph / List | Graphe / Liste |
+| Titre de la liste | Workflows | Workflows |
+| Titre de l'avertissement | Partial result | Résultat partiel |
+
+Les compteurs sont des segments séparés par « · », avec les formes du tableau « Pluriels ». Avertissement : phrases applicables, dans cet ordre (formes au singulier quand n = 1).
+
+| Condition | English | Français |
+|---|---|---|
+| `truncationCauses` contient `quota_exhausted` | The GitHub quota was reached during the analysis. | Le quota GitHub a été atteint pendant l'analyse. |
+| `truncationCauses` contient une autre valeur | An analysis limit was reached. | Une limite d'analyse a été atteinte. |
+| n = 1, sans troncature | 1 item could not be analyzed. If it has a node, it is marked in the graph and in the list. | 1 élément n'a pas pu être analysé. S'il a un nœud, il est signalé dans le graphe et la liste. |
+| n > 1, sans troncature | {n} items could not be analyzed. Those that have a node are marked in the graph and in the list. | {n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans le graphe et la liste. |
+| n = 1, avec troncature | 1 item was not analyzed and others may be missing. | 1 élément n'a pas été analysé et d'autres peuvent manquer. |
+| n > 1, avec troncature | {n} items were not analyzed and others may be missing. | {n} éléments n'ont pas été analysés et d'autres peuvent manquer. |
+| n = 0, avec troncature | Some references may be missing. | D'autres références peuvent manquer. |
+| `quota_exhausted` (`quotaResetAt` toujours présent) | You can run a new analysis after {time}. | Nouvelle analyse possible après {time}. |
+
+### Types et statuts (liste et graphe)
+
+| Emplacement | English | Français |
+|---|---|---|
+| Point d'entrée | Entry point | Point d'entrée |
+| Types | Reusable workflow / Action / Container image / Unknown type / Other | Workflow réutilisable / Action / Image de conteneur / Type inconnu / Autre |
+| Mention courte dans un nœud | reusable | réutilisable |
+| Origine | external repository / local to this repository / Local action | dépôt externe / locale au dépôt / Action locale |
+| Non reconnue | Unrecognized reference | Référence non reconnue |
+| Limite | Not analyzed: limit reached | Non analysé : limite atteinte |
+| Cause inconnue | Not analyzed | Non analysé |
+| Image | Content not analyzed: container image | Contenu non analysé : image de conteneur |
+| Cycle, liste | Cycle: already shown above | Cycle : déjà présent plus haut |
+| Cycle, graphe (nœud qui s'appelle) | Cycle: calls itself | Cycle : se rappelle lui-même |
+| Cycle, détail | Part of a cycle | Fait partie d'un cycle |
+
+| `reason` | Statut court EN / FR | Cause dans le détail, EN | Cause dans le détail, FR |
+|---|---|---|---|
+| `not_found` | Not found / Introuvable | not found (the repository does not exist or is private) | introuvable (dépôt inexistant ou privé) |
+| `unreadable` | Unreadable / Illisible | the file could not be read | fichier illisible |
+| `parse_error` | Unreadable / Illisible | invalid YAML | YAML invalide |
+| `file_too_large` | Unreadable / Illisible | the file is too large | fichier trop volumineux |
+| `invalid_reference` | Unrecognized reference / Référence non reconnue | unrecognized reference | référence non reconnue |
+| `depth_limit` | Limite | maximum depth reached | profondeur maximale atteinte |
+| `request_limit` | Limite | maximum number of requests reached | nombre maximal de requêtes atteint |
+| `timeout` | Limite | time limit exceeded | durée maximale dépassée |
+| `quota_exhausted` | Limite | GitHub quota reached | quota GitHub atteint |
+| autre | Cause inconnue | unknown reason | cause inconnue |
+
+« Limite » et « Cause inconnue » renvoient aux lignes du premier tableau. Dans le détail, la phrase est « Not analyzed: {cause}. » ou « Non analysé : {cause}. ».
+
+### Graphe et détail
+
+| Emplacement | English | Français |
+|---|---|---|
+| Zoom | Zoom in / Zoom out / Fit | Zoom + / Zoom − / Ajuster |
+| Noms accessibles des flèches | Move left / Move up / Move down / Move right | Déplacer à gauche / vers le haut / vers le bas / à droite |
+| Aide tactile | One finger scrolls the page. Two fingers move and zoom the graph; the buttons do the same. | Un doigt fait défiler la page. Deux doigts déplacent et zooment le graphe ; les boutons font la même chose. |
+| Légende | Legend: solid line = calls (reusable workflow) · dashed line = uses (action) · thick blue outline = entry point · dashed outline = not analyzed, with the reason written out. | Légende : trait plein = appelle (workflow réutilisable) · trait pointillé = utilise (action) · contour épais bleu = point d'entrée · contour tireté = non analysé, avec la cause écrite. |
+| Grand graphe, message | Only part of it fits on screen. Zoom or move the view; the list has all the content. | Seule une partie tient à l'écran. Zoomez ou déplacez le cadre ; la liste donne tout le contenu. |
+| Lien vers la liste | Open the list | Ouvrir la liste |
+| Détail, sans sélection (titre) | Node details | Détail du nœud |
+| Détail, sans sélection | Select a node (click or Enter) to see its details. | Sélectionnez un nœud (clic ou Entrée) pour voir son détail. |
+| Version | Requested version: {ref} | Version demandée : {ref} |
+| Relations | Called by: {list} / Calls: {list} / none | Appelé par : {list} / Appelle : {list} / aucun |
+| Liens omis | Some links may be missing. | D'autres liens peuvent manquer. |
+| Lien supposé (`assumed`) | assumed | supposé |
+| Liens du détail | Open on GitHub (new tab) / Show in list | Ouvrir sur GitHub (nouvel onglet) / Voir dans la liste |
+
+### Textes accessibles, annonces et titres de document
+
+| Emplacement | English | Français |
+|---|---|---|
+| Nom du graphe | Dependency graph of {repo}: {workflows}, {dependencies}. The List view has the same content. | Graphe des dépendances de {repo} : {workflows}, {dependencies}. La vue Liste présente le même contenu. |
+| Nom d'un nœud, début | {type} {name}, version {ref} | {type} {name}, version {ref} |
+| Nom d'un nœud, rôle | entry point / called by {n} nodes | point d'entrée / appelé par {n} nœuds |
+| Nom d'un nœud, état | analyzed / not analyzed: {cause} / content not analyzed: container image | analysé / non analysé : {cause} / contenu non analysé : image de conteneur |
+| Annonce de début | Analyzing {repo}. | Analyse de {repo} en cours. |
+| Annonce de fin | Analysis complete: {workflows}. | Analyse terminée : {workflows}. |
+| Annonce de fin, partiel | Analysis complete: {workflows}, {missing}. Partial result. | Analyse terminée : {workflows}, {missing}. Résultat partiel. |
+| Annonce d'échec | Analysis failed: {title}. | L'analyse a échoué : {title}. |
+| Annonce de sélection | {name} selected, {status}. | {name} sélectionné, {status}. |
+| Annonce de langue | Language: English. | Langue : français. |
+| Titre, accueil | Understand a repository's workflows · atelier | Comprendre les workflows d'un dépôt · atelier |
+| Titre, en cours | Analyzing {repo} · atelier | Analyse de {repo} · atelier |
+| Titre, résultat | {repo} · atelier | {repo} · atelier |
+| Titre, partiel | {repo}, partial result · atelier | {repo}, résultat partiel · atelier |
+| Titre, erreur | {title} · atelier | {title} · atelier |
+
+Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) viennent aussi de ce catalogue ou sont désactivés.
+
+`{workflows}`, `{dependencies}` et `{missing}` désignent les segments du tableau « Pluriels ». La version est omise d'un nom accessible quand il n'y en a pas. « atelier » ne se traduit pas.
+
+## Longueur des textes et mise en page
+
+- Aucune largeur ni hauteur fixée sur un texte, aucune troncature : les libellés passent à la ligne, en anglais comme en français. Le français est souvent le plus long.
+- **En-tête à 320 px** : nom du produit et les deux langues sur une ligne ([30](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=13-655)) ; avec un texte agrandi, le sélecteur passe sous le nom.
+- **Commandes à 320 px** : les boutons de zoom et les flèches se répartissent sur la largeur et passent à la ligne si besoin, sans descendre sous 48 px.
+- **Onglets, boutons** : hauteur minimale de 48 px, qui peut grandir.
+- **Nœuds du graphe** : 176 px de large, hauteur selon le contenu. « Contenu non analysé : image de conteneur » et « Not analyzed: limit reached » tiennent sur deux lignes ou plus. La mise en page utilise la hauteur réelle de chaque nœud ; elle est donc recalculée au changement de langue, en gardant le zoom et en recentrant le nœud sélectionné ou focalisé. La disposition peut différer d'une langue à l'autre.
+- **Détail** : les phrases de cause passent à la ligne ; le panneau de 324 px défile si besoin.
 
 ## Accessibilité (WCAG 2.2 AA)
+
+- Langue de la page et des passages (3.1.1, 3.1.2) : voir « Langues ». Les annonces et noms accessibles sont traduits comme le reste.
 
 - Contrastes calculés sur les jetons, dans les deux thèmes : texte d'au moins 5,9:1 ; bord des contrôles d'au moins 4,2:1. `--color-border` est réservé au décor.
 - Focus visible : anneau `--color-ring` de 2 px, décalé de 2 px, sur tout élément interactif (boutons, champ, liens, `summary`).
@@ -310,10 +498,15 @@ Avertissement « Résultat partiel » : phrases applicables, dans cet ordre.
 21. Petit écran : un doigt fait défiler la page, deux doigts déplacent ; Zoom +, −, Ajuster et les quatre flèches fonctionnent sans glisser ; cibles de 48 px ; zoom limité à 0,4.
 22. 300 nœuds et 1 000 liens sur petit écran : bandeau « Grand graphe », « Ajuster » à 0,6 au moins, rendu des seuls nœuds visibles, critères de temps et de fluidité de « Graphe sur petit écran ».
 23. Liens omis (`summary.omitted.edges` > 0) : le détail signale que d'autres liens peuvent manquer.
+24. Langue par défaut : `de` donne l'anglais, `de, fr, en` le français, `en-GB, fr` l'anglais ; premier rendu dans la bonne langue, `<html lang>` cohérent.
+25. Sélecteur : bascule sans nouvel appel, saisie, onglet et sélection conservés, focus sur le sélecteur, annonce, titre mis à jour, choix retenu à la visite suivante.
+26. Pluriels dans les deux langues avec 0, 1 et 2 ; nombres, dates et heures au format attendu.
+27. Aucun texte non traduit, noms accessibles et annonces compris ; aucun message du serveur affiché.
+28. 320 px dans les deux langues : pas de défilement horizontal ni de troncature ; nœuds sans chevauchement après changement de langue.
 
 ## Besoins de données
 
-Confrontés au contrat `docs/api/openapi.yaml` version 0.5.0 (sur `main`) :
+Confrontés au contrat `docs/api/openapi.yaml` version 0.6.0 (PR #29, qui retire `Issue.message` ; l'écran ne le lisait pas) :
 
 - Graphe : `nodes` (`id`, `kind`, `name`, `namespace`, `path`, `url`, `version`, `entrypoint`, `status`, `reason`) et `edges` (`from`, `to`, `kind`, `assumed`). Aucune position ni profondeur : mise en page côté client. `edges[].occurrences` n'est pas utilisé ici (#9).
 - Statut et cause d'un nœud : `status` et `reason` ; les images sont `not_analyzed` avec `reason: not_followed`.
@@ -333,6 +526,8 @@ Ouvert : le nom du produit (« atelier » est provisoire).
 Décision de l'utilisateur : le résultat s'affiche d'abord en graphe sur toutes les largeurs, la liste étant l'équivalent accessible à un toucher.
 
 ## Non vérifié
+
+- Langues : textes anglais non relus par un anglophone ; aucun test avec un lecteur d'écran ni changement de langue réel ; formats de dates et de nombres donnés d'après l'usage, à vérifier à l'implémentation ; seuls les écrans 29 et 30 sont maquettés en anglais ; longueurs non mesurées au-delà de ces deux écrans.
 
 - Aucun test avec des utilisateurs, un lecteur d'écran, au clavier ou en zoom : rien n'est implémenté.
 - Reflux à 320 px et zoom à 200 % non maquettés.
