@@ -3,8 +3,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Publishes the site again from main.
+  workflow_dispatch:
 permissions:
   contents: read
+env:
+  CARGO_NEXTEST_VERSION: 0.9.152
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -14,9 +18,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.100 --profile minimal -c rustfmt,clippy && rustup default 1.100
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: cargo-nextest-${{ runner.os }}-${{ env.CARGO_NEXTEST_VERSION }}
+      - id: nextest
+        run: command -v cargo-nextest || cargo install cargo-nextest --locked --version "$CARGO_NEXTEST_VERSION"
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      # Tests run even after a lint failure: the report must show them.
+      - if: ${{ !cancelled() && steps.nextest.outcome == 'success' }}
+        run: cargo nextest run --locked --profile ci
+      # nextest does not run doctests.
+      - if: ${{ !cancelled() && steps.nextest.outcome == 'success' }}
+        run: cargo test --doc --locked
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-rust
+          path: backend/target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -30,11 +53,24 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
       - run: pnpm typecheck
-      - run: pnpm test
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test
+      # Results only: attachments (logs, captures) never leave the runner.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-vitest
+          path: |
+            frontend/allure-results/vitest/*-result.json
+            frontend/allure-results/vitest/*-container.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
   frontend-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,3 +88,135 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:e2e
+      # Results only: traces and captures never leave the runner.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-playwright
+          path: |
+            frontend/allure-results/playwright/*-result.json
+            frontend/allure-results/playwright/*-container.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  report:
+    needs: [backend, frontend, frontend-e2e]
+    # Also when tests fail.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      # A suite without results is reported as broken, not left out.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: results-rust
+          path: frontend/allure-results/rust
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: results-vitest
+          path: frontend/allure-results/vitest
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: results-playwright
+          path: frontend/allure-results/playwright
+      # Trend: the published report carries the previous runs of main.
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          HISTORY_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/tests/history.jsonl
+        run: |
+          mkdir -p allure-results
+          curl -fsS --max-time 60 --max-filesize 50000000 -o allure-results/history.jsonl "$HISTORY_URL" \
+            || rm -f allure-results/history.jsonl
+      - run: pnpm report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: frontend/allure-report
+          retention-days: 14
+          overwrite: true
+
+  # Documentation and test report make one site: a Pages deployment replaces everything.
+  site:
+    needs: report
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs:
+      # Name of the Pages artifact, empty when this run publishes nothing. `deploy` reads it from
+      # here: re-running `deploy` alone must find the artifact of the attempt that built the site.
+      artifact: ${{ steps.head.outputs.artifact }}
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: docs/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          DOCS_BASE: /${{ github.event.repository.name }}/
+      - if: needs.report.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: allure-report
+          path: docs/.vitepress/dist/tests
+      # Only the tip of main is published. A run overtaken by a newer merge stops here, before the
+      # deployment queue, where it could otherwise cancel the newer one.
+      - id: head
+        if: >-
+          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          && needs.report.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          else
+            echo "main moved to $head: its own run publishes the site."
+          fi
+      - if: steps.head.outputs.artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          name: ${{ steps.head.outputs.artifact }}
+          path: docs/.vitepress/dist
+
+  deploy:
+    needs: site
+    # `!cancelled()`: failed tests further up must not skip the publication.
+    if: >-
+      !cancelled() && needs.site.result == 'success' && needs.site.outputs.artifact != ''
+      && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment
+        with:
+          artifact_name: ${{ needs.site.outputs.artifact }}

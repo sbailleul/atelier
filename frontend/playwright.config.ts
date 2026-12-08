@@ -12,7 +12,7 @@ export default defineConfig({
 	forbidOnly: CI,
 	retries: CI ? 1 : 0,
 	workers: 2,
-	reporter: "list",
+	reporter: [["list"], ["allure-playwright", { resultsDir: "allure-results/playwright" }]],
 	use: { ...devices["Desktop Chrome"], trace: "retain-on-failure" },
 	projects: [
 		// Behaviour, on the production build.

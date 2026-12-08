@@ -34,6 +34,8 @@ export default defineConfig({
       { text: "Produit", link: "/product/cadrage" },
       { text: "Architecture", link: "/adr/0001-socle-technique" },
       { text: "API", link: "/api.html", ...external },
+      // Added to the published site by the CI: absent from a local preview.
+      { text: "Tests", link: "/tests/", ...external },
     ],
     sidebar: [
       { text: "Produit", items: pages("product") },
@@ -52,6 +54,7 @@ export default defineConfig({
             })),
         ],
       },
+      { text: "Qualité", items: [{ text: "Rapport de tests", link: "/tests/", ...external }] },
       { text: "Veille", items: pages("veille") },
     ],
   },

@@ -28,7 +28,7 @@ Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ».
 
 ### Vérifications
 ```bash
-docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked"
+docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo nextest run --locked --profile ci && cargo test --doc --locked"
 ```
 ```bash
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
@@ -40,8 +40,35 @@ Tests de bout en bout (Playwright, Chromium inclus dans l'image : la reconstruir
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm test:e2e"
 ```
 
+### Rapport de tests
+Un seul rapport [Allure](https://allurereport.org/) réunit les tests Rust, Vitest et Playwright. Celui de `main` est publié sur https://sbailleul.github.io/atelier/tests/, échecs compris. Une PR le produit aussi (artefact `allure-report` de son exécution CI) sans rien publier.
+
+En local (reconstruire d'abord l'image avec `docker compose build dev`, qui apporte `cargo-nextest`) :
+
+```bash
+docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && rm -rf allure-results && mkdir -p allure-results/rust; pnpm test; pnpm test:e2e; (cd ../backend && rm -f target/nextest/ci/junit.xml; cargo nextest run --locked --profile ci; cp target/nextest/ci/junit.xml ../frontend/allure-results/rust/); pnpm report"
+```
+
+Les `;` sont voulus : un test en échec n'empêche pas le rapport, et une suite sans résultat y apparaît « cassée ». Le rapport est écrit dans `frontend/allure-report/` et se consulte en HTTP, sur http://localhost:5175 :
+
+```bash
+docker compose run --rm -p 127.0.0.1:5175:5175 dev sh -c "cd frontend && pnpm exec allure open allure-report --host 0.0.0.0 --port 5175"
+```
+
+#### Ce qui est publié
+Le rapport est public, **même quand tout réussit** :
+- les noms des tests et des suites, leur statut et leur durée ;
+- les noms des étapes : touches, clics, navigations et assertions Playwright ; assertions Vitest avec les valeurs comparées ;
+- pour un échec, le message et la trace (avec l'extrait de code pour Playwright).
+
+`history.jsonl` garde le message et la trace des échecs jusqu'à 20 exécutions de `main` : corriger le test ne les efface pas aussitôt du site. Un test ne doit donc jamais manipuler de donnée réelle.
+
+[Le script](frontend/scripts/allure-report.mjs) n'y met ni pièces jointes (traces, captures, journaux), ni nom de machine ; il rend les chemins relatifs, masque les jetons GitHub (les autres secrets ne sont pas reconnus), retire la mesure d'audience qu'Allure ajoute, et ne garde aucun rapport si un chemin personnel, un jeton GitHub ou cette mesure d'audience subsiste. [Son test](frontend/scripts/allure-report.test.mjs) tourne avec `pnpm test`.
+
+Les doctests Rust ne passent pas par `nextest` : `cargo test --doc` les exécute, hors du rapport.
+
 ### Documentation
-Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à chaque merge sur `main`. En local, sur http://localhost:5174 :
+Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à chaque merge sur `main`, par le workflow CI. En local, sur http://localhost:5174 :
 
 ```bash
 docker compose up docs
