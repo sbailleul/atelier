@@ -28,7 +28,7 @@ Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ».
 
 ### Vérifications
 ```bash
-docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked"
+docker compose run --rm dev sh -c "cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo nextest run --locked --profile ci && cargo test --doc --locked"
 ```
 ```bash
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm check && pnpm build && pnpm typecheck && pnpm test"
@@ -55,7 +55,15 @@ Les `;` sont voulus : un test en échec n'empêche pas le rapport, et une suite 
 docker compose run --rm -p 127.0.0.1:5175:5175 dev sh -c "cd frontend && pnpm exec allure open allure-report --host 0.0.0.0 --port 5175"
 ```
 
-Le rapport est public : [le script](frontend/scripts/allure-report.mjs) n'y met ni pièces jointes (traces, captures, journaux), ni nom de machine, ni chemin absolu, retire la mesure d'audience qu'Allure ajoute, et échoue si l'une de ces données subsiste. Un message d'échec, lui, est publié (jetons GitHub et chemins masqués) : un test ne doit jamais y mettre de donnée réelle.
+#### Ce qui est publié
+Le rapport est public, **même quand tout réussit** :
+- les noms des tests et des suites, leur statut et leur durée ;
+- les noms des étapes : touches, clics, navigations et assertions Playwright ; assertions Vitest avec les valeurs comparées ;
+- pour un échec, le message et la trace (avec l'extrait de code pour Playwright).
+
+`history.jsonl` garde le message et la trace des échecs jusqu'à 20 exécutions de `main` : corriger le test ne les efface pas aussitôt du site. Un test ne doit donc jamais manipuler de donnée réelle.
+
+[Le script](frontend/scripts/allure-report.mjs) n'y met ni pièces jointes (traces, captures, journaux), ni nom de machine ; il rend les chemins relatifs, masque les jetons GitHub (les autres secrets ne sont pas reconnus), retire la mesure d'audience qu'Allure ajoute, et ne garde aucun rapport si un chemin personnel, un jeton GitHub ou cette mesure d'audience subsiste. [Son test](frontend/scripts/allure-report.test.mjs) tourne avec `pnpm test`.
 
 Les doctests Rust ne passent pas par `nextest` : `cargo test --doc` les exécute, hors du rapport.
 
