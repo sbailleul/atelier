@@ -370,21 +370,14 @@ test("hover and selection", async ({ browser, baseURL }) => {
 				page.evaluate(
 					() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
 				);
-			await session.send("Performance.enable");
-			const busy = async () => {
-				const { metrics } = await session.send("Performance.getMetrics");
-				return metrics.find((metric) => metric.name === "TaskDuration")!.value * 1000;
-			};
 			const moves = 60;
 			let links = 0;
-			const before = await busy();
 			for (let i = 0; i < moves; i++) {
 				const { x, y } = targets[i % targets.length]!;
 				await page.mouse.move(x, y);
 				await painted();
 				links = Math.max(links, await page.locator("[data-linked]").count());
 			}
-			const task = (await busy()) - before;
 			const latencies = await page.evaluate(
 				() => (window as unknown as { latencies: number[] }).latencies,
 			);
@@ -395,7 +388,6 @@ test("hover and selection", async ({ browser, baseURL }) => {
 				"median (ms)": quantile(latencies, 0.5),
 				"p95 (ms)": quantile(latencies, 0.95),
 				"max (ms)": quantile(latencies, 1),
-				"main thread per move (ms)": Math.round(task / moves),
 				"most links out": links,
 			});
 
