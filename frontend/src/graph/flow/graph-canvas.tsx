@@ -6,6 +6,7 @@ import {
 	type Ref,
 	type RefObject,
 	useEffect,
+	useEffectEvent,
 	useImperativeHandle,
 	useMemo,
 	useRef,
@@ -49,6 +50,8 @@ export type GraphCanvasProps = {
 	heights: Heights;
 	texts: ReadonlyMap<string, NodeText>;
 	selection: Store<Selection>;
+	/** Its tab is the one on screen. */
+	active: boolean;
 	onSelect: (id: string | null, pointer: boolean) => void;
 	/** Zoom to keep, when the graph is drawn again after a change of language. */
 	zoomRef: RefObject<number | undefined>;
@@ -72,6 +75,7 @@ function Flow({
 	heights,
 	texts,
 	selection,
+	active,
 	onSelect,
 	zoomRef,
 	ref,
@@ -163,7 +167,17 @@ function Flow({
 		}
 	}
 
-	// A selection made in the list moves the tab stop; the node is shown when the graph is.
+	// The drawing stays mounted under the hidden tab: back on screen, it shows the selected node,
+	// which may have been picked in the list. The first display is framed by `onInit`.
+	const showSelection = useEffectEvent(() => {
+		const id = selection.get()?.id;
+		if (id !== undefined) reveal(id);
+	});
+	useEffect(() => {
+		if (active) showSelection();
+	}, [active]);
+
+	// A selection made in the list moves the tab stop.
 	useEffect(
 		() =>
 			selection.subscribe(() => {

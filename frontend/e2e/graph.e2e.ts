@@ -63,8 +63,8 @@ async function expectNoClipNorOverlap(page: Page) {
 	expect(problems).toEqual({ clipped: 0, overlaps: 0 });
 }
 
-/** Those of `ids` whose node is entirely inside the frame, and where each one sits. */
-function nodesInFrame(page: Page, ids: string[]) {
+/** Those of `wantedIds` whose node is entirely inside the frame, and where each one sits. */
+function nodesInFrame(page: Page, wantedIds: string[]) {
 	return graphNodes(page).evaluateAll((buttons, wanted) => {
 		const pane = document.querySelector(".react-flow__pane")!.getBoundingClientRect();
 		return buttons
@@ -78,7 +78,7 @@ function nodesInFrame(page: Page, ids: string[]) {
 					box.bottom <= pane.bottom,
 			)
 			.map((box) => ({ x: box.left - pane.left, y: box.top - pane.top }));
-	}, ids);
+	}, wantedIds);
 }
 
 test.describe("loading", () => {

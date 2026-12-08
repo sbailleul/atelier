@@ -21,7 +21,8 @@ export function elkjsNotices(): string {
 	return [
 		"THIRD-PARTY NOTICES",
 		"",
-		"This application serves the following component to your browser.",
+		"This file holds the notices of elkjs only. It does not list all the third-party components",
+		"that this application serves to your browser.",
 		"",
 		`elkjs ${version}`,
 		"",

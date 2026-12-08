@@ -39,6 +39,8 @@ export function nodeText(
 		: reference({ ...node, version: undefined }, requested ? "" : repo);
 	const parts = [
 		t.nodeName(entrypoint ? t.workflowType : t.types[type], named),
+		// The file written on the card, which tells two workflows of the same name apart.
+		...(entrypoint && node.path && node.path !== node.name ? [node.path] : []),
 		...(requested ? [t.nodeVersion(requested)] : []),
 		entrypoint ? t.nodeEntryPoint : t.calledByNodes(index.callers(node.id).length),
 		state(t, node),

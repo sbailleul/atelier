@@ -29,6 +29,13 @@ import { type Heights, layoutGraph, type Positions } from "./layout.ts";
 import { cardClass, NodeLines } from "./node-card.tsx";
 import { type NodeText, nodeText } from "./node-text.ts";
 
+/** What the status region says: the name of a message, so that it follows the language. */
+export type GraphStatus =
+	| "announcePreparing"
+	| "announceStillPreparing"
+	| "announceGraphReady"
+	| "graphFailed";
+
 /** Nothing is shown before: a small graph does not flicker. */
 export const INDICATOR_DELAY_MS = 300;
 export const SLOW_DELAY_MS = 5000;
@@ -121,13 +128,10 @@ function useLayout(analysis: Analysis, texts: ReadonlyMap<string, NodeText>) {
 }
 
 /** Indicator after 300 ms, one more sentence after 5 s, each announced once. */
-function useWaiting(waiting: boolean, announce: (text: string) => void) {
-	const { t } = useI18n();
+function useWaiting(waiting: boolean, onStatus: (status: GraphStatus) => void) {
 	const [stage, setStage] = useState<"quiet" | "shown" | "slow">("quiet");
 	const announcedRef = useRef(false);
-	const say = useEffectEvent((message: "announcePreparing" | "announceStillPreparing") =>
-		announce(t[message]),
-	);
+	const say = useEffectEvent(onStatus);
 
 	useEffect(() => {
 		if (!waiting) return;
@@ -170,11 +174,11 @@ type GraphPanelProps = {
 	onShowList: () => void;
 	onShowInList: (id: string) => void;
 	/** Announcements about the graph, apart from those of the analysis. */
-	announce: (text: string) => void;
+	onStatus: (status: GraphStatus) => void;
 };
 
 export function GraphPanel(props: GraphPanelProps) {
-	const { analysis, index, selection, label, active, announce, onReady } = props;
+	const { analysis, index, selection, label, active, onStatus, onReady } = props;
 	const { t } = useI18n();
 	const announceSelection = useAnnounce();
 	const repo = analysis.source.name;
@@ -184,7 +188,7 @@ export function GraphPanel(props: GraphPanelProps) {
 	);
 	const { failed, heights, positions, measure } = useLayout(analysis, texts);
 	const ready = positions !== undefined && !failed;
-	const { stage, takeAnnounced } = useWaiting(!ready && !failed, announce);
+	const { stage, takeAnnounced } = useWaiting(!ready && !failed, onStatus);
 	const canvas = useRef<CanvasActions>(null);
 	const zoom = useRef<number>(undefined);
 	const frame = useRef<HTMLDivElement>(null);
@@ -203,9 +207,9 @@ export function GraphPanel(props: GraphPanelProps) {
 
 	const finished = useEffectEvent(() => {
 		onReady();
-		if (takeAnnounced()) announce(t.announceGraphReady);
+		if (takeAnnounced()) onStatus("announceGraphReady");
 	});
-	const failedToDraw = useEffectEvent(() => announce(t.graphFailed));
+	const failedToDraw = useEffectEvent(() => onStatus("graphFailed"));
 	useEffect(() => {
 		if (ready) finished();
 	}, [ready]);
@@ -258,6 +262,7 @@ export function GraphPanel(props: GraphPanelProps) {
 									heights={heights}
 									texts={texts}
 									selection={selection}
+									active={active}
 									onSelect={select}
 									zoomRef={zoom}
 								/>

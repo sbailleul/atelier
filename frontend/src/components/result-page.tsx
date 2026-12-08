@@ -5,7 +5,7 @@ import { type Analysis, isPartial } from "../analysis/contract.ts";
 import { indexAnalysis } from "../analysis/dependency-tree.ts";
 import { createStore, type Selection } from "../analysis/store.ts";
 import type { View } from "../analysis/visit-store.ts";
-import { GraphPanel } from "../graph/graph-panel.tsx";
+import { GraphPanel, type GraphStatus } from "../graph/graph-panel.tsx";
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
 import type { Messages } from "../i18n/en.ts";
@@ -61,16 +61,18 @@ function Views({
 	const [graphShown, setGraphShown] = useState(initialView === "graph");
 	/** The layout ended while the list was on screen, and the graph has not been opened since. */
 	const [readyUnseen, setReadyUnseen] = useState(false);
-	const [graphStatus, setGraphStatus] = useState("");
+	const [graphStatus, setGraphStatus] = useState<GraphStatus>();
 	const [selection] = useState(() => createStore<Selection>(null));
 	const index = useMemo(() => indexAnalysis(analysis), [analysis]);
 	const list = useRef<ListActions>(null);
+	/** The drawn graph has been on screen. */
 	const seen = useRef(false);
 
 	function show(next: View) {
 		setView(next);
 		onViewChange?.(next);
 		if (next === "graph") {
+			if (readyUnseen) seen.current = true;
 			setGraphShown(true);
 			setReadyUnseen(false);
 		}
@@ -103,7 +105,7 @@ function Views({
 							dependencyCount(t, analysis),
 						)}
 						active={view === "graph"}
-						announce={setGraphStatus}
+						onStatus={setGraphStatus}
 						onReady={() => {
 							if (view === "graph") seen.current = true;
 							else if (!seen.current) setReadyUnseen(true);
@@ -131,7 +133,7 @@ function Views({
 			</div>
 			{/* Outside the panels: also heard from the list. */}
 			<p role="status" data-graph-status className="sr-only">
-				{graphStatus}
+				{graphStatus ? t[graphStatus] : null}
 			</p>
 		</>
 	);

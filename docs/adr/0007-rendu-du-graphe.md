@@ -180,5 +180,6 @@ Sans concevoir l'édition ; ADR 0003 et 0006 ne sont pas modifiés.
 - Deux dépendances à suivre (`@xyflow/react`, majeure récente ; `elkjs`, sous EPL-2.0) et une attribution affichée tant qu'on n'est pas abonné.
 - Le clavier et le lecteur d'écran restent du code à écrire et à tester, avant comme après l'édition.
 - Le front ne dépend de la bibliothèque que par un module de conversion et le composant graphe.
+- Le front pilote `elk-worker.min.js` par ses messages (`register`, puis `layout`), sans `elk-api.js` (`frontend/src/graph/layout-worker.ts`) : à chaque montée de version d'`elkjs`, relire ce protocole dans `elk-api.js`. Un worker qui ne répond pas laisserait l'attente sans fin.
 - L'attente de la mise en page est un état normal de l'écran sur un grand graphe, à concevoir et à tester.
 - Reste à vérifier : le filtre tactile sur appareils réels (par l'utilisateur), un lecteur d'écran, Safari et Firefox, la durée de la mise en page sur un vrai téléphone.
