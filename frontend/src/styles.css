@@ -2,6 +2,66 @@
 @layer theme, base, xyflow, components, utilities;
 @import "tailwindcss";
 
+/* Tokens of docs/design/8-analyse-depot.md. */
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #111827;
+  --color-card: #ffffff;
+  --color-muted: #f3f4f6;
+  --color-muted-foreground: #4b5563;
+  /* Decoration only; the edge of a control is `input`. */
+  --color-border: #e5e7eb;
+  --color-input: #6b7280;
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-primary-foreground: #ffffff;
+  --color-ring: #1d4ed8;
+  --color-destructive: #b91c1c;
+  --color-destructive-subtle: #fef2f2;
+  --color-warning: #92400e;
+  --color-warning-subtle: #fffbeb;
+
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+@layer base {
+  /* The theme follows the system, without a switch. */
+  :root {
+    color-scheme: light dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-background: #0b1020;
+      --color-foreground: #f3f4f6;
+      --color-card: #121829;
+      --color-muted: #1b2236;
+      --color-muted-foreground: #aab2c5;
+      --color-border: #2a3248;
+      --color-input: #7c859b;
+      --color-primary: #93b4ff;
+      --color-primary-hover: #b4cbff;
+      --color-primary-foreground: #0b1020;
+      --color-ring: #93b4ff;
+      --color-destructive: #fca5a5;
+      --color-destructive-subtle: #3a1518;
+      --color-warning: #fcd34d;
+      --color-warning-subtle: #33260a;
+    }
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
 @layer components {
   /* One finger scrolls the page; the library sets `touch-action: none`. */
   .graph-view .react-flow__pane {

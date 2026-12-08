@@ -1,10 +1,14 @@
 import { createRootRoute, HeadContent, Scripts, useMatches } from "@tanstack/react-router";
 
+import { VisitProvider } from "../analysis/visit";
+import { CrashPage } from "../components/crash-page";
 import { NotFoundPage } from "../components/not-found-page";
 import { SiteHeader } from "../components/site-header";
+import { Announcer } from "../i18n/announcer";
 import { I18nProvider, useI18n } from "../i18n/context";
 import { DEFAULT_LOCALE } from "../i18n/locale";
 import { rememberLocale } from "../i18n/remember-locale";
+import { analyzeRepository } from "../server/analyze";
 import { getLocale } from "../server/locale";
 
 import appCss from "../styles.css?url";
@@ -35,13 +39,18 @@ export const Route = createRootRoute({
 	}),
 	shellComponent: RootShell,
 	notFoundComponent: NotFoundPage,
+	errorComponent: CrashPage,
 });
+
+const analyze = (repo: string, signal: AbortSignal) => analyzeRepository({ data: repo, signal });
 
 function RootShell({ children }: { children: React.ReactNode }) {
 	const detected = Route.useLoaderData() ?? DEFAULT_LOCALE;
 	return (
 		<I18nProvider detected={detected} onChoose={rememberLocale}>
-			<RootDocument>{children}</RootDocument>
+			<VisitProvider analyze={analyze}>
+				<RootDocument>{children}</RootDocument>
+			</VisitProvider>
 		</I18nProvider>
 	);
 }
@@ -57,8 +66,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<HeadContent />
 			</head>
 			<body>
-				{hideHeader ? null : <SiteHeader />}
-				{children}
+				<Announcer>
+					{hideHeader ? null : <SiteHeader />}
+					{children}
+				</Announcer>
 
 				<Scripts />
 			</body>
