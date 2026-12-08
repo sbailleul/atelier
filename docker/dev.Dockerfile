@@ -9,7 +9,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && npm install -g --prefix /usr/local pnpm@12.26.0 \
  && rustup component add rustfmt clippy rust-analyzer rust-src \
  && cargo install watchexec-cli --locked \
- && cargo install cargo-audit --locked --version 0.23.0
+ && cargo install cargo-audit --locked --version 0.23.0 \
+ && cargo install cargo-nextest --locked --version 0.9.152
 
 # Browser for the end-to-end tests. Same version as @playwright/test in frontend/package.json.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

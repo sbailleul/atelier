@@ -1,0 +1,5 @@
+# allure 3.33.0 asks for glob 13 (with minimatch 10), which have unpatched advisories.
+overrides:
+  "allure>glob": ^14.0.6
+  "@allurereport/core>glob": ^14.0.6
+  "@allurereport/ci>glob": ^14.0.6

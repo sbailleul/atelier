@@ -1,0 +1,10 @@
+# Profile used to feed the Allure report (see README).
+[profile.ci]
+# The report must list every test, not stop at the first failure.
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"
+# The report is public: keep the panic message, not the captured logs.
+store-failure-output = false
+report-skipped = "ignored"
