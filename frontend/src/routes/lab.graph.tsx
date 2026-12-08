@@ -28,6 +28,8 @@ export const Route = createFileRoute("/lab/graph")({
 		meta: [{ title: "Essai du graphe · atelier" }, { name: "robots", content: "noindex" }],
 		links: [{ rel: "stylesheet", href: baseCss }],
 	}),
+	// A French trial page, outside the translated product screens.
+	staticData: { hideHeader: true },
 	component: LabGraph,
 });
 
@@ -47,7 +49,7 @@ function LabGraph() {
 	const label = `Graphe d'essai : ${graph.nodes.length} nœuds, ${graph.edges.length} liens`;
 
 	return (
-		<main className="mx-auto max-w-5xl p-4">
+		<main lang="fr" className="mx-auto max-w-5xl p-4">
 			<h1 className="text-2xl font-bold">Essai du rendu du graphe (données synthétiques)</h1>
 			<p className="my-2">{label}</p>
 			<button type="button" className="my-2 underline">
