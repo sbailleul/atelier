@@ -96,7 +96,8 @@ Décidé :
 - les comptes utilisateurs, exclus de la V1, entrent donc dans cette étape ;
 - la connexion passe par GitHub, avec tous les moyens que GitHub propose (à recenser par l'architecte ; certains reviennent à confier un jeton à atelier ; l'ordre de livraison proposé dans #50 n'est pas décidé) ;
 - quota épuisé : par défaut on attend l'heure de reprise ; l'utilisateur peut choisir d'utiliser un quota lié à une GitHub App, par exemple ; jamais sans son choix ;
-- les résultats privés sont conservés (hypothèse à confirmer : visibles seulement par le compte qui les a produits) ;
+- les résultats privés sont conservés ; eux et la clé de la GitHub App ne sont accessibles qu'au compte auteur ;
+- si ce compte perd l'accès au dépôt sur GitHub, les résultats conservés sont masqués tant que l'accès manque, puis supprimés après un délai ; ils reviennent si l'accès revient avant (détection à trancher par l'architecte) ;
 - un résultat obtenu avec des identifiants pour lire du privé n'est pas partageable ;
 - l'étape a sa propre étude de sécurité, avant tout code.
 
@@ -108,9 +109,8 @@ Conséquences : « pas de compte » et « tout résultat est partageable » ne v
 - Nom du produit.
 - Combien de temps conserver un lien partagé, désormais modifiable après la V1 ?
 - Où héberger le service ? La résolution des limitations y ajoute la conservation de secrets d'utilisateurs.
-- Un résultat privé n'est-il visible que par le compte qui l'a produit (#50) ?
 - Combien de temps conserver un résultat privé, et qui le supprime, quand (#50) ?
-- Que deviennent les résultats conservés si le compte perd l'accès au dépôt sur GitHub (#50) ?
+- Après combien de temps sans accès au dépôt un résultat masqué est-il supprimé (#50) ?
 
 ## Découpage proposé
 1. Analyse d'un dépôt et API du graphe (architecte, dev-back).
