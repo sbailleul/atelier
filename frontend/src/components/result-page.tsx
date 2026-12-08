@@ -7,20 +7,35 @@ import type { Messages } from "../i18n/en.ts";
 import { formatDate, formatTime } from "../i18n/format.ts";
 import { Alert, Heading, Screen, Untranslated } from "./ui.tsx";
 
-/** The counters of the header. The numbers come from `summary`: nothing is counted here. */
-export function resultCounts(t: Messages, { summary, truncated }: Analysis): string[] {
-	const { workflows, dependencies, missing, omitted } = summary;
-	const counts = [
-		omitted.entrypoints > 0
-			? t.workflowsShown(workflows, workflows + omitted.entrypoints)
-			: t.workflows(workflows),
-		truncated || omitted.dependencies > 0
-			? t.dependenciesAtLeast(dependencies + omitted.dependencies)
-			: t.dependencies(dependencies),
-	];
-	if (missing > 0) counts.push(t.notAnalyzed(missing));
-	return counts;
+// The numbers come from `summary`: nothing is counted here.
+function workflowCount(t: Messages, { summary: { workflows, omitted } }: Analysis) {
+	return omitted.entrypoints > 0
+		? t.workflowsShown(workflows, workflows + omitted.entrypoints)
+		: t.workflows(workflows);
 }
+
+function dependencyCount(t: Messages, { summary, truncated }: Analysis) {
+	const { dependencies, omitted } = summary;
+	return truncated || omitted.dependencies > 0
+		? t.dependenciesAtLeast(dependencies + omitted.dependencies)
+		: t.dependencies(dependencies);
+}
+
+/** Empty when nothing is missing. */
+const missingCount = (t: Messages, { summary: { missing } }: Analysis) =>
+	missing > 0 ? [t.notAnalyzed(missing)] : [];
+
+/** What the end of an analysis announces: the dependencies are left to the page. */
+export const announcedCounts = (t: Messages, analysis: Analysis) => [
+	workflowCount(t, analysis),
+	...missingCount(t, analysis),
+];
+
+const headerCounts = (t: Messages, analysis: Analysis) => [
+	workflowCount(t, analysis),
+	dependencyCount(t, analysis),
+	...missingCount(t, analysis),
+];
 
 type ResultPageProps = {
 	analysis: Analysis;
@@ -50,7 +65,7 @@ export function ResultPage({ analysis, homeLink, headingRef }: ResultPageProps) 
 						name={branch}
 					/>
 				</p>
-				<p className="text-base text-foreground">{resultCounts(t, analysis).join(" · ")}</p>
+				<p className="text-base text-foreground">{headerCounts(t, analysis).join(" · ")}</p>
 				<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
 			</div>
 			{partial ? <Alert tone="warning" title={t.partialTitle} /> : null}

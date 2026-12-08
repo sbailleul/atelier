@@ -4,11 +4,12 @@ import { expect, test } from "vitest";
 
 import { analysisOf } from "../analysis/fixtures.ts";
 import { I18nProvider } from "../i18n/context";
+import { en } from "../i18n/en";
 import type { Locale } from "../i18n/locale";
 import { errorKind, FailurePage } from "./failure-page.tsx";
 import { HomePage } from "./home-page.tsx";
 import { PendingPage } from "./pending-page.tsx";
-import { ResultPage } from "./result-page.tsx";
+import { announcedCounts, ResultPage } from "./result-page.tsx";
 
 const render = (locale: Locale, node: ReactNode) =>
 	renderToStaticMarkup(<I18nProvider detected={locale}>{node}</I18nProvider>)
@@ -59,7 +60,6 @@ test.each([
 	["analysis_timeout", undefined, "après 30 secondes", "Réessayer"],
 	["provider_error", undefined, "Le dépôt n'a pas pu être lu.", "Réessayer"],
 	["repository_not_found", undefined, "Impossible de trouver o/r", "Analyser"],
-	["no_workflows", undefined, "o/r ne contient aucun workflow", "Analyser un autre dépôt"],
 	["internal_error", undefined, "Le service a rencontré une erreur.", "Réessayer"],
 	["no_response", undefined, "Le service n'a pas répondu.", "Réessayer"],
 	["invalid_request", undefined, "Rechargez la page, puis réessayez.", "Recharger la page"],
@@ -82,6 +82,31 @@ test.each([
 	expect(html.match(/<h1/g)).toHaveLength(1);
 	const title = /<h1[^>]*>([^<]*)</.exec(html)![1];
 	expect(html).toContain(`<title>${title} · atelier</title>`);
+});
+
+test("without workflows, offers another repository and nothing to send again", () => {
+	const html = render(
+		"fr",
+		<FailurePage
+			kind="no_workflows"
+			repo="o/r"
+			initialUrl="https://github.com/o/r"
+			onSubmit={nothing}
+			anotherRepository={<a href="/">Analyser un autre dépôt</a>}
+		/>,
+	);
+	expect(html).toContain("o/r ne contient aucun workflow");
+	expect(html).toContain(">Analyser un autre dépôt</a>");
+	expect(html).not.toMatch(/<form|<input|<button/);
+});
+
+test.each([
+	["complete", {}, ["1 workflow"]],
+	["partial", { workflows: 2, missing: 3 }, ["2 workflows", "3 items not analyzed"]],
+] as const)("announces only workflows and what is missing (%s)", (_name, counts, announced) => {
+	const { summary } = analysisOf("o/r");
+	const analysis = analysisOf("o/r", { summary: { ...summary, ...counts } });
+	expect(announcedCounts(en, analysis)).toEqual(announced);
 });
 
 const homeLink = <a href="/">home</a>;

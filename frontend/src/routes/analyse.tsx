@@ -1,13 +1,14 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { isPartial } from "../analysis/contract.ts";
 import { parseRepoName } from "../analysis/repository.ts";
 import { useVisit } from "../analysis/visit.tsx";
+import { AnotherRepositoryLink } from "../components/another-repository-link.tsx";
 import { errorKind, FailurePage } from "../components/failure-page.tsx";
 import { PendingPage } from "../components/pending-page.tsx";
-import { resultCounts, ResultPage } from "../components/result-page.tsx";
-import { LINK } from "../components/ui.tsx";
+import { announcedCounts, ResultPage } from "../components/result-page.tsx";
+import { BUTTON_LINK, LINK } from "../components/ui.tsx";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
 
@@ -79,7 +80,10 @@ function Analysis({ repo }: { repo: string }) {
 		const { result } = outcome;
 		announce(
 			result.ok
-				? texts.announceComplete(resultCounts(texts, result.analysis), isPartial(result.analysis))
+				? texts.announceComplete(
+						announcedCounts(texts, result.analysis),
+						isPartial(result.analysis),
+					)
 				: texts.announceFailed(texts.errors[errorKind(result.failure)].title),
 		);
 		// The focus only moves when the answer arrives under the eyes of the visitor.
@@ -98,11 +102,7 @@ function Analysis({ repo }: { repo: string }) {
 			<ResultPage
 				analysis={result.analysis}
 				headingRef={heading}
-				homeLink={
-					<Link to="/" state={{ blank: true }} className={LINK}>
-						{t.analyzeAnother}
-					</Link>
-				}
+				homeLink={<AnotherRepositoryLink className={LINK} />}
 			/>
 		);
 	}
@@ -116,6 +116,7 @@ function Analysis({ repo }: { repo: string }) {
 			initialUrl={visit.urlOf(repo)}
 			onSubmit={submit}
 			onReload={() => window.location.reload()}
+			anotherRepository={<AnotherRepositoryLink className={BUTTON_LINK} />}
 		/>
 	);
 }

@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { AnalysisFailure } from "../analysis/contract.ts";
 import { useI18n } from "../i18n/context.tsx";
@@ -47,6 +47,8 @@ type FailurePageProps = Pick<RepositoryFormProps, "initialUrl" | "onSubmit"> & {
 	retryAfter?: number;
 	receivedAt?: number;
 	onReload?: () => void;
+	/** Replaces the field when there is nothing to send again: no workflows. */
+	anotherRepository?: ReactNode;
 	headingRef?: Ref<HTMLHeadingElement>;
 };
 
@@ -68,12 +70,16 @@ export function FailurePage(props: FailurePageProps) {
 			<Alert tone={TONES[kind]} title={<Untranslated sentence={text.heading} name={repo} />}>
 				<p>{text.message(retry)}</p>
 			</Alert>
-			<RepositoryForm
-				initialUrl={props.initialUrl}
-				onSubmit={props.onSubmit}
-				label={text.action}
-				onAction={kind === "invalid_request" ? props.onReload : undefined}
-			/>
+			{kind === "no_workflows" ? (
+				<p>{props.anotherRepository}</p>
+			) : (
+				<RepositoryForm
+					initialUrl={props.initialUrl}
+					onSubmit={props.onSubmit}
+					label={text.action}
+					onAction={kind === "invalid_request" ? props.onReload : undefined}
+				/>
+			)}
 		</Screen>
 	);
 }

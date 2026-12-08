@@ -28,8 +28,4 @@ declare module "@tanstack/react-router" {
 		/** For pages that are not product screens. */
 		hideHeader?: boolean;
 	}
-	interface HistoryState {
-		/** The home field must be empty. */
-		blank?: boolean;
-	}
 }

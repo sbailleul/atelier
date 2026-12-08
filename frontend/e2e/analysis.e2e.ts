@@ -130,9 +130,7 @@ test("analyzes with Enter and shows the header of the result", async ({ page, re
 	await expect(main).toContainText("1 workflow · 1 dépendance unique");
 	await expect(main).toContainText("Analyse du 5 déc. 2026 à 15:05");
 	await expect(main).not.toContainText("Résultat partiel");
-	await expect(announcement(page)).toHaveText(
-		"Analyse terminée : 1 workflow, 1 dépendance unique.",
-	);
+	await expect(announcement(page)).toHaveText("Analyse terminée : 1 workflow.");
 
 	// Changing the language translates in place, without a new analysis.
 	await chooseLanguage(page, "English");
@@ -152,7 +150,9 @@ test("says that a result is partial", async ({ page }) => {
 		"2 workflows · au moins 3 dépendances uniques · 1 élément non analysé",
 	);
 	await expect(page.getByRole("heading", { name: "Résultat partiel" })).toBeVisible();
-	await expect(announcement(page)).toContainText("1 élément non analysé. Résultat partiel.");
+	await expect(announcement(page)).toHaveText(
+		"Analyse terminée : 2 workflows, 1 élément non analysé. Résultat partiel.",
+	);
 });
 
 test("cancel goes back to the filled field and ignores the late answer", async ({
@@ -225,6 +225,50 @@ test("analyzing another repository starts from an empty field", async ({ page })
 	await expect(field(page)).toHaveValue("");
 });
 
+for (const [when, scenario] of [
+	["while loading", "held"],
+	["after the answer", "ok"],
+] as const) {
+	test(`back ${when} fills the field with what was sent after the empty one`, async ({
+		page,
+		request,
+	}) => {
+		await submitFromHome(page, repoFor("ok"));
+		await page.getByRole("link", { name: "Analyser un autre dépôt" }).click();
+		await expect(field(page)).toHaveValue("");
+		const second = repoFor(scenario);
+		await submit(page, urlOf(second));
+		await expectBackCalls(request, second, 1);
+		await expect(heading(page)).toHaveText(scenario === "held" ? "Analyse en cours" : second);
+		await page.goBack();
+		await expect(page).toHaveURL("/");
+		await expect(field(page)).toHaveValue(urlOf(second));
+	});
+}
+
+test("without workflows, analyzing another repository leads to an empty field", async ({
+	page,
+	request,
+}) => {
+	const messages = watchConsole(page);
+	const repo = repoFor("empty");
+	await submitFromHome(page, repo);
+	await expect(heading(page)).toHaveText("Aucun workflow");
+	await expect(heading(page)).toBeFocused();
+	await expect(page).toHaveTitle("Aucun workflow · atelier");
+	await expect(page.getByRole("main")).toContainText("aucun fichier YAML");
+	await expect(announcement(page)).toHaveText("L'analyse a échoué : Aucun workflow.");
+	await expect(page.locator("body")).not.toContainText(/upstream/i);
+	// Nothing here can send the same repository again.
+	await expect(field(page)).toHaveCount(0);
+
+	await page.getByRole("link", { name: "Analyser un autre dépôt" }).click();
+	await expect(page).toHaveURL("/");
+	await expect(field(page)).toHaveValue("");
+	await expectBackCalls(request, repo, 1);
+	expect(messages).toEqual([]);
+});
+
 test("reloading asks again, once", async ({ page, request }) => {
 	const repo = repoFor("ok");
 	await page.goto(analyseUrl(repo));
@@ -236,7 +280,6 @@ test("reloading asks again, once", async ({ page, request }) => {
 
 const errors: [scenario: string, title: string, message: string | RegExp, action: string][] = [
 	["missing", "Dépôt introuvable", "Les dépôts privés ne sont pas pris en charge.", "Analyser"],
-	["empty", "Aucun workflow", "aucun fichier YAML", "Analyser un autre dépôt"],
 	[
 		"rate-limited",
 		"Limite d'analyses atteinte",
@@ -298,6 +341,42 @@ test("reloads the page when the request was not understood", async ({ page, requ
 	await expect(heading(page)).toHaveText("Analyse impossible");
 	await field(page).press("Enter");
 	await expectBackCalls(request, repo, 3);
+});
+
+test("refuses an analysis asked from another site", async ({ page, request, baseURL }) => {
+	const repo = repoFor("ok");
+	// The call the application itself makes, to replay it with other origins.
+	const sent = page.waitForRequest(/\/_serverFn\//);
+	await page.goto(analyseUrl(repo));
+	const call = await sent;
+	await expect(heading(page)).toHaveText(repo);
+
+	const replay = (origin: Record<string, string>) =>
+		request.post(call.url(), {
+			data: call.postData()!,
+			headers: {
+				"content-type": "application/json",
+				"x-tsr-serverfn": "true",
+				accept: "application/json",
+				...origin,
+			},
+		});
+	const elsewhere = "https://elsewhere.example";
+	const refused: Record<string, string>[] = [
+		{ "sec-fetch-site": "cross-site", origin: elsewhere },
+		{ "sec-fetch-site": "same-site" },
+		{ origin: elsewhere },
+		{ referer: `${elsewhere}/page` },
+		{},
+	];
+	for (const origin of refused) {
+		expect((await replay(origin)).status(), JSON.stringify(origin)).toBe(403);
+	}
+	await expectBackCalls(request, repo, 1);
+
+	// Control: the same request from our own origin goes through.
+	expect((await replay({ origin: new URL(baseURL!).origin })).status()).toBe(200);
+	await expectBackCalls(request, repo, 2);
 });
 
 test("sends the address of the connection, whatever the visitor claims", async ({

@@ -7,6 +7,9 @@ export const CONTAINER = "mx-auto w-full max-w-188 px-4";
 export const BUTTON =
 	"min-h-12 w-full rounded-md bg-primary px-6 font-semibold text-primary-foreground hover:bg-primary-hover sm:w-auto";
 
+/** A link that is the main action of its screen. */
+export const BUTTON_LINK = `${BUTTON} inline-flex items-center justify-center`;
+
 export const SECONDARY_BUTTON =
 	"min-h-12 w-full rounded-md border border-input px-6 font-semibold hover:bg-muted sm:w-auto";
 
