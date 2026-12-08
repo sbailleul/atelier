@@ -5,7 +5,9 @@ import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
 import type { Messages } from "../i18n/en.ts";
 import { formatDate, formatTime } from "../i18n/format.ts";
-import { Alert, Heading, Screen, Untranslated } from "./ui.tsx";
+import { DependencyList } from "./dependency-list.tsx";
+import { PartialWarning } from "./partial-warning.tsx";
+import { Heading, Screen, Untranslated } from "./ui.tsx";
 
 // The numbers come from `summary`: nothing is counted here.
 function workflowCount(t: Messages, { summary: { workflows, omitted } }: Analysis) {
@@ -44,8 +46,8 @@ type ResultPageProps = {
 };
 
 /**
- * Header of a result. The graph, the list and the sentences of the partial result warning come
- * with the next pull requests of #9. Holds a date: only rendered in the browser.
+ * A result: header, warning and list. The graph and the tabs that switch to it come with the next
+ * pull request of #9. Holds a date: only rendered in the browser.
  */
 export function ResultPage({ analysis, homeLink, headingRef }: ResultPageProps) {
 	const { locale, t } = useI18n();
@@ -68,8 +70,9 @@ export function ResultPage({ analysis, homeLink, headingRef }: ResultPageProps) 
 				<p className="text-base text-foreground">{headerCounts(t, analysis).join(" · ")}</p>
 				<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
 			</div>
-			{partial ? <Alert tone="warning" title={t.partialTitle} /> : null}
 			<p>{homeLink}</p>
+			{partial ? <PartialWarning analysis={analysis} /> : null}
+			<DependencyList analysis={analysis} />
 		</Screen>
 	);
 }

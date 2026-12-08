@@ -1,5 +1,5 @@
 /** Made up answers of the back, for the unit and end-to-end tests. */
-import type { Analysis } from "./contract.ts";
+import type { Analysis, AnalysisEdge, AnalysisNode } from "./contract.ts";
 
 export function analysisOf(name: string, overrides: Partial<Analysis> = {}): Analysis {
 	return {
@@ -33,4 +33,102 @@ export function analysisOf(name: string, overrides: Partial<Analysis> = {}): Ana
 		edges: [{ id: "e", from: "a", to: "b", kind: "uses", assumed: false }],
 		...overrides,
 	};
+}
+
+const blob = (namespace: string, path: string) =>
+	`https://github.com/${namespace}/blob/0123456/${path}`;
+
+const node = (id: string, values: Partial<AnalysisNode>): AnalysisNode => ({
+	id,
+	kind: "action",
+	name: id,
+	entrypoint: false,
+	status: "analyzed",
+	...values,
+});
+
+const edge = (from: string, to: string, values: Partial<AnalysisEdge> = {}): AnalysisEdge => ({
+	id: `${from}-${to}`,
+	from,
+	to,
+	kind: "uses",
+	assumed: false,
+	...values,
+});
+
+/**
+ * A result with what the list has to show: nested and shared dependencies, a local action, a
+ * cycle, an image, each kind of failure and a dependency of a kind to come. Nothing in it is real.
+ */
+export function listedAnalysisOf(name: string, overrides: Partial<Analysis> = {}): Analysis {
+	const external = (id: string, path: string, values: Partial<AnalysisNode> = {}) =>
+		node(id, {
+			namespace: "example-org/shared",
+			path,
+			version: { requested: "v1" },
+			url: `https://github.com/example-org/shared/tree/v1/${path}`,
+			...values,
+		});
+	const entry = (id: string, file: string, title: string) =>
+		node(id, {
+			kind: "workflow",
+			name: title,
+			namespace: name,
+			path: `.github/workflows/${file}`,
+			url: blob(name, `.github/workflows/${file}`),
+			entrypoint: true,
+		});
+	const nodes: AnalysisNode[] = [
+		entry("ci", "ci.yml", "Continuous integration"),
+		entry("release", "release.yml", "Release"),
+		node("setup", {
+			name: "Set up the tools",
+			namespace: name,
+			path: ".github/actions/setup",
+			url: `https://github.com/${name}/tree/0123456/.github/actions/setup`,
+		}),
+		external("build", ".github/workflows/build.yml", { kind: "workflow", name: "Shared build" }),
+		external("cache", "cache"),
+		node("image", {
+			kind: "container-image",
+			name: "docker://alpine:3",
+			status: "not_analyzed",
+			reason: "not_followed",
+		}),
+		external("gone", "gone", { status: "failed", reason: "not_found", url: "javascript:alert(1)" }),
+		external("broken", "broken", { status: "failed", reason: "parse_error" }),
+		node("odd", {
+			kind: "unknown",
+			name: "${{ matrix.action }}",
+			status: "failed",
+			reason: "invalid_reference",
+		}),
+		external("deep", "deep", { status: "not_analyzed", reason: "depth_limit" }),
+		external("next", "next", { kind: "future-kind", status: "not_analyzed", reason: "novel" }),
+	];
+	return analysisOf(name, {
+		summary: {
+			workflows: 2,
+			dependencies: 9,
+			missing: 5,
+			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
+		},
+		nodes,
+		edges: [
+			edge("ci", "setup", { assumed: true }),
+			edge("ci", "build", { kind: "calls" }),
+			edge("release", "setup", { assumed: true }),
+			edge("setup", "cache"),
+			edge("setup", "image"),
+			// `cache` calls `setup` back: a cycle.
+			edge("cache", "setup"),
+			edge("build", "cache"),
+			edge("build", "gone"),
+			edge("build", "broken"),
+			edge("build", "odd"),
+			edge("build", "deep"),
+			edge("build", "next"),
+		],
+		...overrides,
+	});
 }

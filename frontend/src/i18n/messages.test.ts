@@ -4,7 +4,7 @@ import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 
 /** Texts that are legitimately the same in both languages. */
-const SAME_AS_ENGLISH = ["fieldPlaceholder"];
+const SAME_AS_ENGLISH = ["fieldPlaceholder", "listTitle", "types.action"];
 
 /** Values given to the parameters of a message, by its name: a new message needs its line. */
 const SAMPLES: Record<string, unknown[][]> = {
@@ -26,6 +26,16 @@ const SAMPLES: Record<string, unknown[][]> = {
 		[["x", "y"], true],
 	],
 	announceFailed: [["title"]],
+	couldNotAnalyze: [[1], [2]],
+	notAnalyzedAndMore: [[1], [2]],
+	newAnalysisAfter: [["12:00"]],
+	directDependencies: [[0], [1], [2]],
+	nodeDetailsOf: [["name"]],
+	requestedVersion: [["v1"]],
+	notAnalyzedSentence: [["cause"]],
+	assumedLink: [["name"]],
+	stateNotAnalyzed: [["cause"]],
+	announceSelected: [["name", "state"]],
 	heading: [["o/r"]],
 	message: [[{}], [{ time: "12:00", seconds: 1 }], [{ seconds: 10 }]],
 };
@@ -70,6 +80,30 @@ test.each(english.filter(([path]) => !SAME_AS_ENGLISH.includes(path)))(
 		expect(outputs(path, french.get(path)!)).not.toEqual(outputs(path, message));
 	},
 );
+
+// A sample that no message uses any more hides that its test is gone.
+test("every sample belongs to a message", () => {
+	const names = new Set(english.map(([path]) => path.split(".").at(-1)));
+	expect(Object.keys(SAMPLES).filter((name) => !names.has(name))).toEqual([]);
+});
+
+test("the sentences of the list and of the warning agree with their count", () => {
+	expect([0, 1, 2].map(en.directDependencies)).toEqual([
+		"0 direct dependencies",
+		"1 direct dependency",
+		"2 direct dependencies",
+	]);
+	expect([0, 1, 2].map(fr.directDependencies)).toEqual([
+		"0 dépendance directe",
+		"1 dépendance directe",
+		"2 dépendances directes",
+	]);
+	expect(en.notAnalyzedAndMore(1)).toBe("1 item was not analyzed and others may be missing.");
+	// French groups thousands with a narrow no-break space.
+	expect(fr.notAnalyzedAndMore(1200)).toBe(
+		"1 200 éléments n'ont pas été analysés et d'autres peuvent manquer.",
+	);
+});
 
 test("counts agree with each language at 0, 1 and 2", () => {
 	expect([0, 1, 2].map(en.workflows)).toEqual(["0 workflows", "1 workflow", "2 workflows"]);

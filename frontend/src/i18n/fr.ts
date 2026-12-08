@@ -145,6 +145,84 @@ export const fr: Messages = {
 			other: (n) => `${n} éléments non analysés`,
 		}),
 
+	quotaReached: "Le quota GitHub a été atteint pendant l'analyse.",
+	limitReached: "Une limite d'analyse a été atteinte.",
+	couldNotAnalyze: (count) =>
+		plural(count, {
+			one: (n) =>
+				`${n} élément n'a pas pu être analysé. S'il a un nœud, il est signalé dans la liste.`,
+			other: (n) =>
+				`${n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans la liste.`,
+		}),
+	notAnalyzedAndMore: (count) =>
+		plural(count, {
+			one: (n) => `${n} élément n'a pas été analysé et d'autres peuvent manquer.`,
+			other: (n) => `${n} éléments n'ont pas été analysés et d'autres peuvent manquer.`,
+		}),
+	referencesMayBeMissing: "D'autres références peuvent manquer.",
+	newAnalysisAfter: (time) => `Nouvelle analyse possible après ${time}.`,
+
+	listTitle: "Workflows",
+	directDependencies: (count) =>
+		plural(count, {
+			one: (n) => `${n} dépendance directe`,
+			other: (n) => `${n} dépendances directes`,
+		}),
+	entryPoint: "Point d'entrée",
+	types: {
+		reusableWorkflow: "Workflow réutilisable",
+		action: "Action",
+		localAction: "Action locale",
+		containerImage: "Image de conteneur",
+		unknownType: "Type inconnu",
+		other: "Autre",
+	},
+	origins: {
+		external: "dépôt externe",
+		local: "locale au dépôt",
+	},
+	statuses: {
+		notFound: "Introuvable",
+		unreadable: "Illisible",
+		invalidReference: "Référence non reconnue",
+		limit: "Non analysé : limite atteinte",
+		containerImage: "Contenu non analysé : image de conteneur",
+		unknown: "Non analysé",
+	},
+	cycleAbove: "Cycle : déjà présent plus haut",
+	dependenciesShownAbove: "Dépendances déjà détaillées plus haut",
+	unlinkedTitle: "Dépendances sans lien affiché",
+
+	nodeDetails: "Détail du nœud",
+	nodeDetailsOf: (name) => `Détail du nœud : ${name}`,
+	requestedVersion: (ref) => `Version demandée : ${ref}`,
+	analyzedSentence: "Analysé.",
+	imageSentence: "Contenu non analysé : image de conteneur.",
+	notAnalyzedSentence: (cause) => `Non analysé : ${cause}.`,
+	causes: {
+		not_found: "introuvable (dépôt inexistant ou privé)",
+		unreadable: "fichier illisible",
+		parse_error: "YAML invalide",
+		file_too_large: "fichier trop volumineux",
+		invalid_reference: "référence non reconnue",
+		depth_limit: "profondeur maximale atteinte",
+		request_limit: "nombre maximal de requêtes atteint",
+		timeout: "durée maximale dépassée",
+		quota_exhausted: "quota GitHub atteint",
+		unknown: "cause inconnue",
+	},
+	partOfCycle: "Fait partie d'un cycle",
+	calledBy: "Appelé par :",
+	calls: "Appelle :",
+	noRelation: "aucun",
+	assumedLink: (name) => `${name} (supposé)`,
+	missingLinks: "D'autres liens peuvent manquer.",
+	openOnGithub: "Ouvrir sur GitHub (nouvel onglet)",
+	stateAnalyzed: "analysé",
+	stateImage: "contenu non analysé : image de conteneur",
+	stateNotAnalyzed: (cause) => `non analysé : ${cause}`,
+	announceSelected: (name, state) => `${name} sélectionné, ${state}.`,
+
 	announceStart: (repo) => `Analyse de ${repo} en cours.`,
 	announceComplete: (counts, partial) =>
 		`Analyse terminée : ${counts.join(", ")}.${partial ? " Résultat partiel." : ""}`,

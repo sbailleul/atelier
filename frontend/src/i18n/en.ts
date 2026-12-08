@@ -1,3 +1,4 @@
+import type { Cause, NodeType, ShortStatus } from "../analysis/node-facts.ts";
 import type { UrlError } from "../analysis/repository.ts";
 import type { ErrorTexts } from "./errors.ts";
 import { pluralFor } from "./format.ts";
@@ -97,6 +98,42 @@ const fieldErrors: Record<UrlError, string> = {
 		"Error: only github.com repositories are supported. Enter a URL like https://github.com/owner/repo.",
 };
 
+const types: Record<NodeType, string> = {
+	reusableWorkflow: "Reusable workflow",
+	action: "Action",
+	localAction: "Local action",
+	containerImage: "Container image",
+	unknownType: "Unknown type",
+	other: "Other",
+};
+
+const origins = {
+	external: "external repository",
+	local: "local to this repository",
+};
+
+const statuses: Record<ShortStatus, string> = {
+	notFound: "Not found",
+	unreadable: "Unreadable",
+	invalidReference: "Unrecognized reference",
+	limit: "Not analyzed: limit reached",
+	containerImage: "Content not analyzed: container image",
+	unknown: "Not analyzed",
+};
+
+const causes: Record<Cause, string> = {
+	not_found: "not found (the repository does not exist or is private)",
+	unreadable: "the file could not be read",
+	parse_error: "invalid YAML",
+	file_too_large: "the file is too large",
+	invalid_reference: "unrecognized reference",
+	depth_limit: "maximum depth reached",
+	request_limit: "maximum number of requests reached",
+	timeout: "time limit exceeded",
+	quota_exhausted: "GitHub quota reached",
+	unknown: "unknown reason",
+};
+
 /** Reference dictionary (American English): its type is what every other one must satisfy. */
 export const en = {
 	languageGroup: "Language",
@@ -150,6 +187,59 @@ export const en = {
 			one: (n) => `${n} item not analyzed`,
 			other: (n) => `${n} items not analyzed`,
 		}),
+
+	/* Sentences of the partial result warning. */
+	quotaReached: "The GitHub quota was reached during the analysis.",
+	limitReached: "An analysis limit was reached.",
+	/** Without truncation: everything missing is known. */
+	couldNotAnalyze: (count: number) =>
+		plural(count, {
+			one: (n) => `${n} item could not be analyzed. If it has a node, it is marked in the list.`,
+			other: (n) =>
+				`${n} items could not be analyzed. Those that have a node are marked in the list.`,
+		}),
+	notAnalyzedAndMore: (count: number) =>
+		plural(count, {
+			one: (n) => `${n} item was not analyzed and others may be missing.`,
+			other: (n) => `${n} items were not analyzed and others may be missing.`,
+		}),
+	referencesMayBeMissing: "Some references may be missing.",
+	newAnalysisAfter: (time: string) => `You can run a new analysis after ${time}.`,
+
+	/* List of workflows and dependencies. */
+	listTitle: "Workflows",
+	directDependencies: (count: number) =>
+		plural(count, {
+			one: (n) => `${n} direct dependency`,
+			other: (n) => `${n} direct dependencies`,
+		}),
+	entryPoint: "Entry point",
+	types,
+	origins,
+	statuses,
+	cycleAbove: "Cycle: already shown above",
+	dependenciesShownAbove: "Dependencies already shown above",
+	unlinkedTitle: "Dependencies without a displayed link",
+
+	/* Detail of a node. */
+	nodeDetails: "Node details",
+	nodeDetailsOf: (name: string) => `Node details: ${name}`,
+	requestedVersion: (ref: string) => `Requested version: ${ref}`,
+	analyzedSentence: "Analyzed.",
+	imageSentence: "Content not analyzed: container image.",
+	notAnalyzedSentence: (cause: string) => `Not analyzed: ${cause}.`,
+	causes,
+	partOfCycle: "Part of a cycle",
+	calledBy: "Called by:",
+	calls: "Calls:",
+	noRelation: "none",
+	assumedLink: (name: string) => `${name} (assumed)`,
+	missingLinks: "Some links may be missing.",
+	openOnGithub: "Open on GitHub (new tab)",
+	stateAnalyzed: "analyzed",
+	stateImage: "content not analyzed: container image",
+	stateNotAnalyzed: (cause: string) => `not analyzed: ${cause}`,
+	announceSelected: (name: string, state: string) => `${name} selected, ${state}.`,
 
 	announceStart: (repo: string) => `Analyzing ${repo}.`,
 	announceComplete: (counts: string[], partial: boolean) =>
