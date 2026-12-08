@@ -1,0 +1,67 @@
+/** Call of the front server to the back (ADR 0005). Server only. */
+import { isIP } from "node:net";
+
+import { type AnalysisResult, isAnalysis } from "../analysis/contract.ts";
+import { repositoryUrl } from "../analysis/repository.ts";
+
+/** The back answers within 35 s at worst: ADR 0005 advises 40. */
+export const BACKEND_TIMEOUT_MS = 40_000;
+
+/**
+ * Value of `X-Client-IP`. `peer` is the address of the connection received by the front server,
+ * never a header sent by the visitor. Without a readable one, no header: the back then limits the
+ * front as a single client.
+ */
+export function clientIpHeader(peer: string | undefined): Record<string, string> {
+	// A link-local IPv6 address may carry a zone, which the back cannot read.
+	const address = peer?.split("%")[0] ?? "";
+	return isIP(address) ? { "X-Client-IP": address } : {};
+}
+
+/** `Retry-After` is a number of seconds in this contract. */
+function seconds(header: string | null): number | undefined {
+	const value = header && /^\d{1,9}$/.test(header) ? Number(header) : 0;
+	return value > 0 ? value : undefined;
+}
+
+type Options = {
+	baseUrl: string;
+	/** A validated `owner/repo`. */
+	repo: string;
+	peer: string | undefined;
+	timeoutMs?: number;
+};
+
+/** One attempt, never retried. Of an error body, only `code` is kept: no text of the API. */
+export async function requestAnalysis(options: Options): Promise<AnalysisResult> {
+	const { baseUrl, repo, peer, timeoutMs = BACKEND_TIMEOUT_MS } = options;
+	const signal = AbortSignal.timeout(timeoutMs);
+	let response: Response;
+	let body: unknown;
+	try {
+		response = await fetch(`${baseUrl}/api/analyses`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", ...clientIpHeader(peer) },
+			body: JSON.stringify({ repositoryUrl: repositoryUrl(repo) }),
+			redirect: "error",
+			signal,
+		});
+		body = await response.json().catch((error: unknown) => {
+			// A body cut by the timeout is an absence of answer; an unreadable one is not.
+			if (signal.aborted) throw error;
+			return undefined;
+		});
+	} catch {
+		return { ok: false, failure: {} };
+	}
+	if (response.ok && isAnalysis(body)) return { ok: true, analysis: body };
+	const code = (body as { code?: unknown } | null | undefined)?.code;
+	return {
+		ok: false,
+		failure: {
+			status: response.status,
+			code: typeof code === "string" ? code : undefined,
+			retryAfter: seconds(response.headers.get("retry-after")),
+		},
+	};
+}

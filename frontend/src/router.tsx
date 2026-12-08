@@ -1,5 +1,9 @@
-import { createRouter as createTanStackRouter } from "@tanstack/react-router";
+import {
+	createRouter as createTanStackRouter,
+	defaultStringifySearch,
+} from "@tanstack/react-router";
 
+import { CrashPage } from "./components/crash-page";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -8,6 +12,9 @@ export function getRouter() {
 		scrollRestoration: true,
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
+		defaultErrorComponent: CrashPage,
+		// `/analyse?repo=owner/repo` reads as is: a slash is legal in a query string.
+		stringifySearch: (search) => defaultStringifySearch(search).replaceAll("%2F", "/"),
 	});
 
 	return router;

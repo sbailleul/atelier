@@ -1,9 +1,18 @@
-/** Languages of ADR 0008, on the production build. No backend runs: the status is "unavailable". */
+/** Languages of ADR 0008, on the production build. */
 import { expect, type Page, test } from "@playwright/test";
 
 import { chooseLanguage, openHydrated, watchConsole } from "./helpers.ts";
 
-const status = { en: "API: unavailable", fr: "API : indisponible" };
+const home = {
+	en: "Understand a repository's workflows",
+	fr: "Comprendre les workflows d'un dépôt",
+};
+const homeTitle = (lang: "en" | "fr") => `${home[lang]} · atelier`;
+
+/** The apostrophe is escaped in the server rendered markup. */
+const unescaped = (html: string) => html.replaceAll("&#x27;", "'");
+
+const languageStatus = (page: Page) => page.getByRole("banner").getByRole("status");
 
 const htmlLang = (page: Page) => page.locator("html");
 
@@ -25,9 +34,9 @@ test.describe("server rendering", () => {
 			expect(response.status()).toBe(200);
 			expect(response.headers().vary).toContain("Accept-Language, Cookie");
 			expect(response.headers()["set-cookie"]).toBeUndefined();
-			const html = await response.text();
+			const html = unescaped(await response.text());
 			expect(html).toContain(`<html lang="${lang}">`);
-			expect(html).toContain(status[lang]);
+			expect(html).toContain(home[lang]);
 			expect(html).toContain(lang === "fr" ? 'aria-label="Langue"' : 'aria-label="Language"');
 		});
 	}
@@ -58,9 +67,9 @@ for (const [locale, lang] of [
 			const calls = watchServerCalls(page);
 			await openHydrated(page, "/");
 			await expect(htmlLang(page)).toHaveAttribute("lang", lang);
-			await expect(page.getByRole("main")).toContainText(status[lang]);
-			await expect(page).toHaveTitle("atelier");
-			await expect(page.getByRole("status")).toBeEmpty();
+			await expect(page.getByRole("main")).toContainText(home[lang]);
+			await expect(page).toHaveTitle(homeTitle(lang));
+			await expect(languageStatus(page)).toBeEmpty();
 			expect(calls).toEqual([]);
 			expect(messages).toEqual([]);
 		});
@@ -89,9 +98,9 @@ test.describe("language switch, with a French browser", () => {
 		await chooseLanguage(page, "English");
 
 		await expect(htmlLang(page)).toHaveAttribute("lang", "en");
-		await expect(page.getByRole("main")).toContainText(status.en);
+		await expect(page.getByRole("main")).toContainText(home.en);
 		await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
-		await expect(page.getByRole("status")).toHaveText("Language: English.");
+		await expect(languageStatus(page)).toHaveText("Language: English.");
 		await expect(page.getByRole("button", { name: "English" })).toBeFocused();
 		await expect(page.getByRole("button", { name: "English" })).toHaveAttribute(
 			"aria-current",
@@ -119,7 +128,7 @@ test.describe("language switch, with a French browser", () => {
 		// Next visit: the choice wins over the browser, from the server on.
 		const response = await page.reload();
 		expect(await response!.text()).toContain('<html lang="en">');
-		await expect(page.getByRole("main")).toContainText(status.en);
+		await expect(page.getByRole("main")).toContainText(home.en);
 		expect(messages).toEqual([]);
 	});
 
@@ -130,7 +139,7 @@ test.describe("language switch, with a French browser", () => {
 		await chooseLanguage(page, "Français");
 		await expect.poll(() => calls.length).toBe(2);
 		await expect.poll(async () => (await context.cookies())[0]?.value).toBe("fr");
-		await expect(page.getByRole("status")).toHaveText("Langue : français.");
+		await expect(languageStatus(page)).toHaveText("Langue : français.");
 	});
 
 	test("is the first stop of the keyboard and works with Enter", async ({ page }) => {
@@ -156,11 +165,11 @@ test.describe("language switch, with a French browser", () => {
 
 		await page.getByRole("link", { name: "Back to home" }).click();
 		await expect(page).toHaveURL("/");
-		await expect(page).toHaveTitle("atelier");
-		await expect(page.getByRole("main")).toContainText(status.en);
+		await expect(page).toHaveTitle(homeTitle("en"));
+		await expect(page.getByRole("main")).toContainText(home.en);
 		await expect(htmlLang(page)).toHaveAttribute("lang", "en");
-		// The client navigation only loads the home data: the language is not asked again.
-		expect(calls).toEqual(["POST", "GET"]);
+		// The home page loads no data, and the language is not asked again.
+		expect(calls).toEqual(["POST"]);
 	});
 });
 

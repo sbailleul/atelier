@@ -13,7 +13,7 @@ for (const search of ["", "?size=large", "?size=large&cull=on"]) {
 		for (const name of ["Zoom +", "Zoom −", "Ajuster", "Déplacer à gauche"]) {
 			await page.getByRole("button", { name }).click();
 		}
-		await expect(page.getByRole("status")).toContainText("Sélection");
+		await expect(page.getByRole("main").getByRole("status")).toContainText("Sélection");
 		expect(messages).toEqual([]);
 	});
 }

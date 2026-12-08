@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PRODUCTION = "http://localhost:4173";
 const DEVELOPMENT = "http://localhost:5199";
 const CI = Boolean(process.env.CI);
+// `e2e/fake-backend.ts` stands in for the back.
+const BACKEND = "http://127.0.0.1:4599";
 
 export default defineConfig({
 	testDir: "e2e",
@@ -22,14 +24,21 @@ export default defineConfig({
 	],
 	webServer: [
 		{
+			command: "node e2e/fake-backend.ts",
+			url: `${BACKEND}/api/health`,
+			reuseExistingServer: !CI,
+		},
+		{
 			command: "pnpm build && pnpm preview --port 4173 --strictPort",
 			url: `${PRODUCTION}/lab/graph`,
+			env: { BACKEND_URL: BACKEND },
 			reuseExistingServer: !CI,
 			timeout: 120_000,
 		},
 		{
 			command: "pnpm exec vite dev --port 5199 --strictPort",
 			url: `${DEVELOPMENT}/lab/graph`,
+			env: { BACKEND_URL: BACKEND },
 			reuseExistingServer: !CI,
 			timeout: 120_000,
 		},

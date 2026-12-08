@@ -1,0 +1,91 @@
+/**
+ * Stand-in for the back, for the end-to-end tests: no GitHub, no quota. The owner of the requested
+ * repository picks the scenario, its name isolates a test from the others.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+import { analysisOf } from "../src/analysis/fixtures.ts";
+
+export const FAKE_PORT = 4599;
+
+/** Texts of the API: the tests check that none ever reaches the screen. */
+const API_TEXTS = { title: "Upstream title", detail: "upstream secret detail" };
+
+const problems: Record<string, [status: number, code: string, retryAfter?: number]> = {
+	missing: [404, "repository_not_found"],
+	empty: [422, "no_workflows"],
+	"rate-limited": [429, "rate_limited", 360],
+	"rate-bare": [429, "rate_limited"],
+	quota: [503, "provider_quota_exhausted", 3600],
+	"quota-bare": [503, "provider_quota_exhausted"],
+	busy: [503, "busy", 10],
+	"busy-bare": [503, "busy"],
+	timeout: [504, "analysis_timeout"],
+	github: [502, "provider_error"],
+	refused: [400, "invalid_request"],
+	boom: [500, "internal_error"],
+	novel: [500, "brand_new_code"],
+};
+
+const calls = new Map<string, IncomingMessage["headers"][]>();
+const held = new Map<string, (() => void)[]>();
+
+function send(response: ServerResponse, status: number, body: unknown, headers = {}) {
+	response.writeHead(status, { "content-type": "application/json", ...headers });
+	response.end(JSON.stringify(body));
+}
+
+function analyze(repo: string, response: ServerResponse) {
+	const [owner = ""] = repo.split("/");
+	const problem = problems[owner];
+	if (problem) {
+		const [status, code, retryAfter] = problem;
+		const headers = retryAfter ? { "retry-after": String(retryAfter) } : {};
+		send(response, status, { ...API_TEXTS, status, code }, headers);
+	} else if (owner === "drop") {
+		response.socket?.destroy();
+	} else if (owner === "partial") {
+		const summary = {
+			workflows: 2,
+			dependencies: 3,
+			missing: 1,
+			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
+		};
+		send(
+			response,
+			200,
+			analysisOf(repo, { truncated: true, truncationCauses: ["timeout"], summary }),
+		);
+	} else {
+		send(response, 200, analysisOf(repo));
+	}
+}
+
+async function read(request: IncomingMessage) {
+	let body = "";
+	for await (const chunk of request) body += String(chunk);
+	return body;
+}
+
+createServer(async (request, response) => {
+	const url = new URL(request.url ?? "/", "http://fake");
+	const wanted = url.searchParams.get("repo") ?? "";
+	if (url.pathname === "/api/health") return send(response, 200, { status: "ok" });
+	if (url.pathname === "/control/calls") return send(response, 200, calls.get(wanted) ?? []);
+	if (url.pathname === "/control/release") {
+		for (const release of held.get(wanted) ?? []) release();
+		held.delete(wanted);
+		return send(response, 200, {});
+	}
+	if (url.pathname !== "/api/analyses" || request.method !== "POST") return send(response, 404, {});
+
+	const { repositoryUrl } = JSON.parse(await read(request)) as { repositoryUrl: string };
+	const repo = repositoryUrl.replace("https://github.com/", "");
+	calls.set(repo, [...(calls.get(repo) ?? []), request.headers]);
+	// Held until the test releases it: a pending analysis without any fixed delay.
+	if (repo.startsWith("held/")) {
+		held.set(repo, [...(held.get(repo) ?? []), () => analyze(repo, response)]);
+		return;
+	}
+	analyze(repo, response);
+}).listen(FAKE_PORT, "127.0.0.1");
