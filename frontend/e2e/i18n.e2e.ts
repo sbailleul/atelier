@@ -190,10 +190,3 @@ test("fits the header on one line at 320 px, with 44 px targets", async ({ page 
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 	}
 });
-
-test("leaves the French trial page without the selector, marked as French", async ({ page }) => {
-	await page.goto("/lab/graph");
-	await expect(page.getByRole("main")).toHaveAttribute("lang", "fr");
-	await expect(htmlLang(page)).toHaveAttribute("lang", "en");
-	await expect(page.getByRole("button", { name: "English" })).toHaveCount(0);
-});

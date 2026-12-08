@@ -1,0 +1,56 @@
+/** What a node of the graph writes and how it is named, from the same facts as the list. */
+import type { AnalysisNode } from "../analysis/contract.ts";
+import type { AnalysisIndex } from "../analysis/dependency-tree.ts";
+import { nodeState, nodeType, reference, shortStatus } from "../analysis/node-facts.ts";
+import type { Messages } from "../i18n/en.ts";
+
+export type NodeText = {
+	/** "Entry point" or the type. */
+	kind: string;
+	name: string;
+	/** File of an entry point; repository and version of a dependency. */
+	place?: string;
+	status?: string;
+	cycle?: string;
+	/** The accessible name: everything the frame tells about the node. */
+	label: string;
+};
+
+function state(t: Messages, node: AnalysisNode) {
+	const facts = nodeState(node);
+	if (facts.kind === "analyzed") return t.stateAnalyzed;
+	return facts.kind === "image" ? t.stateImage : t.stateNotAnalyzed(t.causes[facts.cause]);
+}
+
+export function nodeText(
+	t: Messages,
+	node: AnalysisNode,
+	repo: string,
+	index: AnalysisIndex,
+): NodeText {
+	const { entrypoint, namespace } = node;
+	const requested = node.version?.requested;
+	const type = nodeType(node, repo);
+	const status = shortStatus(node);
+	const self = index.callees(node.id).some((link) => link.node.id === node.id);
+	// The reference without its version, which is said on its own.
+	const named = entrypoint
+		? node.name
+		: reference({ ...node, version: undefined }, requested ? "" : repo);
+	const parts = [
+		t.nodeName(entrypoint ? t.workflowType : t.types[type], named),
+		...(requested ? [t.nodeVersion(requested)] : []),
+		entrypoint ? t.nodeEntryPoint : t.calledByNodes(index.callers(node.id).length),
+		state(t, node),
+		...(self ? [t.cycleSelf] : index.inCycle(node.id) ? [t.partOfCycle] : []),
+	];
+	const repository = namespace && [namespace, requested && `@${requested}`].filter(Boolean);
+	return {
+		kind: entrypoint ? t.entryPoint : type === "reusableWorkflow" ? t.reusableShort : t.types[type],
+		name: node.name,
+		place: entrypoint ? node.path : repository ? repository.join(" ") : undefined,
+		status: status && t.statuses[status],
+		cycle: self ? t.cycleSelf : undefined,
+		label: parts.join(", "),
+	};
+}

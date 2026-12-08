@@ -2,7 +2,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { announcement, expectBackCalls, heading, repoFor } from "./analysis-helpers.ts";
-import { chooseLanguage, openHydrated, watchConsole } from "./helpers.ts";
+import { chooseLanguage, openHydrated, tab, watchConsole } from "./helpers.ts";
 
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
@@ -10,6 +10,7 @@ async function openResult(page: Page, scenario: string) {
 	const repo = repoFor(scenario);
 	await openHydrated(page, `/analyse?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
+	await tab(page, "Liste").click();
 	return repo;
 }
 
@@ -35,9 +36,6 @@ test("lists each workflow with its nested dependencies", async ({ page }) => {
 	await expect(ci).toContainText("Introuvable");
 	await expect(ci).toContainText("Illisible");
 	await expect(ci).toContainText("Non analysé : limite atteinte");
-	// Nothing leads to a graph that does not exist yet.
-	await expect(page.getByRole("tab")).toHaveCount(0);
-	await expect(page.getByRole("main")).not.toContainText(/graphe/i);
 	expect(messages).toEqual([]);
 });
 
@@ -53,7 +51,7 @@ test("works with the keyboard: group, detail, Escape and link", async ({ page, r
 	const ci = groups(page).first();
 	const summary = ci.locator("summary");
 
-	await page.getByRole("link", { name: "Analyser un autre dépôt" }).focus();
+	await tab(page, "Liste").focus();
 	await page.keyboard.press("Tab");
 	await expect(summary).toBeFocused();
 	await page.keyboard.press("Enter");

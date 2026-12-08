@@ -1,8 +1,9 @@
-import { createRootRoute, HeadContent, Scripts, useMatches } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
 import { VisitProvider } from "../analysis/visit";
 import { CrashPage } from "../components/crash-page";
 import { NotFoundPage } from "../components/not-found-page";
+import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { Announcer } from "../i18n/announcer";
 import { I18nProvider, useI18n } from "../i18n/context";
@@ -57,9 +58,6 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootDocument({ children }: { children: React.ReactNode }) {
 	const { locale } = useI18n();
-	const hideHeader = useMatches({
-		select: (matches) => matches.some((match) => match.staticData.hideHeader),
-	});
 	return (
 		<html lang={locale}>
 			<head>
@@ -67,8 +65,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 			</head>
 			<body>
 				<Announcer>
-					{hideHeader ? null : <SiteHeader />}
+					<SiteHeader />
 					{children}
+					<SiteFooter />
 				</Announcer>
 
 				<Scripts />

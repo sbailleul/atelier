@@ -30,14 +30,14 @@ export default defineConfig({
 		},
 		{
 			command: "pnpm build && pnpm preview --port 4173 --strictPort",
-			url: `${PRODUCTION}/lab/graph`,
+			url: PRODUCTION,
 			env: { BACKEND_URL: BACKEND },
 			reuseExistingServer: !CI,
 			timeout: 120_000,
 		},
 		{
 			command: "pnpm exec vite dev --port 5199 --strictPort",
-			url: `${DEVELOPMENT}/lab/graph`,
+			url: DEVELOPMENT,
 			env: { BACKEND_URL: BACKEND },
 			reuseExistingServer: !CI,
 			timeout: 120_000,

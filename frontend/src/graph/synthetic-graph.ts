@@ -1,5 +1,5 @@
-/** Made-up documents for the rendering trial, ordered as the contract orders them. */
-import type { Graph, GraphEdge, GraphNode } from "../graph/model.ts";
+/** Made-up documents for the tests and measurements, ordered as the contract orders them. */
+import type { Graph, GraphEdge, GraphNode } from "./model.ts";
 
 function node(id: string, name: string, extra: Partial<GraphNode> = {}): GraphNode {
 	return { id, name, kind: "action", entrypoint: false, status: "analyzed", ...extra };

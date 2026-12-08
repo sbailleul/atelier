@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+
+import { indexAnalysis } from "../analysis/dependency-tree.ts";
+import { analysisOf, listedAnalysisOf } from "../analysis/fixtures.ts";
+import { en } from "../i18n/en.ts";
+import { fr } from "../i18n/fr.ts";
+import { nodeText } from "./node-text.ts";
+
+const analysis = listedAnalysisOf("o/r");
+const index = indexAnalysis(analysis);
+const of = (id: string, t = en) =>
+	nodeText(
+		t,
+		analysis.nodes.find((node) => node.id === id)!,
+		"o/r",
+		index,
+	);
+
+test("an entry point says so, with its file", () => {
+	expect(of("ci")).toMatchObject({
+		kind: "Entry point",
+		name: "Continuous integration",
+		place: ".github/workflows/ci.yml",
+		status: undefined,
+		label: "Workflow Continuous integration, entry point, analyzed",
+	});
+});
+
+test("a dependency gives its repository, version, callers and cycle", () => {
+	expect(of("cache", fr)).toMatchObject({
+		kind: "Action",
+		place: "example-org/shared @v1",
+		label:
+			"Action example-org/shared/cache, version v1, appelé par 2 nœuds, analysé, Fait partie d'un cycle",
+	});
+	expect(of("setup").label).toBe(
+		"Local action ./.github/actions/setup, called by 3 nodes, analyzed, Part of a cycle",
+	);
+});
+
+test("writes the status and its cause, never the color alone", () => {
+	expect(of("gone", fr).status).toBe("Introuvable");
+	expect(of("gone", fr).label).toContain("non analysé : introuvable (dépôt inexistant ou privé)");
+	expect(of("image").status).toBe("Content not analyzed: container image");
+	expect(of("image").label).toBe(
+		"Container image docker://alpine:3, called by 1 node, content not analyzed: container image",
+	);
+	expect(of("build").kind).toBe("reusable");
+	expect(of("build").label).toContain("Reusable workflow example-org/shared/");
+});
+
+test("a node that calls itself writes it", () => {
+	const looping = analysisOf("o/r", {
+		edges: [{ id: "self", from: "b", to: "b", kind: "uses", assumed: false }],
+	});
+	const text = nodeText(en, looping.nodes[1]!, "o/r", indexAnalysis(looping));
+	expect(text.cycle).toBe("Cycle: calls itself");
+	expect(text.label).toContain("Cycle: calls itself");
+});

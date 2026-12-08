@@ -11,17 +11,18 @@
 	},
 	"overrides": [
 		{
-			// Visible and accessible texts come from the dictionaries (ADR 0008).
-			// The lab page and the trial graph are not product screens yet.
-			"files": ["src/components/**/*.tsx", "src/routes/**/*.tsx"],
-			"excludeFiles": ["**/*.test.tsx", "src/routes/lab.graph.tsx"],
+			// Visible and accessible texts come from the dictionaries (ADR 0008). Strings hidden in an
+			// expression are found by `src/i18n/hard-coded-texts.test.ts`.
+			"files": ["src/**/*.tsx"],
+			"excludeFiles": ["**/*.test.tsx"],
 			"rules": {
 				"react/jsx-no-literals": [
 					"error",
 					{
 						"noStrings": true,
 						"ignoreProps": true,
-						"allowedStrings": ["atelier"],
+						// Arrows of the commands: their name is an `aria-label` from the dictionaries.
+						"allowedStrings": ["atelier", "←", "↑", "↓", "→"],
 						"restrictedAttributes": [
 							"alt",
 							"aria-description",

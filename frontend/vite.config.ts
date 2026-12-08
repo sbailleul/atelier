@@ -5,9 +5,11 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+import { thirdPartyNotices } from "./notices.ts";
+
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
-	plugins: [tailwindcss(), tanstackStart(), viteReact()],
+	plugins: [tailwindcss(), tanstackStart(), viteReact(), thirdPartyNotices()],
 	test: {
 		setupFiles: ["allure-vitest/setup"],
 		reporters: [

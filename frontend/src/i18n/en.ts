@@ -194,9 +194,10 @@ export const en = {
 	/** Without truncation: everything missing is known. */
 	couldNotAnalyze: (count: number) =>
 		plural(count, {
-			one: (n) => `${n} item could not be analyzed. If it has a node, it is marked in the list.`,
+			one: (n) =>
+				`${n} item could not be analyzed. If it has a node, it is marked in the graph and in the list.`,
 			other: (n) =>
-				`${n} items could not be analyzed. Those that have a node are marked in the list.`,
+				`${n} items could not be analyzed. Those that have a node are marked in the graph and in the list.`,
 		}),
 	notAnalyzedAndMore: (count: number) =>
 		plural(count, {
@@ -240,6 +241,50 @@ export const en = {
 	stateImage: "content not analyzed: container image",
 	stateNotAnalyzed: (cause: string) => `not analyzed: ${cause}`,
 	announceSelected: (name: string, state: string) => `${name} selected, ${state}.`,
+
+	/* Tabs and graph. */
+	tabGraph: "Graph",
+	tabGraphReady: "Graph · ready",
+	tabList: "List",
+	showList: "Show the list",
+	showInList: "Show in list",
+	graphName: (repo: string, workflows: string, dependencies: string) =>
+		`Dependency graph of ${repo}: ${workflows}, ${dependencies}. The List view has the same content.`,
+	workflowType: "Workflow",
+	reusableShort: "reusable",
+	nodeName: (type: string, name: string) => `${type} ${name}`,
+	nodeVersion: (ref: string) => `version ${ref}`,
+	nodeEntryPoint: "entry point",
+	calledByNodes: (count: number) =>
+		plural(count, { one: (n) => `called by ${n} node`, other: (n) => `called by ${n} nodes` }),
+	cycleSelf: "Cycle: calls itself",
+	zoomIn: "Zoom in",
+	zoomOut: "Zoom out",
+	fit: "Fit",
+	moveLeft: "Move left",
+	moveUp: "Move up",
+	moveDown: "Move down",
+	moveRight: "Move right",
+	touchHelp:
+		"One finger scrolls the page. Two fingers move and zoom the graph; the buttons do the same.",
+	legend:
+		"Legend: solid line = calls (reusable workflow) · dashed line = uses (action) · thick blue outline = entry point · dashed outline = not analyzed, with the reason written out.",
+	noSelection: "Select a node (click or Enter) to see its details.",
+
+	/* Layout in progress. */
+	preparingGraph: "Preparing the graph…",
+	nodeCount: (count: number) =>
+		plural(count, { one: (n) => `${n} node`, other: (n) => `${n} nodes` }),
+	linkCount: (count: number) =>
+		plural(count, { one: (n) => `${n} link`, other: (n) => `${n} links` }),
+	layoutVolume: (nodes: string, links: string) => `${nodes} and ${links} to place.`,
+	slowLayout: "This is taking longer than expected. The list is already complete.",
+	graphFailed: "The graph could not be drawn. The list is complete.",
+	announcePreparing: "Preparing the graph. The list is available.",
+	announceStillPreparing: "Still preparing the graph. The list is available.",
+	announceGraphReady: "Graph ready.",
+
+	thirdPartyNotices: "Third-party notices (new tab)",
 
 	announceStart: (repo: string) => `Analyzing ${repo}.`,
 	announceComplete: (counts: string[], partial: boolean) =>

@@ -4,9 +4,17 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { analysisOf, listedAnalysisOf } from "../src/analysis/fixtures.ts";
+import { analysisOf, graphAnalysisOf, listedAnalysisOf } from "../src/analysis/fixtures.ts";
+import { denseGraph, layeredGraph, smallGraph } from "../src/graph/synthetic-graph.ts";
 
 export const FAKE_PORT = 4599;
+
+/** Synthetic documents: ids with `/`, `@` and `:`, and the bounds of ADR 0005. */
+const graphs: Partial<Record<string, typeof smallGraph>> = {
+	small: smallGraph,
+	large: () => layeredGraph(),
+	dense: () => denseGraph(),
+};
 
 /** Texts of the API: the tests check that none ever reaches the screen. */
 const API_TEXTS = { title: "Upstream title", detail: "upstream secret detail" };
@@ -38,7 +46,10 @@ function send(response: ServerResponse, status: number, body: unknown, headers =
 function analyze(repo: string, response: ServerResponse) {
 	const [owner = ""] = repo.split("/");
 	const problem = problems[owner];
-	if (problem) {
+	const graph = graphs[owner];
+	if (graph) {
+		send(response, 200, graphAnalysisOf(repo, graph()));
+	} else if (problem) {
 		const [status, code, retryAfter] = problem;
 		const headers = retryAfter ? { "retry-after": String(retryAfter) } : {};
 		send(response, status, { ...API_TEXTS, status, code }, headers);

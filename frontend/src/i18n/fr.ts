@@ -150,9 +150,9 @@ export const fr: Messages = {
 	couldNotAnalyze: (count) =>
 		plural(count, {
 			one: (n) =>
-				`${n} élément n'a pas pu être analysé. S'il a un nœud, il est signalé dans la liste.`,
+				`${n} élément n'a pas pu être analysé. S'il a un nœud, il est signalé dans le graphe et la liste.`,
 			other: (n) =>
-				`${n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans la liste.`,
+				`${n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans le graphe et la liste.`,
 		}),
 	notAnalyzedAndMore: (count) =>
 		plural(count, {
@@ -222,6 +222,46 @@ export const fr: Messages = {
 	stateImage: "contenu non analysé : image de conteneur",
 	stateNotAnalyzed: (cause) => `non analysé : ${cause}`,
 	announceSelected: (name, state) => `${name} sélectionné, ${state}.`,
+
+	tabGraph: "Graphe",
+	tabGraphReady: "Graphe · prêt",
+	tabList: "Liste",
+	showList: "Voir la liste",
+	showInList: "Voir dans la liste",
+	graphName: (repo, workflows, dependencies) =>
+		`Graphe des dépendances de ${repo} : ${workflows}, ${dependencies}. La vue Liste présente le même contenu.`,
+	workflowType: "Workflow",
+	reusableShort: "réutilisable",
+	nodeName: (type, name) => `${type} ${name}`,
+	nodeVersion: (ref) => `version ${ref}`,
+	nodeEntryPoint: "point d'entrée",
+	calledByNodes: (count) =>
+		plural(count, { one: (n) => `appelé par ${n} nœud`, other: (n) => `appelé par ${n} nœuds` }),
+	cycleSelf: "Cycle : se rappelle lui-même",
+	zoomIn: "Zoom +",
+	zoomOut: "Zoom −",
+	fit: "Ajuster",
+	moveLeft: "Déplacer à gauche",
+	moveUp: "Déplacer vers le haut",
+	moveDown: "Déplacer vers le bas",
+	moveRight: "Déplacer à droite",
+	touchHelp:
+		"Un doigt fait défiler la page. Deux doigts déplacent et zooment le graphe ; les boutons font la même chose.",
+	legend:
+		"Légende : trait plein = appelle (workflow réutilisable) · trait pointillé = utilise (action) · contour épais bleu = point d'entrée · contour tireté = non analysé, avec la cause écrite.",
+	noSelection: "Sélectionnez un nœud (clic ou Entrée) pour voir son détail.",
+
+	preparingGraph: "Préparation du graphe…",
+	nodeCount: (count) => plural(count, { one: (n) => `${n} nœud`, other: (n) => `${n} nœuds` }),
+	linkCount: (count) => plural(count, { one: (n) => `${n} lien`, other: (n) => `${n} liens` }),
+	layoutVolume: (nodes, links) => `${nodes} et ${links} à placer.`,
+	slowLayout: "C'est plus long que prévu. La liste est déjà complète.",
+	graphFailed: "Le graphe n'a pas pu être dessiné. La liste est complète.",
+	announcePreparing: "Préparation du graphe. La liste est disponible.",
+	announceStillPreparing: "Le graphe est toujours en préparation. La liste est disponible.",
+	announceGraphReady: "Graphe prêt.",
+
+	thirdPartyNotices: "Licences tierces (en anglais, nouvel onglet)",
 
 	announceStart: (repo) => `Analyse de ${repo} en cours.`,
 	announceComplete: (counts, partial) =>

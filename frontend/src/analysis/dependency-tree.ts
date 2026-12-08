@@ -83,6 +83,20 @@ export function indexAnalysis({ nodes, edges }: Pick<Analysis, "nodes" | "edges"
 
 export type AnalysisIndex = ReturnType<typeof indexAnalysis>;
 
+/** The first occurrence of each node, in the order the list is read: its row key. */
+export function firstRows({ workflows, unlinked }: DependencyTree): Map<string, string> {
+	const first = new Map<string, string>();
+	const walk = (rows: Row[]) => {
+		for (const { key, node, children } of rows) {
+			if (!first.has(node.id)) first.set(node.id, key);
+			walk(children);
+		}
+	};
+	walk(workflows);
+	walk(unlinked);
+	return first;
+}
+
 export function buildTree(
 	nodes: readonly AnalysisNode[],
 	index: AnalysisIndex,

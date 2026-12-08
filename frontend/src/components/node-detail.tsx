@@ -65,9 +65,12 @@ type NodeDetailProps = {
 	index: AnalysisIndex;
 	/** `summary.omitted.edges` is not zero. */
 	linksOmitted: boolean;
+	/** Given from the graph only. */
+	onShowInList?: () => void;
 };
 
-export function NodeDetail({ id, node, repo, index, linksOmitted }: NodeDetailProps) {
+export function NodeDetail(props: NodeDetailProps) {
+	const { id, node, repo, index, linksOmitted, onShowInList } = props;
 	const { t } = useI18n();
 	const where = location(node);
 	const requested = node.version?.requested;
@@ -105,6 +108,13 @@ export function NodeDetail({ id, node, repo, index, linksOmitted }: NodeDetailPr
 					<a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>
 						{t.openOnGithub}
 					</a>
+				</p>
+			) : null}
+			{onShowInList ? (
+				<p>
+					<button type="button" onClick={onShowInList} className={LINK}>
+						{t.showInList}
+					</button>
 				</p>
 			) : null}
 		</div>
