@@ -94,6 +94,9 @@ Décidé :
 - une limitation présente et pas déjà résolue peut être résolue en paramétrant la recherche ; pour un workflow sur un dépôt privé, en renseignant les identifiants d'une GitHub App ;
 - la clé de la GitHub App est enregistrée durablement, chiffrée côté serveur ;
 - les comptes utilisateurs, exclus de la V1, entrent donc dans cette étape ;
+- la connexion passe par GitHub, avec tous les moyens que GitHub propose (à recenser par l'architecte ; certains reviennent à confier un jeton à atelier ; l'ordre de livraison proposé dans #50 n'est pas décidé) ;
+- quota épuisé : par défaut on attend l'heure de reprise ; l'utilisateur peut choisir d'utiliser un quota lié à une GitHub App, par exemple ; jamais sans son choix ;
+- les résultats privés sont conservés (hypothèse à confirmer : visibles seulement par le compte qui les a produits) ;
 - un résultat obtenu avec des identifiants pour lire du privé n'est pas partageable ;
 - l'étape a sa propre étude de sécurité, avant tout code.
 
@@ -105,9 +108,9 @@ Conséquences : « pas de compte » et « tout résultat est partageable » ne v
 - Nom du produit.
 - Combien de temps conserver un lien partagé, désormais modifiable après la V1 ?
 - Où héberger le service ? La résolution des limitations y ajoute la conservation de secrets d'utilisateurs.
-- Comment les utilisateurs se connectent-ils (#50) ?
-- Que veut dire « résoudre » un quota épuisé quand aucun dépôt privé n'est en cause (#50) ?
-- Un résultat privé se consulte-t-il plus tard, ou seulement au moment de l'analyse (#50) ?
+- Un résultat privé n'est-il visible que par le compte qui l'a produit (#50) ?
+- Combien de temps conserver un résultat privé, et qui le supprime, quand (#50) ?
+- Que deviennent les résultats conservés si le compte perd l'accès au dépôt sur GitHub (#50) ?
 
 ## Découpage proposé
 1. Analyse d'un dépôt et API du graphe (architecte, dev-back).
