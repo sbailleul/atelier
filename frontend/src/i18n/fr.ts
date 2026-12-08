@@ -179,7 +179,7 @@ export const fr: Messages = {
 	},
 	origins: {
 		external: "dépôt externe",
-		local: "locale au dépôt",
+		local: "local au dépôt",
 	},
 	statuses: {
 		notFound: "Introuvable",
