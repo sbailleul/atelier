@@ -12,6 +12,18 @@ export function watchConsole(page: Page): string[] {
 	return messages;
 }
 
+/** A server rendered button ignores clicks until React has attached its handlers. */
+export async function openHydrated(page: Page, path: string) {
+	await page.goto(path);
+	const button = page.getByRole("button", { name: "English" });
+	await expect
+		.poll(() => button.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))))
+		.toBe(true);
+}
+
+export const chooseLanguage = (page: Page, name: string) =>
+	page.getByRole("button", { name }).click();
+
 export const graphNodes = (page: Page) => page.locator("button[data-node-id]");
 
 export const mountedIds = (page: Page) =>

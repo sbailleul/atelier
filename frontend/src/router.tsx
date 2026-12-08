@@ -17,4 +17,8 @@ declare module "@tanstack/react-router" {
 	interface Register {
 		router: ReturnType<typeof getRouter>;
 	}
+	interface StaticDataRouteOption {
+		/** For pages that are not product screens. */
+		hideHeader?: boolean;
+	}
 }
