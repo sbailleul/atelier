@@ -67,4 +67,14 @@
   .graph-view .react-flow__pane {
     touch-action: pan-y;
   }
+
+  /* The frame gives the background, in both themes. */
+  .graph-view .react-flow {
+    background: transparent;
+  }
+
+  /* Zoomed out, a node only shows its name; the rest is in its detail. */
+  .graph-view[data-compact] .node-secondary {
+    visibility: hidden;
+  }
 }

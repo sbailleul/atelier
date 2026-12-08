@@ -1,19 +1,9 @@
 // Reproducible timing of the layout outside the browser: `pnpm bench:layout`.
-import { graphlib, layout } from "@dagrejs/dagre";
+// The settings are those of the application, imported, not copied.
+import ELK from "elkjs/lib/elk.bundled.js";
 
-import { denseGraph, layeredGraph } from "../src/lab/synthetic-graph.ts";
-
-function run(graph, options) {
-	const g = new graphlib.Graph({ multigraph: true });
-	g.setGraph({ rankdir: "LR", nodesep: 16, ranksep: 64 });
-	for (const node of graph.nodes) g.setNode(node.id, { width: 176, height: 72 });
-	for (const edge of graph.edges) g.setEdge(edge.from, edge.to, {}, edge.id);
-	const start = performance.now();
-	layout(g, options);
-	const ms = Math.round(performance.now() - start);
-	const { width, height } = g.graph();
-	return { ms, size: `${Math.round(width)} x ${Math.round(height)}` };
-}
+import { layoutGraph, MIN_NODE_HEIGHT, NODE_WIDTH } from "../src/graph/layout.ts";
+import { denseGraph, layeredGraph } from "../src/graph/synthetic-graph.ts";
 
 const shapes = {
 	"layered, 0 cycle edge": layeredGraph(0),
@@ -23,16 +13,22 @@ const shapes = {
 	"layered, 5 cycle edges, 400 links": layeredGraph(5, 400),
 	dense: denseGraph(),
 };
-const options = {
-	default: {},
-	disableOptimalOrderHeuristic: { disableOptimalOrderHeuristic: true },
-};
 
+const elk = new ELK();
 const rows = [];
 for (const [shape, graph] of Object.entries(shapes)) {
-	for (const [name, value] of Object.entries(options)) {
-		const { ms, size } = run(graph, value);
-		rows.push({ shape, nodes: graph.nodes.length, links: graph.edges.length, name, ms, size });
-	}
+	const start = performance.now();
+	const positions = await layoutGraph(graph, new Map(), (input) => elk.layout(input));
+	const ms = Math.round(performance.now() - start);
+	const points = [...positions.values()];
+	const width = Math.round(Math.max(...points.map((p) => p.x)) + NODE_WIDTH);
+	const height = Math.round(Math.max(...points.map((p) => p.y)) + MIN_NODE_HEIGHT);
+	rows.push({
+		shape,
+		nodes: graph.nodes.length,
+		links: graph.edges.length,
+		ms,
+		size: `${width} x ${height}`,
+	});
 }
 console.table(rows);

@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnalyseRouteImport } from './routes/analyse'
-import { Route as LabGraphRouteImport } from './routes/lab.graph'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +22,31 @@ const AnalyseRoute = AnalyseRouteImport.update({
   path: '/analyse',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LabGraphRoute = LabGraphRouteImport.update({
-  id: '/lab/graph',
-  path: '/lab/graph',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analyse': typeof AnalyseRoute
-  '/lab/graph': typeof LabGraphRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analyse': typeof AnalyseRoute
-  '/lab/graph': typeof LabGraphRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/analyse': typeof AnalyseRoute
-  '/lab/graph': typeof LabGraphRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/analyse' | '/lab/graph'
+  fullPaths: '/' | '/analyse'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/analyse' | '/lab/graph'
-  id: '__root__' | '/' | '/analyse' | '/lab/graph'
+  to: '/' | '/analyse'
+  id: '__root__' | '/' | '/analyse'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalyseRoute: typeof AnalyseRoute
-  LabGraphRoute: typeof LabGraphRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,20 +65,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyseRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/lab/graph': {
-      id: '/lab/graph'
-      path: '/lab/graph'
-      fullPath: '/lab/graph'
-      preLoaderRoute: typeof LabGraphRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalyseRoute: AnalyseRoute,
-  LabGraphRoute: LabGraphRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

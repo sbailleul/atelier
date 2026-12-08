@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { smallGraph } from "../lab/synthetic-graph.ts";
 import { createNavigator } from "./navigation.ts";
+import { smallGraph } from "./synthetic-graph.ts";
 
 const graph = smallGraph();
 const move = createNavigator(graph);

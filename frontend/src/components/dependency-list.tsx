@@ -2,11 +2,22 @@
  * Nested list of the workflows and their dependencies: the accessible equivalent of the graph.
  * Native `details` and lists, no ARIA `tree`.
  */
-import { type KeyboardEvent, useId, useMemo, useState } from "react";
+import {
+	type KeyboardEvent,
+	memo,
+	type Ref,
+	useId,
+	useImperativeHandle,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 
 import type { Analysis, AnalysisNode } from "../analysis/contract.ts";
-import { buildTree, indexAnalysis, type Row } from "../analysis/dependency-tree.ts";
+import { buildTree, firstRows, indexAnalysis, type Row } from "../analysis/dependency-tree.ts";
 import { nodeOrigin, nodeType, reference, shortStatus } from "../analysis/node-facts.ts";
+import { createStore, type Selection, type Store } from "../analysis/store.ts";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
 import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
@@ -14,30 +25,33 @@ import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
 /** Deeper levels stop being indented, so that 320 px stay readable. */
 const INDENTED_LEVELS = 5;
 
-/** One detail open at a time, under the occurrence that was activated. */
-type Selection = { key: string; toggle: string; detail: string } | null;
-
 type Controls = {
 	repo: string;
-	selection: Selection;
-	toggle: (node: AnalysisNode, selection: NonNullable<Selection>) => void;
+	selection: Store<Selection>;
+	/** The occurrence whose detail is open: one at a time. */
+	openRow: () => string | undefined;
+	toggle: (row: Row) => void;
 	renderDetail: (node: AnalysisNode, id: string) => React.ReactNode;
 };
 
 /** The props of the button that opens the detail of an occurrence. */
 function useDisclosure(row: Row, controls: Controls) {
-	const id = useId();
-	const ids = { key: row.key, toggle: `${id}-toggle`, detail: `${id}-detail` };
-	const open = controls.selection?.key === row.key;
+	const detailId = `${useId()}-detail`;
+	// Each row only follows its own state: a selection does not render the whole list again.
+	const open = useSyncExternalStore(
+		controls.selection.subscribe,
+		() => controls.openRow() === row.key,
+		() => false,
+	);
 	return {
 		open,
-		detailId: ids.detail,
+		detailId,
 		button: {
-			id: ids.toggle,
 			type: "button" as const,
+			"data-row": row.key,
 			"aria-expanded": open,
-			"aria-controls": open ? ids.detail : undefined,
-			onClick: () => controls.toggle(row.node, ids),
+			"aria-controls": open ? detailId : undefined,
+			onClick: () => controls.toggle(row),
 		},
 	};
 }
@@ -66,7 +80,8 @@ function Status({ node }: { node: AnalysisNode }) {
 	);
 }
 
-function Rows({ rows, level, controls }: { rows: Row[]; level: number; controls: Controls }) {
+const Rows = memo(function Rows(props: { rows: Row[]; level: number; controls: Controls }) {
+	const { rows, level, controls } = props;
 	if (rows.length === 0) return null;
 	return (
 		<ul className={level <= INDENTED_LEVELS ? "border-l border-border pl-3" : "border-l-0 pl-0"}>
@@ -75,7 +90,7 @@ function Rows({ rows, level, controls }: { rows: Row[]; level: number; controls:
 			))}
 		</ul>
 	);
-}
+});
 
 function Dependency({ row, level, controls }: { row: Row; level: number; controls: Controls }) {
 	const { t } = useI18n();
@@ -141,47 +156,88 @@ function Workflow({ row, controls }: { row: Row; controls: Controls }) {
 	);
 }
 
-export function DependencyList({ analysis }: { analysis: Analysis }) {
+export type ListActions = {
+	/** Unfolds what hides the first occurrence of a node, selects it and puts the focus on it. */
+	show: (id: string) => void;
+};
+
+type DependencyListProps = {
+	analysis: Analysis;
+	/** Shared with the graph. */
+	selection?: Store<Selection>;
+	ref?: Ref<ListActions>;
+};
+
+export function DependencyList({ analysis, selection: shared, ref }: DependencyListProps) {
 	const { t } = useI18n();
 	const announce = useAnnounce();
 	const titleId = useId();
-	const [selection, setSelection] = useState<Selection>(null);
-	const { index, tree } = useMemo(() => {
+	const section = useRef<HTMLElement>(null);
+	const [own] = useState(() => createStore<Selection>(null));
+	const selection = shared ?? own;
+	const { index, tree, first } = useMemo(() => {
 		const lookups = indexAnalysis(analysis);
-		return { index: lookups, tree: buildTree(analysis.nodes, lookups) };
+		const built = buildTree(analysis.nodes, lookups);
+		return { index: lookups, tree: built, first: firstRows(built) };
 	}, [analysis]);
 	const repo = analysis.source.name;
-	const controls: Controls = {
-		repo,
-		selection,
-		toggle(node, next) {
-			const closing = selection?.key === next.key;
-			setSelection(closing ? null : next);
-			announce(closing ? "" : selectionAnnouncement(t, node, repo));
+
+	const controls = useMemo<Controls>(() => {
+		const openRow = () => {
+			const selected = selection.get();
+			return selected ? (selected.row ?? first.get(selected.id)) : undefined;
+		};
+		return {
+			repo,
+			selection,
+			openRow,
+			toggle(row) {
+				const closing = openRow() === row.key;
+				selection.set(closing ? null : { id: row.node.id, row: row.key });
+				announce(closing ? "" : selectionAnnouncement(t, row.node, repo));
+			},
+			renderDetail: (node, id) => (
+				<NodeDetail
+					id={id}
+					node={node}
+					repo={repo}
+					index={index}
+					linksOmitted={analysis.summary.omitted.edges > 0}
+				/>
+			),
+		};
+	}, [analysis, announce, first, index, repo, selection, t]);
+
+	const toggleOf = (key: string) =>
+		section.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(key)}"]`);
+
+	useImperativeHandle(ref, () => ({
+		show(id) {
+			const key = first.get(id);
+			const toggle = key === undefined ? undefined : toggleOf(key);
+			if (!toggle) return;
+			selection.set({ id, row: key });
+			const group = toggle.closest("details");
+			if (group) group.open = true;
+			toggle.focus();
 		},
-		renderDetail: (node, id) => (
-			<NodeDetail
-				id={id}
-				node={node}
-				repo={repo}
-				index={index}
-				linksOmitted={analysis.summary.omitted.edges > 0}
-			/>
-		),
-	};
+	}));
 
 	// Escape closes the detail; the focus goes back to its button if it was inside.
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || !selection) return;
-		if (document.getElementById(selection.detail)?.contains(document.activeElement)) {
-			document.getElementById(selection.toggle)?.focus();
+		const key = controls.openRow();
+		if (event.key !== "Escape" || key === undefined) return;
+		const toggle = toggleOf(key);
+		const detail = toggle?.getAttribute("aria-controls");
+		if (detail && document.getElementById(detail)?.contains(document.activeElement)) {
+			toggle?.focus();
 		}
-		setSelection(null);
+		selection.set(null);
 		announce("");
 	};
 
 	return (
-		<section aria-labelledby={titleId} onKeyDown={onKeyDown} className="space-y-3">
+		<section ref={section} aria-labelledby={titleId} onKeyDown={onKeyDown} className="space-y-3">
 			<h2 id={titleId} className="text-xl font-semibold">
 				{t.listTitle}
 			</h2>

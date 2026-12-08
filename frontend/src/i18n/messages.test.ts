@@ -4,7 +4,14 @@ import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 
 /** Texts that are legitimately the same in both languages. */
-const SAME_AS_ENGLISH = ["fieldPlaceholder", "listTitle", "types.action"];
+const SAME_AS_ENGLISH = [
+	"fieldPlaceholder",
+	"listTitle",
+	"types.action",
+	"workflowType",
+	"nodeName",
+	"nodeVersion",
+];
 
 /** Values given to the parameters of a message, by its name: a new message needs its line. */
 const SAMPLES: Record<string, unknown[][]> = {
@@ -36,6 +43,13 @@ const SAMPLES: Record<string, unknown[][]> = {
 	assumedLink: [["name"]],
 	stateNotAnalyzed: [["cause"]],
 	announceSelected: [["name", "state"]],
+	graphName: [["o/r", "x", "y"]],
+	nodeName: [["type", "name"]],
+	nodeVersion: [["v1"]],
+	calledByNodes: [[0], [1], [2]],
+	nodeCount: [[0], [1], [2]],
+	linkCount: [[0], [1], [2]],
+	layoutVolume: [["x", "y"]],
 	heading: [["o/r"]],
 	message: [[{}], [{ time: "12:00", seconds: 1 }], [{ seconds: 10 }]],
 };

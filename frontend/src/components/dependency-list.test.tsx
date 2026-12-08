@@ -124,10 +124,10 @@ describe("the sentences of a partial result", () => {
 
 	test("references that failed, without truncation", () => {
 		expect(of([], 1)).toEqual([
-			"1 item could not be analyzed. If it has a node, it is marked in the list.",
+			"1 item could not be analyzed. If it has a node, it is marked in the graph and in the list.",
 		]);
 		expect(of([], 2, undefined, "fr")).toEqual([
-			"2 éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans la liste.",
+			"2 éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans le graphe et la liste.",
 		]);
 	});
 

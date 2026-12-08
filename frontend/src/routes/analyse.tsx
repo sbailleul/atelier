@@ -103,6 +103,8 @@ function Analysis({ repo }: { repo: string }) {
 				analysis={result.analysis}
 				headingRef={heading}
 				homeLink={<AnotherRepositoryLink className={LINK} />}
+				initialView={visit.view()}
+				onViewChange={visit.show}
 			/>
 		);
 	}

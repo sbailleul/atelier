@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
+import { heading, repoFor } from "./analysis-helpers.ts";
+
 /** Collects console errors and warnings, and uncaught errors, from the first byte on. */
 export function watchConsole(page: Page): string[] {
 	const messages: string[] = [];
@@ -24,7 +26,11 @@ export async function openHydrated(page: Page, path: string) {
 export const chooseLanguage = (page: Page, name: string) =>
 	page.getByRole("button", { name }).click();
 
+export const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+
 export const graphNodes = (page: Page) => page.locator("button[data-node-id]");
+
+export const graphNode = (page: Page, id: string) => page.locator(`button[data-node-id="${id}"]`);
 
 export const mountedIds = (page: Page) =>
 	graphNodes(page).evaluateAll((buttons) => buttons.map((b) => (b as HTMLElement).dataset.nodeId));
@@ -39,7 +45,11 @@ export async function viewport(page: Page): Promise<{ x: number; y: number; zoom
 	});
 }
 
-export async function openLab(page: Page, search = "") {
-	await page.goto(`/lab/graph${search}`);
-	await expect(graphNodes(page).first()).toBeVisible({ timeout: 60_000 });
+/** Opens the result of a scenario of the fake back, and waits for its graph. */
+export async function openGraph(page: Page, scenario: string) {
+	const repo = repoFor(scenario);
+	await openHydrated(page, `/analyse?repo=${repo}`);
+	await expect(heading(page)).toHaveText(repo);
+	await expect(graphNodes(page).first()).toBeAttached({ timeout: 60_000 });
+	return repo;
 }

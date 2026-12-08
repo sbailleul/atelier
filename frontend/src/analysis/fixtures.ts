@@ -1,4 +1,5 @@
 /** Made up answers of the back, for the unit and end-to-end tests. */
+import type { Graph } from "../graph/model.ts";
 import type { Analysis, AnalysisEdge, AnalysisNode } from "./contract.ts";
 
 export function analysisOf(name: string, overrides: Partial<Analysis> = {}): Analysis {
@@ -130,5 +131,20 @@ export function listedAnalysisOf(name: string, overrides: Partial<Analysis> = {}
 			edge("build", "next"),
 		],
 		...overrides,
+	});
+}
+
+/** The result for a synthetic graph, for the tests and measurements of the graph. */
+export function graphAnalysisOf(name: string, { nodes, edges }: Graph): Analysis {
+	const workflows = nodes.filter((each) => each.entrypoint).length;
+	return analysisOf(name, {
+		summary: {
+			workflows,
+			dependencies: nodes.length - workflows,
+			missing: 0,
+			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
+		},
+		nodes: [...nodes],
+		edges: edges.map((each) => ({ ...each, assumed: false })),
 	});
 }

@@ -1,32 +1,45 @@
 /** The only conversion from our graph to the types of the rendering library. */
 import { type Edge, MarkerType, type Node } from "@xyflow/react";
 
-import { NODE_HEIGHT, NODE_WIDTH, type Positions } from "../layout.ts";
-import type { Graph, GraphNode } from "../model.ts";
+import type { Analysis, AnalysisEdge, AnalysisNode } from "../../analysis/contract.ts";
+import { type Heights, MIN_NODE_HEIGHT, NODE_WIDTH, type Positions } from "../layout.ts";
+import type { NodeText } from "../node-text.ts";
 
-export type DependencyFlowNode = Node<{ node: GraphNode }, "dependency">;
+export type DependencyFlowNode = Node<{ node: AnalysisNode; text: NodeText }, "dependency">;
 
-export function toFlowNodes({ nodes }: Graph, positions: Positions): DependencyFlowNode[] {
+export function toFlowNodes(
+	{ nodes }: Analysis,
+	positions: Positions,
+	heights: Heights,
+	texts: ReadonlyMap<string, NodeText>,
+): DependencyFlowNode[] {
+	// In the order of `nodes`: it is the order of the DOM.
 	return nodes.map((node) => ({
 		id: node.id,
 		type: "dependency",
 		position: positions.get(node.id) ?? { x: 0, y: 0 },
 		width: NODE_WIDTH,
-		height: NODE_HEIGHT,
-		data: { node },
+		height: heights.get(node.id) ?? MIN_NODE_HEIGHT,
+		data: { node, text: texts.get(node.id)! },
 		// The library puts `aria-roledescription` on a wrapper without role, which is invalid.
 		domAttributes: { "aria-roledescription": undefined },
 	}));
 }
 
-export function toFlowEdges({ edges }: Graph): Edge[] {
+/** Solid for `calls` and unknown kinds, dashed for `uses`, finely dotted when assumed. */
+function dashes({ kind, assumed }: AnalysisEdge) {
+	if (assumed) return "2 3";
+	return kind === "uses" ? "7 5" : undefined;
+}
+
+export function toFlowEdges({ edges }: Analysis): Edge[] {
 	return edges.map((edge) => ({
 		id: edge.id,
 		source: edge.from,
 		target: edge.to,
-		markerEnd: { type: MarkerType.ArrowClosed },
-		style: edge.kind === "uses" ? { strokeDasharray: "6 4" } : undefined,
-		// Decorative: the relation is given in text elsewhere.
+		markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-input)" },
+		style: { stroke: "var(--color-input)", strokeDasharray: dashes(edge) },
+		// Decorative: the relation is given in text by the detail and the list.
 		domAttributes: { "aria-hidden": true },
 	}));
 }

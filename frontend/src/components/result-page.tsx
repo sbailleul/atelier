@@ -1,13 +1,19 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { type Analysis, isPartial } from "../analysis/contract.ts";
+import { indexAnalysis } from "../analysis/dependency-tree.ts";
+import { createStore, type Selection } from "../analysis/store.ts";
+import type { View } from "../analysis/visit-store.ts";
+import { GraphPanel, type GraphStatus } from "../graph/graph-panel.tsx";
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
 import type { Messages } from "../i18n/en.ts";
 import { formatDate, formatTime } from "../i18n/format.ts";
-import { DependencyList } from "./dependency-list.tsx";
+import { DependencyList, type ListActions } from "./dependency-list.tsx";
 import { PartialWarning } from "./partial-warning.tsx";
-import { Heading, Screen, Untranslated } from "./ui.tsx";
+import { CONTAINER, Heading, Untranslated, WIDE_CONTAINER } from "./ui.tsx";
+import { panelId, tabId, ViewTabs } from "./view-tabs.tsx";
 
 // The numbers come from `summary`: nothing is counted here.
 function workflowCount(t: Messages, { summary: { workflows, omitted } }: Analysis) {
@@ -39,40 +45,137 @@ const headerCounts = (t: Messages, analysis: Analysis) => [
 	...missingCount(t, analysis),
 ];
 
+/** The graph and the list of one result, with what they share: the tab and the selected node. */
+function Views({
+	analysis,
+	initialView,
+	onViewChange,
+}: {
+	analysis: Analysis;
+	initialView: View;
+	onViewChange?: (view: View) => void;
+}) {
+	const { t } = useI18n();
+	const [view, setView] = useState(initialView);
+	// The engine and the library are only loaded once the graph is shown.
+	const [graphShown, setGraphShown] = useState(initialView === "graph");
+	/** The layout ended while the list was on screen, and the graph has not been opened since. */
+	const [readyUnseen, setReadyUnseen] = useState(false);
+	const [graphStatus, setGraphStatus] = useState<GraphStatus>();
+	const [selection] = useState(() => createStore<Selection>(null));
+	const index = useMemo(() => indexAnalysis(analysis), [analysis]);
+	const list = useRef<ListActions>(null);
+	/** The drawn graph has been on screen. */
+	const seen = useRef(false);
+
+	function show(next: View) {
+		setView(next);
+		onViewChange?.(next);
+		if (next === "graph") {
+			if (readyUnseen) seen.current = true;
+			setGraphShown(true);
+			setReadyUnseen(false);
+		}
+	}
+
+	return (
+		<>
+			<div className={CONTAINER}>
+				<ViewTabs
+					view={view}
+					onChange={show}
+					labels={{ graph: readyUnseen ? t.tabGraphReady : t.tabGraph, list: t.tabList }}
+				/>
+			</div>
+			<div
+				id={panelId("graph")}
+				role="tabpanel"
+				aria-labelledby={tabId("graph")}
+				hidden={view !== "graph"}
+				className={WIDE_CONTAINER}
+			>
+				{graphShown ? (
+					<GraphPanel
+						analysis={analysis}
+						index={index}
+						selection={selection}
+						label={t.graphName(
+							analysis.source.name,
+							workflowCount(t, analysis),
+							dependencyCount(t, analysis),
+						)}
+						active={view === "graph"}
+						onStatus={setGraphStatus}
+						onReady={() => {
+							if (view === "graph") seen.current = true;
+							else if (!seen.current) setReadyUnseen(true);
+						}}
+						onShowList={() => {
+							// The link is about to be hidden: its focus goes to the tab it opens.
+							flushSync(() => show("list"));
+							document.getElementById(tabId("list"))?.focus();
+						}}
+						onShowInList={(id) => {
+							flushSync(() => show("list"));
+							list.current?.show(id);
+						}}
+					/>
+				) : null}
+			</div>
+			<div
+				id={panelId("list")}
+				role="tabpanel"
+				aria-labelledby={tabId("list")}
+				hidden={view !== "list"}
+				className={CONTAINER}
+			>
+				<DependencyList ref={list} analysis={analysis} selection={selection} />
+			</div>
+			{/* Outside the panels: also heard from the list. */}
+			<p role="status" data-graph-status className="sr-only">
+				{graphStatus ? t[graphStatus] : null}
+			</p>
+		</>
+	);
+}
+
 type ResultPageProps = {
 	analysis: Analysis;
 	homeLink: ReactNode;
 	headingRef?: Ref<HTMLHeadingElement>;
+	/** The view picked earlier in the visit. */
+	initialView?: View;
+	onViewChange?: (view: View) => void;
 };
 
-/**
- * A result: header, warning and list. The graph and the tabs that switch to it come with the next
- * pull request of #9. Holds a date: only rendered in the browser.
- */
-export function ResultPage({ analysis, homeLink, headingRef }: ResultPageProps) {
+/** A result: header, warning, graph and list. Holds a date: only rendered in the browser. */
+export function ResultPage(props: ResultPageProps) {
+	const { analysis, homeLink, headingRef, initialView = "graph", onViewChange } = props;
 	const { locale, t } = useI18n();
 	const { name, branch, revision } = analysis.source;
 	const generatedAt = new Date(analysis.generatedAt);
 	const partial = isPartial(analysis);
 	return (
-		<Screen>
+		<main className="space-y-6 py-8">
 			<title>{documentTitle(partial ? t.partialDocumentTitle(name) : name)}</title>
-			<Heading ref={headingRef}>
-				<span translate="no">{name}</span>
-			</Heading>
-			<div className="space-y-1 text-sm text-muted-foreground wrap-anywhere">
-				<p>
-					<Untranslated
-						sentence={(value) => t.resultSource(value, revision.slice(0, 7))}
-						name={branch}
-					/>
-				</p>
-				<p className="text-base text-foreground">{headerCounts(t, analysis).join(" · ")}</p>
-				<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
+			<div className={`${CONTAINER} space-y-6`}>
+				<Heading ref={headingRef}>
+					<span translate="no">{name}</span>
+				</Heading>
+				<div className="space-y-1 text-sm text-muted-foreground wrap-anywhere">
+					<p>
+						<Untranslated
+							sentence={(value) => t.resultSource(value, revision.slice(0, 7))}
+							name={branch}
+						/>
+					</p>
+					<p className="text-base text-foreground">{headerCounts(t, analysis).join(" · ")}</p>
+					<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
+				</div>
+				<p>{homeLink}</p>
+				{partial ? <PartialWarning analysis={analysis} /> : null}
 			</div>
-			<p>{homeLink}</p>
-			{partial ? <PartialWarning analysis={analysis} /> : null}
-			<DependencyList analysis={analysis} />
-		</Screen>
+			<Views analysis={analysis} initialView={initialView} onViewChange={onViewChange} />
+		</main>
 	);
 }

@@ -17,10 +17,15 @@ type Entry = { watchers: number; outcome?: Outcome; pending?: AbortController };
 
 export type VisitStore = ReturnType<typeof createVisitStore>;
 
+/** The two views of a result, the graph first. */
+export const VIEWS = ["graph", "list"] as const;
+export type View = (typeof VIEWS)[number];
+
 export function createVisitStore(analyze: Analyze, timeoutMs = BROWSER_TIMEOUT_MS) {
 	const entries = new Map<string, Entry>();
 	const listeners = new Set<() => void>();
 	let lastUrl = "";
+	let view: View = "graph";
 
 	const notify = () => {
 		for (const listener of listeners) listener();
@@ -88,6 +93,13 @@ export function createVisitStore(analyze: Analyze, timeoutMs = BROWSER_TIMEOUT_M
 		},
 
 		lastUrl: () => lastUrl,
+
+		/** The view the visitor last picked, kept for the visit only. */
+		view: () => view,
+
+		show(next: View) {
+			view = next;
+		},
 
 		/** The address of `repo` as the visitor last typed it, or its canonical form. */
 		urlOf(repo: string) {

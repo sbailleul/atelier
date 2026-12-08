@@ -1,10 +1,15 @@
 /**
  * Measurements at 300 nodes and 1 000 links on the production build: `pnpm perf`.
- * Thresholds are written in docs/veille. Nothing is asserted: the tables are the result.
- * A slow device is simulated by slowing the processor of headless Chromium; that is not a phone.
+ * Results are written in docs/veille. Nothing is asserted: the tables are the result.
+ * A slow device is simulated by slowing the processor of headless Chromium; that is not a phone, and
+ * the slowing does not apply to Web Workers, hence the extra measure on the main thread.
+ * With `SHOTS=<directory>`, also takes a capture of each framing, to judge readability.
  */
-import { type Browser, type CDPSession, devices, expect, test } from "@playwright/test";
+import { type Browser, type CDPSession, devices, expect, type Page, test } from "@playwright/test";
 
+import { toElkGraph } from "../src/graph/layout.ts";
+import { denseGraph, layeredGraph } from "../src/graph/synthetic-graph.ts";
+import { repoFor } from "./analysis-helpers.ts";
 import { graphNodes } from "./helpers.ts";
 
 const { defaultBrowserType: _ignored, ...phone } = devices["Pixel 7"];
@@ -12,19 +17,30 @@ const profiles = {
 	"desktop, CPU x1": { context: devices["Desktop Chrome"], cpu: 1 },
 	"phone viewport, CPU x4": { context: phone, cpu: 4 },
 };
+type Profile = keyof typeof profiles;
+const names = Object.keys(profiles) as Profile[];
+const documents = [
+	["large", 5],
+	["dense", 3],
+] as const;
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(15 * 60_000);
 
-async function open(browser: Browser, baseURL: string, name: keyof typeof profiles, query: string) {
+async function newPage(browser: Browser, baseURL: string, name: Profile) {
 	const { context: options, cpu } = profiles[name];
-	const context = await browser.newContext({ ...options, baseURL });
+	const context = await browser.newContext({ ...options, baseURL, locale: "en-US" });
 	const page = await context.newPage();
 	const session = await context.newCDPSession(page);
 	await session.send("Emulation.setCPUThrottlingRate", { rate: cpu });
-	await page.goto(`/lab/graph${query}`);
-	await expect(graphNodes(page).first()).toBeVisible({ timeout: 5 * 60_000 });
 	return { context, page, session };
+}
+
+async function open(browser: Browser, baseURL: string, name: Profile, scenario: string) {
+	const opened = await newPage(browser, baseURL, name);
+	await opened.page.goto(`/analyse?repo=${repoFor(scenario)}`);
+	await expect(graphNodes(opened.page).first()).toBeVisible({ timeout: 5 * 60_000 });
+	return opened;
 }
 
 const quantile = (values: number[], q: number) => {
@@ -34,32 +50,110 @@ const quantile = (values: number[], q: number) => {
 
 test("layout and first display", async ({ browser, baseURL }) => {
 	const rows = [];
-	for (const [size, runs] of [
-		["large", 5],
-		["dense", 3],
-	] as const) {
-		for (const name of ["desktop, CPU x1", "phone viewport, CPU x4"] as const) {
+	for (const [document, runs] of documents) {
+		for (const name of names) {
 			const layout: number[] = [];
-			const ready: number[] = [];
+			const shown: number[] = [];
+			const blocked: number[] = [];
 			for (let run = 0; run < runs; run++) {
-				const { context, page } = await open(browser, baseURL!, name, `?size=${size}`);
-				const timing = await page.evaluate(() => ({
-					layout: performance.getEntriesByName("graph-layout")[0]!.duration,
-					ready: performance.now(),
-				}));
+				const { context, page } = await newPage(browser, baseURL!, name);
+				await page.addInitScript(() => {
+					const tasks: { start: number; duration: number }[] = [];
+					Object.assign(window, { tasks });
+					new PerformanceObserver((list) => {
+						for (const { startTime, duration } of list.getEntries()) {
+							tasks.push({ start: startTime, duration });
+						}
+					}).observe({ type: "longtask", buffered: true });
+				});
+				await page.goto(`/analyse?repo=${repoFor(document)}`);
+				await expect(graphNodes(page).first()).toBeVisible({ timeout: 5 * 60_000 });
+				const timing = await page.evaluate(() => {
+					const measure = performance.getEntriesByName("graph-layout")[0]!;
+					const end = measure.startTime + measure.duration;
+					const { tasks } = window as unknown as {
+						tasks: { start: number; duration: number }[];
+					};
+					// Longest task of the main thread while the worker was computing.
+					const during = tasks.filter((t) => t.start >= measure.startTime && t.start < end);
+					return {
+						layout: measure.duration,
+						shown: performance.now(),
+						blocked: Math.max(0, ...during.map((t) => t.duration)),
+					};
+				});
 				layout.push(timing.layout);
-				ready.push(timing.ready);
+				shown.push(timing.shown);
+				blocked.push(timing.blocked);
 				await context.close();
 			}
 			rows.push({
-				document: size,
+				document,
 				profile: name,
 				runs,
-				"layout median (ms)": quantile(layout, 0.5),
-				"layout max (ms)": quantile(layout, 1),
-				"first node visible, median (ms)": quantile(ready, 0.5),
+				"layout in worker, median (ms)": quantile(layout, 0.5),
+				max: quantile(layout, 1),
+				"graph visible, median (ms)": quantile(shown, 0.5),
+				"longest main task during layout (ms)": quantile(blocked, 1),
 			});
 		}
+	}
+	console.table(rows);
+});
+
+/** The engine alone on the main thread, comparable with the figures of ADR 0007. */
+test("engine on the main thread", async ({ browser, baseURL }) => {
+	const rows = [];
+	for (const [document, runs] of documents) {
+		const input = toElkGraph(document === "large" ? layeredGraph() : denseGraph());
+		for (const name of names) {
+			const durations: number[] = [];
+			for (let run = 0; run < runs; run++) {
+				const { context, page } = await newPage(browser, baseURL!, name);
+				await page.goto("/");
+				await page.addScriptTag({ path: "node_modules/elkjs/lib/elk.bundled.js" });
+				durations.push(
+					await page.evaluate(async (graph) => {
+						const { ELK } = window as unknown as {
+							ELK: new () => { layout: (g: unknown) => Promise<unknown> };
+						};
+						const elk = new ELK();
+						const start = performance.now();
+						await elk.layout(graph);
+						return performance.now() - start;
+					}, input),
+				);
+				await context.close();
+			}
+			rows.push({ document, profile: name, "median (ms)": quantile(durations, 0.5) });
+		}
+	}
+	console.table(rows);
+});
+
+/** Time from a click on the list tab to the next frame. */
+const showList = (page: Page) =>
+	page.evaluate(async () => {
+		const [, list] = document.querySelectorAll<HTMLElement>('[role="tab"]');
+		const computing = document.querySelector('[aria-busy="true"]') !== null;
+		const start = performance.now();
+		list!.click();
+		await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+		return { computing, ms: Math.round(performance.now() - start) };
+	});
+
+/** The same click during the layout and once it is done: the difference is what the layout costs. */
+test("tabs during the layout", async ({ browser, baseURL }) => {
+	const rows = [];
+	for (const name of names) {
+		const { context, page } = await newPage(browser, baseURL!, name);
+		await page.goto(`/analyse?repo=${repoFor("dense")}`);
+		await expect(page.getByRole("tab", { name: "List" })).toBeVisible();
+		rows.push({ profile: name, ...(await showList(page)) });
+		await context.close();
+		const ready = await open(browser, baseURL!, name, "dense");
+		rows.push({ profile: name, ...(await showList(ready.page)) });
+		await ready.context.close();
 	}
 	console.table(rows);
 });
@@ -91,14 +185,43 @@ async function touches(session: CDPSession, steps: number, fingers: (progress: n
 	await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
+async function frames(page: Page, run: () => Promise<void>) {
+	await page.evaluate(() => {
+		const intervals: number[] = [];
+		let last = 0;
+		const viewport = document.querySelector(".react-flow__viewport")!;
+		const initial = viewport.getAttribute("style");
+		const state = { moved: false };
+		const tick = (time: number) => {
+			state.moved ||= viewport.getAttribute("style") !== initial;
+			if (last) intervals.push(time - last);
+			last = time;
+			(window as unknown as { raf: number }).raf = requestAnimationFrame(tick);
+		};
+		Object.assign(window, { intervals, state, raf: requestAnimationFrame(tick) });
+	});
+	await run();
+	return page.evaluate(() => {
+		const w = window as unknown as {
+			raf: number;
+			intervals: number[];
+			state: { moved: boolean };
+		};
+		cancelAnimationFrame(w.raf);
+		return { intervals: w.intervals, moved: w.state.moved };
+	});
+}
+
 test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 	const rows = [];
-	for (const name of ["desktop, CPU x1", "phone viewport, CPU x4"] as const) {
-		for (const cull of ["", "&cull=on"]) {
-			const { context, page, session } = await open(browser, baseURL!, name, `?size=large${cull}`);
+	for (const [document] of documents) {
+		for (const name of names) {
+			const { context, page, session } = await open(browser, baseURL!, name, document);
 			// Most nodes on screen: the minimum zoom of the design.
-			for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "Zoom −" }).click();
-			const box = (await page.locator(".react-flow__pane").boundingBox())!;
+			for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "Zoom out" }).click();
+			const pane = page.locator(".react-flow__pane");
+			await pane.evaluate((element) => element.scrollIntoView({ block: "center" }));
+			const box = (await pane.boundingBox())!;
 			const x = box.x + box.width / 2;
 			const y = box.y + box.height / 2;
 			const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", py: number) =>
@@ -116,14 +239,14 @@ test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 				pan: async () => {
 					if (isPhone) {
 						await touches(session, 120, (p) => [
-							{ x: x - 30, y: y + 150 - 300 * wave(p) },
-							{ x: x + 30, y: y + 150 - 300 * wave(p) },
+							{ x: x - 30, y: y + 100 - 200 * wave(p) },
+							{ x: x + 30, y: y + 100 - 200 * wave(p) },
 						]);
 						return;
 					}
-					await mouse("mousePressed", y + 200);
-					await paced(120, (step) => mouse("mouseMoved", y + 200 - 400 * wave((step + 1) / 120)));
-					await mouse("mouseReleased", y + 200);
+					await mouse("mousePressed", y + 150);
+					await paced(120, (step) => mouse("mouseMoved", y + 150 - 300 * wave((step + 1) / 120)));
+					await mouse("mouseReleased", y + 150);
 				},
 				zoom: async () => {
 					if (isPhone) {
@@ -145,38 +268,15 @@ test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 					);
 				},
 			};
-
 			for (const [gesture, run] of Object.entries(gestures)) {
-				await page.evaluate(() => {
-					const frames: number[] = [];
-					let last = 0;
-					const tick = (time: number) => {
-						if (last) frames.push(time - last);
-						last = time;
-						(window as unknown as { raf: number }).raf = requestAnimationFrame(tick);
-					};
-					Object.assign(window, { frames, raf: requestAnimationFrame(tick) });
-				});
-				const before = await page.locator(".react-flow__viewport").getAttribute("style");
-				let moved = false;
-				const watch = setTimeout(async () => {
-					moved = (await page.locator(".react-flow__viewport").getAttribute("style")) !== before;
-				}, 900);
-				await run();
-				clearTimeout(watch);
-				const frames = await page.evaluate(() => {
-					const w = window as unknown as { raf: number; frames: number[] };
-					cancelAnimationFrame(w.raf);
-					return w.frames;
-				});
+				const { intervals, moved } = await frames(page, run);
 				rows.push({
+					document,
 					profile: name,
-					rendered: cull ? "visible only" : "all",
 					action: gesture,
-					"nodes in DOM": await graphNodes(page).count(),
-					"frame median (ms)": quantile(frames, 0.5),
-					"frame p95 (ms)": quantile(frames, 0.95),
-					"frame max (ms)": quantile(frames, 1),
+					"median (ms)": quantile(intervals, 0.5),
+					"p95 (ms)": quantile(intervals, 0.95),
+					"max (ms)": quantile(intervals, 1),
 					moved,
 				});
 			}
@@ -184,12 +284,20 @@ test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 			// Keydown to the node being focused and painted.
 			await graphNodes(page).first().focus();
 			await page.evaluate(() => {
-				const latencies: number[] = [];
+				const latencies: { key: string; ms: number }[] = [];
 				let pressed = 0;
-				addEventListener("keydown", () => (pressed = performance.now()), { capture: true });
+				let key = "";
+				addEventListener(
+					"keydown",
+					(event) => {
+						key = event.key;
+						pressed = performance.now();
+					},
+					{ capture: true },
+				);
 				addEventListener("focusin", () => {
 					requestAnimationFrame(() =>
-						setTimeout(() => latencies.push(performance.now() - pressed)),
+						setTimeout(() => latencies.push({ key, ms: performance.now() - pressed })),
 					);
 				});
 				Object.assign(window, { latencies });
@@ -201,18 +309,72 @@ test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 				}
 			}
 			const latencies = await page.evaluate(
-				() => (window as unknown as { latencies: number[] }).latencies,
+				() => (window as unknown as { latencies: { key: string; ms: number }[] }).latencies,
 			);
+			for (const key of ["all", "End", "Home", "ArrowRight", "ArrowDown"]) {
+				const ms = latencies.filter((l) => key === "all" || l.key === key).map((l) => l.ms);
+				rows.push({
+					document,
+					profile: name,
+					action: `keyboard ${key} (${ms.length} moves)`,
+					"median (ms)": quantile(ms, 0.5),
+					"p95 (ms)": quantile(ms, 0.95),
+					"max (ms)": quantile(ms, 1),
+					moved: ms.length > 0,
+				});
+			}
+			await context.close();
+		}
+	}
+	console.table(rows);
+});
+
+test("framing", async ({ browser, baseURL }) => {
+	const directory = process.env.SHOTS;
+	const rows = [];
+	for (const scenario of ["listed", "large", "dense"]) {
+		for (const name of names) {
+			const { context, page } = await open(browser, baseURL!, name, scenario);
 			rows.push({
+				document: scenario,
 				profile: name,
-				rendered: cull ? "visible only" : "all",
-				action: `keyboard (${latencies.length} moves)`,
-				"nodes in DOM": await graphNodes(page).count(),
-				"frame median (ms)": quantile(latencies, 0.5),
-				"frame p95 (ms)": quantile(latencies, 0.95),
-				"frame max (ms)": quantile(latencies, 1),
-				moved: true,
+				...(await page.evaluate(() => {
+					const pane = document.querySelector(".react-flow__pane")!.getBoundingClientRect();
+					const boxes = [...document.querySelectorAll("button[data-node-id]")].map((node) =>
+						node.getBoundingClientRect(),
+					);
+					const whole = boxes.filter(
+						(box) =>
+							box.left >= pane.left &&
+							box.right <= pane.right &&
+							box.top >= pane.top &&
+							box.bottom <= pane.bottom,
+					);
+					const viewport = document.querySelector(".react-flow__viewport")!;
+					const zoom = new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a;
+					const span = (low: number[], high: number[]) =>
+						Math.round((Math.max(...high) - Math.min(...low)) / zoom);
+					return {
+						zoom: Number(zoom.toFixed(2)),
+						"nodes entirely visible": whole.length,
+						"drawing (px at zoom 1)": `${span(
+							boxes.map((b) => b.left),
+							boxes.map((b) => b.right),
+						)} x ${span(
+							boxes.map((b) => b.top),
+							boxes.map((b) => b.bottom),
+						)}`,
+						"tallest node (px at zoom 1)": Math.round(
+							Math.max(...boxes.map((b) => b.height)) / zoom,
+						),
+					};
+				})),
 			});
+			if (directory) {
+				const frame = page.getByRole("group", { name: /^Dependency graph/ });
+				const slug = `${scenario}-${name.split(" ")[0]!.replace(",", "")}`;
+				await frame.screenshot({ path: `${directory}/${slug}.png` });
+			}
 			await context.close();
 		}
 	}

@@ -4,6 +4,9 @@ import type { ReactNode, Ref } from "react";
 /** 720 px of content, centered. */
 export const CONTAINER = "mx-auto w-full max-w-188 px-4";
 
+/** 1200 px of content, for the graph. */
+export const WIDE_CONTAINER = "mx-auto w-full max-w-308 px-4";
+
 export const BUTTON =
 	"min-h-12 w-full rounded-md bg-primary px-6 font-semibold text-primary-foreground hover:bg-primary-hover sm:w-auto";
 
