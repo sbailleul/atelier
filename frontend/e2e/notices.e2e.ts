@@ -37,6 +37,9 @@ test("serves the notices of the version it serves", async ({ request }) => {
 	expect(response.headers()["content-type"]).toContain("text/plain");
 	const notices = (await response.body()).toString("utf8");
 	expect(notices).toContain(`elkjs ${version}\n`);
+	// Other third-party components are served too: the file does not claim to list them.
+	expect(notices).toContain("It does not list all the third-party components");
+	expect(notices).not.toContain("serves the following component");
 	expect(notices).toContain("distributed here under the EPL-2.0, not under the GPL");
 	expect(notices).toContain("Copyright (c) 2017 Kiel University and others.");
 	expect(notices).toContain('provided on an "AS IS" basis');

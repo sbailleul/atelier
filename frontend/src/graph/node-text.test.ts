@@ -22,8 +22,26 @@ test("an entry point says so, with its file", () => {
 		name: "Continuous integration",
 		place: ".github/workflows/ci.yml",
 		status: undefined,
-		label: "Workflow Continuous integration, entry point, analyzed",
+		label: "Workflow Continuous integration, .github/workflows/ci.yml, entry point, analyzed",
 	});
+});
+
+test("an entry point named after its file says the path once", () => {
+	const unnamed = analysisOf("o/r", {
+		nodes: [
+			{
+				id: "a",
+				kind: "workflow",
+				name: ".github/workflows/ci.yml",
+				path: ".github/workflows/ci.yml",
+				entrypoint: true,
+				status: "analyzed",
+			},
+		],
+		edges: [],
+	});
+	const text = nodeText(en, unnamed.nodes[0]!, "o/r", indexAnalysis(unnamed));
+	expect(text.label).toBe("Workflow .github/workflows/ci.yml, entry point, analyzed");
 });
 
 test("a dependency gives its repository, version, callers and cycle", () => {

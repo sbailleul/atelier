@@ -63,8 +63,8 @@ async function expectNoClipNorOverlap(page: Page) {
 	expect(problems).toEqual({ clipped: 0, overlaps: 0 });
 }
 
-/** Entry points entirely inside the frame, and where the highest one of them sits. */
-function visibleEntryPoints(page: Page, entries: string[]) {
+/** Those of `ids` whose node is entirely inside the frame, and where each one sits. */
+function nodesInFrame(page: Page, ids: string[]) {
 	return graphNodes(page).evaluateAll((buttons, wanted) => {
 		const pane = document.querySelector(".react-flow__pane")!.getBoundingClientRect();
 		return buttons
@@ -78,7 +78,7 @@ function visibleEntryPoints(page: Page, entries: string[]) {
 					box.bottom <= pane.bottom,
 			)
 			.map((box) => ({ x: box.left - pane.left, y: box.top - pane.top }));
-	}, entries);
+	}, ids);
 }
 
 test.describe("loading", () => {
@@ -143,7 +143,10 @@ test.describe("content", () => {
 			`Graphe des dépendances de ${repo} : 2 workflows, 9 dépendances uniques. La vue Liste présente le même contenu.`,
 		);
 		await expect(
-			button(page, "Workflow Continuous integration, point d'entrée, analysé"),
+			button(
+				page,
+				"Workflow Continuous integration, .github/workflows/ci.yml, point d'entrée, analysé",
+			),
 		).toContainText("Point d'entrée");
 		const gone = button(
 			page,
@@ -305,7 +308,7 @@ test.describe("zoom and framing", () => {
 
 	test("shows a small graph whole", async ({ page }) => {
 		await openGraph(page, "small");
-		expect(await visibleEntryPoints(page, ids)).toHaveLength(ids.length);
+		expect(await nodesInFrame(page, ids)).toHaveLength(ids.length);
 		expect((await viewport(page)).zoom).toBeLessThanOrEqual(1);
 	});
 
@@ -321,7 +324,7 @@ test.describe("zoom and framing", () => {
 			expect(entries).toHaveLength(40);
 			const expectFramed = async () => {
 				await expect.poll(async () => (await viewport(page)).zoom).toBeCloseTo(0.6, 5);
-				const visible = await visibleEntryPoints(page, entries);
+				const visible = await nodesInFrame(page, entries);
 				expect(visible.length).toBeGreaterThan(0);
 				const highest = visible.toSorted((a, b) => a.y - b.y || a.x - b.x)[0]!;
 				// 16 px from the corner, inside a frame of 1 px.
@@ -426,6 +429,34 @@ test.describe("tabs and selection", () => {
 		expect(messages).toEqual([]);
 	});
 
+	for (const width of [1280, 360]) {
+		test(`brings a node picked in the list into the frame, at ${width} px`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 800 });
+			await openGraph(page, "large");
+			const { nodes } = layeredGraph();
+			// A dependency of the last rank, out of the first framing.
+			const target = nodes.at(-1)!;
+			const inFrame = async () => (await nodesInFrame(page, [target.id])).length;
+			await expect.poll(async () => (await viewport(page)).zoom).toBeCloseTo(0.6, 5);
+			expect(await inFrame()).toBe(0);
+
+			await tab(page, "Liste").click();
+			const row = list(page).getByRole("button", { name: target.name, exact: true }).first();
+			await row.click();
+			await tab(page, "Graphe").click();
+			await expect(graphNode(page, target.id)).toHaveAttribute("aria-pressed", "true");
+			await expect.poll(inFrame).toBe(1);
+
+			// Moved out of sight, then back through the list: shown again, at the same zoom.
+			for (let i = 0; i < 8; i++) await button(page, "Déplacer à droite").click();
+			await expect.poll(inFrame).toBe(0);
+			await tab(page, "Liste").click();
+			await tab(page, "Graphe").click();
+			await expect.poll(inFrame).toBe(1);
+			expect((await viewport(page)).zoom).toBeCloseTo(0.6, 5);
+		});
+	}
+
 	test("Escape in the detail closes it and goes back to the node", async ({ page }) => {
 		await openGraph(page, "listed");
 		const cache = page.getByRole("button", { name: /^Action example-org\/shared\/cache,/ });
@@ -491,6 +522,15 @@ test.describe("layout in progress", () => {
 		await expect(tab(page, "Graphe")).toHaveAttribute("aria-selected", "true");
 		await expect(graphNodes(page)).toHaveCount(11);
 		expect((await graph(page).boundingBox())!.height).toBe(before.height);
+
+		// Opened once: another language, which computes the layout again, does not mark it again.
+		await tab(page, "Liste").click();
+		await chooseLanguage(page, "English");
+		await expect
+			.poll(() => page.evaluate(() => performance.getEntriesByName("graph-layout").length))
+			.toBe(2);
+		await expect(tab(page, "Graph")).toBeVisible();
+		await expect(graphStatus(page)).toHaveText("Graph ready.");
 		expect(messages).toEqual([]);
 	});
 
