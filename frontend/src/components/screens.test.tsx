@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import { analysisOf } from "../analysis/fixtures.ts";
+import { Announcer } from "../i18n/announcer";
 import { I18nProvider } from "../i18n/context";
 import { en } from "../i18n/en";
 import type { Locale } from "../i18n/locale";
@@ -12,7 +13,11 @@ import { PendingPage } from "./pending-page.tsx";
 import { announcedCounts, ResultPage } from "./result-page.tsx";
 
 const render = (locale: Locale, node: ReactNode) =>
-	renderToStaticMarkup(<I18nProvider detected={locale}>{node}</I18nProvider>)
+	renderToStaticMarkup(
+		<I18nProvider detected={locale}>
+			<Announcer>{node}</Announcer>
+		</I18nProvider>,
+	)
 		.replaceAll("&#x27;", "'")
 		.replace(/<\/?span[^>]*>/g, "");
 
@@ -124,7 +129,9 @@ test("marks the branch as untranslatable, even when its name is part of the sent
 	const source = { name: "o/r", branch: "a", revision: "0123456789", url: "" };
 	const html = renderToStaticMarkup(
 		<I18nProvider detected="en">
-			<ResultPage analysis={analysisOf("o/r", { source })} homeLink={homeLink} />
+			<Announcer>
+				<ResultPage analysis={analysisOf("o/r", { source })} homeLink={homeLink} />
+			</Announcer>
 		</I18nProvider>,
 	);
 	expect(html).toContain('Branch <span translate="no">a</span> · commit 0123456');

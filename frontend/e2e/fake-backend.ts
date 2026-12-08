@@ -4,7 +4,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { analysisOf } from "../src/analysis/fixtures.ts";
+import { analysisOf, listedAnalysisOf } from "../src/analysis/fixtures.ts";
 
 export const FAKE_PORT = 4599;
 
@@ -44,6 +44,22 @@ function analyze(repo: string, response: ServerResponse) {
 		send(response, status, { ...API_TEXTS, status, code }, headers);
 	} else if (owner === "drop") {
 		response.socket?.destroy();
+	} else if (owner === "listed") {
+		send(response, 200, listedAnalysisOf(repo));
+	} else if (owner === "cut") {
+		// Cut by the quota and by a bound, with omitted links.
+		const { summary } = listedAnalysisOf(repo);
+		const omitted = { entrypoints: 1, dependencies: 1200, edges: 3 };
+		send(
+			response,
+			200,
+			listedAnalysisOf(repo, {
+				truncated: true,
+				truncationCauses: ["quota_exhausted", "node_limit"],
+				quotaResetAt: "2026-12-05T15:30:20Z",
+				summary: { ...summary, missing: 1206, omitted },
+			}),
+		);
 	} else if (owner === "partial") {
 		const summary = {
 			workflows: 2,

@@ -1,0 +1,112 @@
+import type { AnalysisNode } from "../analysis/contract.ts";
+import type { AnalysisIndex, Link } from "../analysis/dependency-tree.ts";
+import {
+	githubUrl,
+	label,
+	location,
+	nodeOrigin,
+	nodeState,
+	nodeType,
+} from "../analysis/node-facts.ts";
+import { useI18n } from "../i18n/context.tsx";
+import type { Messages } from "../i18n/en.ts";
+import { LINK, Untranslated } from "./ui.tsx";
+
+/** What the selection of a node announces. */
+export function selectionAnnouncement(t: Messages, node: AnalysisNode, repo: string) {
+	const state = nodeState(node);
+	const text =
+		state.kind === "analyzed"
+			? t.stateAnalyzed
+			: state.kind === "image"
+				? t.stateImage
+				: t.stateNotAnalyzed(t.causes[state.cause]);
+	return t.announceSelected(label(node, repo), text);
+}
+
+function stateSentence(t: Messages, node: AnalysisNode) {
+	const state = nodeState(node);
+	if (state.kind === "analyzed") return t.analyzedSentence;
+	if (state.kind === "image") return t.imageSentence;
+	return t.notAnalyzedSentence(t.causes[state.cause]);
+}
+
+function Relation({ title, links, repo }: { title: string; links: Link[]; repo: string }) {
+	const { t } = useI18n();
+	return (
+		<div>
+			<dt className="font-semibold">{title}</dt>
+			{links.length === 0 ? (
+				<dd>{t.noRelation}</dd>
+			) : (
+				<dd>
+					<ul>
+						{links.map(({ node, assumed }) => (
+							<li key={node.id}>
+								{assumed ? (
+									<Untranslated sentence={t.assumedLink} name={label(node, repo)} />
+								) : (
+									<span translate="no">{label(node, repo)}</span>
+								)}
+							</li>
+						))}
+					</ul>
+				</dd>
+			)}
+		</div>
+	);
+}
+
+type NodeDetailProps = {
+	id: string;
+	node: AnalysisNode;
+	/** `owner/repo` of the analyzed repository. */
+	repo: string;
+	index: AnalysisIndex;
+	/** `summary.omitted.edges` is not zero. */
+	linksOmitted: boolean;
+};
+
+export function NodeDetail({ id, node, repo, index, linksOmitted }: NodeDetailProps) {
+	const { t } = useI18n();
+	const where = location(node);
+	const requested = node.version?.requested;
+	const url = githubUrl(node.url);
+	const origin = node.entrypoint ? undefined : nodeOrigin(node, repo);
+	return (
+		<div
+			id={id}
+			role="group"
+			aria-label={t.nodeDetailsOf(label(node, repo))}
+			className="my-2 space-y-2 rounded-lg border border-input bg-card p-3 text-sm wrap-anywhere"
+		>
+			<p translate="no" className="text-base font-semibold">
+				{node.name}
+			</p>
+			<p>
+				{node.entrypoint ? t.entryPoint : t.types[nodeType(node, repo)]}
+				{origin ? ` · ${t.origins[origin]}` : null}
+			</p>
+			{where ? <p translate="no">{where}</p> : null}
+			{requested ? (
+				<p>
+					<Untranslated sentence={t.requestedVersion} name={requested} />
+				</p>
+			) : null}
+			<p>{stateSentence(t, node)}</p>
+			{index.inCycle(node.id) ? <p>{t.partOfCycle}</p> : null}
+			<dl className="space-y-2">
+				<Relation title={t.calledBy} links={index.callers(node.id)} repo={repo} />
+				<Relation title={t.calls} links={index.callees(node.id)} repo={repo} />
+			</dl>
+			{linksOmitted ? <p className="text-warning">{t.missingLinks}</p> : null}
+			{url ? (
+				<p>
+					<a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>
+						{t.openOnGithub}
+					</a>
+				</p>
+			) : null}
+		</div>
+	);
+}

@@ -23,12 +23,18 @@ export const formatDate = (locale: Locale, date: Date) =>
 export const formatTime = (locale: Locale, date: Date) =>
 	new Intl.DateTimeFormat(INTL_TAGS[locale], { timeStyle: "short" }).format(date);
 
-/** When to try again: rounded up to the minute, with the date if it falls on another day. */
-export function formatRetryTime(locale: Locale, receivedAt: number, retryAfter: number) {
-	const at = new Date(Math.ceil((receivedAt + retryAfter * 1000) / 60_000) * 60_000);
-	const sameDay = at.toDateString() === new Date(receivedAt).toDateString();
+/**
+ * When to try again: rounded up to the minute, with the date if it falls on another day than
+ * `from`.
+ */
+export function formatResumeTime(locale: Locale, from: number, resumeAt: number) {
+	const at = new Date(Math.ceil(resumeAt / 60_000) * 60_000);
+	const sameDay = at.toDateString() === new Date(from).toDateString();
 	return new Intl.DateTimeFormat(INTL_TAGS[locale], {
 		dateStyle: sameDay ? undefined : "medium",
 		timeStyle: "short",
 	}).format(at);
 }
+
+export const formatRetryTime = (locale: Locale, receivedAt: number, retryAfter: number) =>
+	formatResumeTime(locale, receivedAt, receivedAt + retryAfter * 1000);
