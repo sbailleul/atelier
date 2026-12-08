@@ -16,13 +16,16 @@ import {
 import type { Analysis } from "../../analysis/contract.ts";
 import { createStore, type Selection, type Store } from "../../analysis/store.ts";
 import { clampZoom, fitViewport, MAX_ZOOM, MIN_ZOOM, READABLE_ZOOM } from "../fit.ts";
+import { createHighlight } from "../highlight.ts";
 import { type Heights, MIN_NODE_HEIGHT, NODE_WIDTH, type Positions } from "../layout.ts";
 import { createNavigator, isNavigationKey } from "../navigation.ts";
 import type { NodeText } from "../node-text.ts";
+import { DependencyEdge, LinkedMarker } from "./dependency-edge.tsx";
 import { DependencyNode, NodeStoresContext } from "./dependency-node.tsx";
 import { toFlowEdges, toFlowNodes } from "./to-flow.ts";
 
 const nodeTypes = { dependency: DependencyNode };
+const edgeTypes = { dependency: DependencyEdge };
 const PAN_STEP = 120;
 /** Room kept around a revealed node, for its focus outline and selection ring. */
 const RING = 10;
@@ -61,6 +64,12 @@ export type GraphCanvasProps = {
 /** The node under the focus or the event, if any. */
 const nodeId = (target: EventTarget) => (target as HTMLElement).dataset.nodeId;
 
+/** The node under a pointer, which may be over one of its lines of text. */
+const pointedId = (target: EventTarget | null) =>
+	target instanceof Element
+		? target.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId
+		: undefined;
+
 export default function GraphCanvas(props: GraphCanvasProps) {
 	return (
 		<ReactFlowProvider>
@@ -93,7 +102,16 @@ function Flow({
 	const [stores] = useState(() => ({
 		focused: createStore(selection.get()?.id ?? analysis.nodes[0]?.id ?? ""),
 		selection,
+		highlight: createHighlight(selection),
 	}));
+
+	// The other links step back while some stand out: see `styles.css`.
+	useEffect(() => {
+		const apply = () =>
+			container.current?.toggleAttribute("data-highlighting", stores.highlight.get() !== undefined);
+		apply();
+		return stores.highlight.subscribe(apply);
+	}, [stores]);
 
 	const heightOf = (id: string) => heights.get(id) ?? MIN_NODE_HEIGHT;
 
@@ -205,8 +223,11 @@ function Flow({
 		if (event.key === "+") actions.zoomIn();
 		else if (event.key === "-") actions.zoomOut();
 		else if (event.key === "0") fit();
-		else if (event.key === "Escape") onSelect(null, false);
-		else if (current !== undefined && isNavigationKey(event.key)) {
+		else if (event.key === "Escape") {
+			// A node focused by a click is from now on used with the keyboard.
+			stores.highlight.focus(current);
+			onSelect(null, false);
+		} else if (current !== undefined && isNavigationKey(event.key)) {
 			event.preventDefault();
 			const target = move(current, event.key, cameFrom.current);
 			if (event.key === "ArrowRight" && target !== current) cameFrom.current = current;
@@ -229,14 +250,36 @@ function Flow({
 					const id = nodeId(event.target);
 					if (id === undefined) return;
 					stores.focused.set(id);
-					if (event.target.matches(":focus-visible")) reveal(id);
+					// A click or a tap also focuses: only the keyboard focus points at a node.
+					const keyboard = event.target.matches(":focus-visible");
+					stores.highlight.focus(keyboard ? id : undefined);
+					if (keyboard) reveal(id);
+				}}
+				onBlur={(event) => {
+					// From a node to the next, `onFocus` moves the highlight: clearing it first would
+					// restyle every link twice at each arrow.
+					if (pointedId(event.relatedTarget) === undefined) stores.highlight.focus(undefined);
+				}}
+				// On a move only: a view that slides under a resting mouse must not take over the focus.
+				// A finger does not hover, and a drag is moving the view.
+				onPointerMove={(event) => {
+					if (event.pointerType === "touch" || event.buttons !== 0) return;
+					stores.highlight.hover(pointedId(event.target));
+				}}
+				onPointerOut={(event) => {
+					const left = pointedId(event.target);
+					if (left !== undefined && left !== pointedId(event.relatedTarget)) {
+						stores.highlight.hover(undefined);
+					}
 				}}
 				className="graph-view h-full w-full"
 			>
+				<LinkedMarker />
 				<ReactFlow
 					nodes={nodes}
 					edges={edges}
 					nodeTypes={nodeTypes}
+					edgeTypes={edgeTypes}
 					ariaLabelConfig={SILENT}
 					onInit={frame}
 					onNodeClick={(event, { id }) => {

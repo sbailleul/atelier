@@ -329,6 +329,115 @@ test("pan, zoom and keyboard", async ({ browser, baseURL }) => {
 	console.table(rows);
 });
 
+/**
+ * A mouse jumping from node to node, then a pan while one node is selected, which keeps its links
+ * out and the others faded. Reads nothing of the highlight but its count: it also runs without it.
+ */
+test("hover and selection", async ({ browser, baseURL }) => {
+	const rows = [];
+	for (const [document] of documents) {
+		for (const name of names) {
+			const { context, page, session } = await open(browser, baseURL!, name, document);
+			for (let i = 0; i < 8; i++) await page.getByRole("button", { name: "Zoom out" }).click();
+			const pane = page.locator(".react-flow__pane");
+			await pane.evaluate((element) => element.scrollIntoView({ block: "center" }));
+			const targets = await graphNodes(page).evaluateAll((buttons) =>
+				buttons
+					.map((node) => {
+						const box = node.getBoundingClientRect();
+						const x = box.x + box.width / 2;
+						const y = box.y + box.height / 2;
+						const hit = window.document.elementFromPoint(x, y);
+						return node.contains(hit) ? { x, y } : undefined;
+					})
+					.filter((point) => point !== undefined),
+			);
+			await page.evaluate(() => {
+				const latencies: number[] = [];
+				addEventListener(
+					"pointermove",
+					() => {
+						const start = performance.now();
+						requestAnimationFrame(() =>
+							setTimeout(() => latencies.push(performance.now() - start)),
+						);
+					},
+					{ capture: true },
+				);
+				Object.assign(window, { latencies });
+			});
+			const painted = () =>
+				page.evaluate(
+					() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+				);
+			await session.send("Performance.enable");
+			const busy = async () => {
+				const { metrics } = await session.send("Performance.getMetrics");
+				return metrics.find((metric) => metric.name === "TaskDuration")!.value * 1000;
+			};
+			const moves = 60;
+			let links = 0;
+			const before = await busy();
+			for (let i = 0; i < moves; i++) {
+				const { x, y } = targets[i % targets.length]!;
+				await page.mouse.move(x, y);
+				await painted();
+				links = Math.max(links, await page.locator("[data-linked]").count());
+			}
+			const task = (await busy()) - before;
+			const latencies = await page.evaluate(
+				() => (window as unknown as { latencies: number[] }).latencies,
+			);
+			rows.push({
+				document,
+				profile: name,
+				action: `hover (${latencies.length} moves, ${targets.length} nodes)`,
+				"median (ms)": quantile(latencies, 0.5),
+				"p95 (ms)": quantile(latencies, 0.95),
+				"max (ms)": quantile(latencies, 1),
+				"main thread per move (ms)": Math.round(task / moves),
+				"most links out": links,
+			});
+
+			// The mouse path only: a phone pans with two fingers, measured above without selection.
+			if (!name.startsWith("phone")) {
+				const { x, y } = targets[0]!;
+				await page.mouse.click(x, y);
+				const box = (await pane.boundingBox())!;
+				const px = box.x + 4;
+				const py = box.y + box.height / 2;
+				const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", to: number) =>
+					session.send("Input.dispatchMouseEvent", {
+						type,
+						x: px,
+						y: to,
+						button: "left",
+						buttons: type === "mouseReleased" ? 0 : 1,
+						clickCount: 1,
+					});
+				await page.mouse.move(px, py);
+				const { intervals, moved } = await frames(page, async () => {
+					await mouse("mousePressed", py + 150);
+					await paced(120, (step) => mouse("mouseMoved", py + 150 - 300 * wave((step + 1) / 120)));
+					await mouse("mouseReleased", py + 150);
+				});
+				expect(moved).toBe(true);
+				rows.push({
+					document,
+					profile: name,
+					action: "pan with a selection",
+					"median (ms)": quantile(intervals, 0.5),
+					"p95 (ms)": quantile(intervals, 0.95),
+					"max (ms)": quantile(intervals, 1),
+					"most links out": await page.locator("[data-linked]").count(),
+				});
+			}
+			await context.close();
+		}
+	}
+	console.table(rows);
+});
+
 test("framing", async ({ browser, baseURL }) => {
 	const directory = process.env.SHOTS;
 	const rows = [];

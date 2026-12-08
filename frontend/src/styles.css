@@ -73,6 +73,24 @@
     background: transparent;
   }
 
+  /*
+   * While the links of a node stand out, the others fade but keep 3:1 against the background
+   * (WCAG 1.4.11): a selection lasts. Thickness and color do the rest, see `dependency-edge.tsx`.
+   */
+  /* On the layer of the links only: a custom property restyles all that it covers. */
+  .graph-view[data-highlighting] .react-flow__edges {
+    --edge-color: color-mix(in srgb, var(--color-input) 78%, var(--color-background));
+  }
+
+  /* Each link has its own `svg`: those that stand out cross over the others, still under the nodes. */
+  .graph-view .react-flow__edges {
+    isolation: isolate;
+  }
+
+  .graph-view .react-flow__edges svg:has([data-linked]) {
+    z-index: 1 !important; /* The library sets it inline. */
+  }
+
   /* Zoomed out, a node only shows its name; the rest is in its detail. */
   .graph-view[data-compact] .node-secondary {
     visibility: hidden;

@@ -2,10 +2,16 @@ import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { createContext, use, useSyncExternalStore } from "react";
 
 import type { Selection, Store } from "../../analysis/store.ts";
+import type { Highlight } from "../highlight.ts";
 import { cardClass, NodeLines } from "../node-card.tsx";
 import type { DependencyFlowNode } from "./to-flow.ts";
 
-export type NodeStores = { focused: Store<string>; selection: Store<Selection> };
+export type NodeStores = {
+	focused: Store<string>;
+	selection: Store<Selection>;
+	/** Read by the links only: pointing at a node re-renders no node. */
+	highlight: Highlight;
+};
 
 export const NodeStoresContext = createContext<NodeStores | null>(null);
 
