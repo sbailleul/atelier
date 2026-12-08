@@ -37,8 +37,11 @@ export function nodeText(
 	const named = entrypoint
 		? node.name
 		: reference({ ...node, version: undefined }, requested ? "" : repo);
+	// The card writes the title: the name holds it too (WCAG 2.5.3), before the reference.
+	const titled = !named.includes(node.name);
 	const parts = [
-		t.nodeName(entrypoint ? t.workflowType : t.types[type], named),
+		t.nodeName(entrypoint ? t.workflowType : t.types[type], titled ? node.name : named),
+		...(titled ? [named] : []),
 		// The file written on the card, which tells two workflows of the same name apart.
 		...(entrypoint && node.path && node.path !== node.name ? [node.path] : []),
 		...(requested ? [t.nodeVersion(requested)] : []),

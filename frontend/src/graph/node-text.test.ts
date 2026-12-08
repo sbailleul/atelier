@@ -52,8 +52,20 @@ test("a dependency gives its repository, version, callers and cycle", () => {
 			"Action example-org/shared/cache, version v1, appelé par 2 nœuds, analysé, Fait partie d'un cycle",
 	});
 	expect(of("setup").label).toBe(
-		"Local action ./.github/actions/setup, called by 3 nodes, analyzed, Part of a cycle",
+		"Local action Set up the tools, ./.github/actions/setup, called by 3 nodes, analyzed, Part of a cycle",
 	);
+});
+
+test("names every node with the title written on its card (WCAG 2.5.3)", () => {
+	for (const node of analysis.nodes) {
+		const { name, label } = of(node.id);
+		expect(label).toContain(name);
+	}
+	expect(of("build").label).toBe(
+		"Reusable workflow Shared build, example-org/shared/.github/workflows/build.yml, version v1, called by 1 node, analyzed",
+	);
+	// A title already part of the reference is not said twice.
+	expect(of("cache").label).toMatch(/^Action example-org\/shared\/cache, version v1,/);
 });
 
 test("writes the status and its cause, never the color alone", () => {
@@ -64,7 +76,6 @@ test("writes the status and its cause, never the color alone", () => {
 		"Container image docker://alpine:3, called by 1 node, content not analyzed: container image",
 	);
 	expect(of("build").kind).toBe("reusable");
-	expect(of("build").label).toContain("Reusable workflow example-org/shared/");
 });
 
 test("a node that calls itself writes it", () => {

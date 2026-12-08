@@ -159,6 +159,13 @@ test.describe("content", () => {
 			"Image de conteneur docker://alpine:3, appelé par 1 nœud, contenu non analysé : image de conteneur",
 		);
 		await expect(image).toHaveCSS("border-style", "dotted");
+		// The title written on a card is part of its name.
+		await expect(
+			page.getByRole("button", { name: /^Workflow réutilisable Shared build, example-org\// }),
+		).toContainText("Shared build");
+		await expect(
+			page.getByRole("button", { name: /^Action locale Set up the tools, \.\/\.github\// }),
+		).toContainText("Set up the tools");
 		await expect(page.getByText(/^Légende :/)).toBeVisible();
 		// The descriptions of the library, about editing, are emptied.
 		await expect(page.locator("body")).not.toContainText("Press enter or space");
