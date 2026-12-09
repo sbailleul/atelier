@@ -6,6 +6,8 @@ Périmètre : saisie de l'URL, analyse en cours, erreurs, et résultat présent�
 
 L'issue #8 exclut l'interface d'exploration : cette maquette prépare le front (#9) et ses critères « saisie, chargement, vide, erreur ».
 
+**Limitations (#49)** : la [passation des limitations](49-limitations.md) remplace ce document pour les causes et statuts des nœuds, les contours et la légende du graphe, l'avertissement « Résultat partiel » et l'écran du dépôt introuvable.
+
 **Langues** : l'interface est en anglais et en français dès la V1 (voir « Langues » et « Textes »). Ailleurs dans ce document, les libellés cités entre guillemets sont les versions françaises ; le tableau « Textes » fait foi pour les deux langues. La documentation du dépôt n'est pas traduite.
 
 ## Ce qui est dans #8 et dans #9
@@ -78,7 +80,7 @@ Mobile : 360 px. Desktop : 1280 px, contenu centré sur 720 px.
 | Saisie | [01](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-64) | [10](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-235) (champ avec focus) |
 | Saisie invalide | [02](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-77) | |
 | Analyse en cours | [03](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-91) | [11](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-248) |
-| Dépôt introuvable | [04](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-107) | |
+| Dépôt inaccessible (voir [#49](49-limitations.md)) | [04](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-107) | |
 | Aucun workflow (vide) | [05](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-122) | |
 | Quota atteint, rien lu | [06](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-137) | [12](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-264) |
 | Erreur inattendue | [07](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=2-152) | |
@@ -140,8 +142,9 @@ Limites du fichier Figma (plan Starter, un seul mode par collection) : le thème
 | `Button` | défaut, survol, focus, désactivé | `<button>`, 48 px de haut, pleine largeur sur mobile |
 | `UrlField` | défaut, focus, erreur, désactivé | `<label>`, aide, `<input type="url">`, message d'erreur |
 | `Alert` | erreur, avertissement, information | titre et message |
-| `DependencyItem` | ok, introuvable, illisible, cycle, limite atteinte, image, non reconnue | `<li>` : référence, type, `@ref`, origine, statut en texte |
-| `GraphNode` | normal, point d'entrée, non analysé, image | `<button>` focusable, 176 px de large, contour épais bleu (entrée), tireté ambre (non analysé), pointillé gris (image), cause écrite |
+| `DependencyItem` | ok, cycle, image, limité et dépendances omises ([#49](49-limitations.md)) ; variantes antérieures conservées dans Figma | `<li>` : référence, type, `@ref`, origine, statut en texte |
+| `GraphNode` | normal, point d'entrée, non analysé, point d'entrée non analysé, dépendances omises, image | `<button>` focusable, 176 px de large ; contours et marques dans [#49](49-limitations.md) |
+| `NodeBadge` | non analysé, dépendances omises | marque décorative, voir [#49](49-limitations.md) |
 | `LanguageSwitch` | anglais actif, français actif | deux options dans l'en-tête, voir « Langues » |
 | `ViewTabs` | graphe (par défaut), liste | `role="tablist"`, deux `role="tab"`, 48 px de haut, indicateur sous l'onglet actif |
 
@@ -189,11 +192,32 @@ Le zoom est borné par le front (0,4 à 2) : un cadre posé par programme n'appl
 ### Contenu du graphe
 - **Nœuds** : un par entrée de `nodes` (workflow, action, image de conteneur, inconnu, `kind` futur : style par défaut). Lignes : type et point d'entrée (« Point d'entrée »), nom, dépôt et version, statut écrit si le nœud n'est pas `analyzed`.
 - **Points d'entrée** : contour épais et mention « Point d'entrée » ; jamais la couleur seule.
-- **Non analysés** : contour tireté et cause écrite (« Introuvable », « Illisible », « Non analysé : limite atteinte », « Référence non reconnue »). Une image (`not_followed`) est neutre : contour pointillé, « Contenu non analysé : image de conteneur », sans compter comme manque.
+- **Non analysés** : contour tireté, marque et cause écrite ([#49](49-limitations.md)). Une image (`not_followed`) est neutre : contour pointillé, « Contenu non analysé : image de conteneur », sans compter comme manque.
 - **Liens** : flèche de la source vers la cible. Trait plein pour `calls` (workflow réutilisable), pointillé pour `uses` (action) ; un `kind` futur prend le trait plein. Légende toujours visible sous le graphe. `assumed` : trait pointillé fin et mention « supposé » dans le détail.
 - **Cycles** : un lien qui revient sur un nœud déjà présent est dessiné normalement ; le détail du nœud écrit « Fait partie d'un cycle ». Ce n'est ni un problème ni une troncature.
 - **Résultat partiel** : même avertissement que dans la liste, au-dessus de l'onglet. Les éléments omis (`summary.omitted`) n'ont pas de nœud et ne sont pas dessinés ; l'avertissement les compte.
 - Les noms longs passent à la ligne dans le nœud, sans troncature ; le nom complet est dans le détail.
+
+### Mise en évidence des liens
+Livrée par la PR #52 ; décrite d'après le code (`frontend/src/graph/highlight.ts`, `flow/dependency-edge.tsx`, `flow/graph-canvas.tsx`, `styles.css`). Maquette : [34](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=26-687).
+
+**Nœud désigné** : celui sous la souris ou celui qui a le focus clavier (`:focus-visible`), le dernier des deux ; à défaut, le nœud sélectionné, seul moyen sur écran tactile.
+
+- Le survol ne réagit qu'à un mouvement de souris ou de stylet, sans bouton enfoncé : ni le doigt, ni un glisser, ni un cadre qui glisse sous une souris immobile.
+- Le focus donné par un clic ou un toucher ne désigne pas le nœud. Quitter le nœud à la souris, ou le graphe au clavier, rend la main au focus restant puis à la sélection.
+- Échap ferme le détail ; le nœud focalisé reste désigné.
+
+**Rendu** :
+
+| Élément | Rendu |
+|---|---|
+| Liens entrants et sortants directs du nœud désigné | `--color-primary`, 3 px, pointe de flèche assortie et agrandie, au-dessus des autres liens et sous les nœuds ; le pointillé est conservé (il dit le type du lien) |
+| Autres liens, tant qu'un nœud est désigné | `--color-input` mélangé à 22 % de `--color-background` (environ 3,2:1 en clair, 3,5:1 en sombre) |
+| Nœuds | inchangés |
+
+Sans animation ni annonce : les liens restent décoratifs (`aria-hidden`), la relation étant donnée par « Appelé par », « Appelle » et la liste. Entre lien mis en évidence et lien atténué, l'épaisseur porte la différence, pas la couleur seule.
+
+À tester : survol, focus clavier, sélection au toucher, priorité du dernier geste, retour à la sélection, deux thèmes.
 
 ### Sélection et détail minimal
 - Cliquer ou activer (Entrée, Espace) un nœud le sélectionne : anneau de 2 px décalé de 2 px. Un second clic ou Échap désélectionne.
@@ -260,7 +284,7 @@ Relevées par l'[essai du graphe](https://github.com/sbailleul/atelier/blob/0807
 | `unknown` | Type inconnu ; nom = déclaration telle quelle | Référence non reconnue | oui |
 | `kind` futur | Autre | selon la cause | si en échec ou borne |
 
-Causes : `not_found` → Introuvable ; `unreadable`, `parse_error`, `file_too_large` → Illisible ; `invalid_reference` → Référence non reconnue ; bornes, `timeout`, `quota_exhausted` → Non analysé : limite atteinte ; cause inconnue → Non analysé.
+Causes et statuts écrits : voir [#49](49-limitations.md).
 
 Un cycle n'est ni un problème ni une troncature : la mention « Cycle : déjà présent plus haut » est neutre, déduite par le front, et ne rend pas le résultat partiel. Le nom d'une image ou d'une référence inconnue est un texte non fiable : aucun HTML brut.
 
@@ -352,8 +376,7 @@ Le champ et un bouton accompagnent chaque erreur. Le titre est le `h1`, l'intert
 | | FR | | | Erreur : seuls les dépôts github.com sont pris en charge. Indiquez une URL de la forme https://github.com/owner/repo. | Analyser |
 | Adresse de résultat invalide ; erreur | EN | Invalid address | This address does not point to a repository | No analysis was started. Enter a repository URL. | Analyze |
 | | FR | Adresse invalide | Cette adresse ne désigne pas un dépôt | Aucune analyse n'a été lancée. Saisissez l'URL d'un dépôt. | Analyser |
-| `404 repository_not_found` ; erreur | EN | Repository not found | Could not find {repo} | Check the spelling. Private repositories are not supported. | Analyze |
-| | FR | Dépôt introuvable | Impossible de trouver {repo} | Vérifiez l'orthographe. Les dépôts privés ne sont pas pris en charge. | Analyser |
+| Dépôt inaccessible et accès refusé ; erreur | | | | voir [#49](49-limitations.md) | |
 | `422 no_workflows` ; information | EN | No workflows | {repo} has no workflows | We found no YAML file in .github/workflows on the default branch. | Analyze another repository |
 | | FR | Aucun workflow | {repo} ne contient aucun workflow | Nous n'avons trouvé aucun fichier YAML dans .github/workflows sur la branche par défaut. | Analyser un autre dépôt |
 | `429 rate_limited` ; avertissement | EN | Analysis limit reached | Wait before your next analysis | The service allows 3 analyses in a row, then one every 6 minutes. Try again after {time} (local time). | Try again |
@@ -392,12 +415,10 @@ Pour les erreurs, heures et délais viennent de `retryAfter` (secondes), relayé
 | Titre de la liste | Workflows | Workflows |
 | Titre de l'avertissement | Partial result | Résultat partiel |
 
-Les compteurs sont des segments séparés par « · », avec les formes du tableau « Pluriels ». Avertissement : phrases applicables, dans cet ordre (formes au singulier quand n = 1).
+Les compteurs sont des segments séparés par « · », avec les formes du tableau « Pluriels ». Avertissement : la phrase de compte ci-dessous (formes au singulier quand n = 1), puis la liste des limitations ([#49](49-limitations.md)), puis l'heure de reprise.
 
 | Condition | English | Français |
 |---|---|---|
-| `truncationCauses` contient `quota_exhausted` | The GitHub quota was reached during the analysis. | Le quota GitHub a été atteint pendant l'analyse. |
-| `truncationCauses` contient une autre valeur | An analysis limit was reached. | Une limite d'analyse a été atteinte. |
 | n = 1, sans troncature | 1 item could not be analyzed. If it has a node, it is marked in the graph and in the list. | 1 élément n'a pas pu être analysé. S'il a un nœud, il est signalé dans le graphe et la liste. |
 | n > 1, sans troncature | {n} items could not be analyzed. Those that have a node are marked in the graph and in the list. | {n} éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans le graphe et la liste. |
 | n = 1, avec troncature | 1 item was not analyzed and others may be missing. | 1 élément n'a pas été analysé et d'autres peuvent manquer. |
@@ -413,28 +434,12 @@ Les compteurs sont des segments séparés par « · », avec les formes du table
 | Types | Reusable workflow / Action / Container image / Unknown type / Other | Workflow réutilisable / Action / Image de conteneur / Type inconnu / Autre |
 | Mention courte dans un nœud | reusable | réutilisable |
 | Origine | external repository / local to this repository / Local action | dépôt externe / locale au dépôt / Action locale |
-| Non reconnue | Unrecognized reference | Référence non reconnue |
-| Limite | Not analyzed: limit reached | Non analysé : limite atteinte |
-| Cause inconnue | Not analyzed | Non analysé |
 | Image | Content not analyzed: container image | Contenu non analysé : image de conteneur |
 | Cycle, liste | Cycle: already shown above | Cycle : déjà présent plus haut |
 | Cycle, graphe (nœud qui s'appelle) | Cycle: calls itself | Cycle : se rappelle lui-même |
 | Cycle, détail | Part of a cycle | Fait partie d'un cycle |
 
-| `reason` | Statut court EN / FR | Cause dans le détail, EN | Cause dans le détail, FR |
-|---|---|---|---|
-| `not_found` | Not found / Introuvable | not found (the repository does not exist or is private) | introuvable (dépôt inexistant ou privé) |
-| `unreadable` | Unreadable / Illisible | the file could not be read | fichier illisible |
-| `parse_error` | Unreadable / Illisible | invalid YAML | YAML invalide |
-| `file_too_large` | Unreadable / Illisible | the file is too large | fichier trop volumineux |
-| `invalid_reference` | Unrecognized reference / Référence non reconnue | unrecognized reference | référence non reconnue |
-| `depth_limit` | Limite | maximum depth reached | profondeur maximale atteinte |
-| `request_limit` | Limite | maximum number of requests reached | nombre maximal de requêtes atteint |
-| `timeout` | Limite | time limit exceeded | durée maximale dépassée |
-| `quota_exhausted` | Limite | GitHub quota reached | quota GitHub atteint |
-| autre | Cause inconnue | unknown reason | cause inconnue |
-
-« Limite » et « Cause inconnue » renvoient aux lignes du premier tableau. Dans le détail, la phrase est « Not analyzed: {cause}. » ou « Non analysé : {cause}. ».
+Statuts courts et causes : voir [#49](49-limitations.md). Dans le détail, la phrase est « Not analyzed: {cause}. » ou « Non analysé : {cause}. ».
 
 ### Graphe et détail
 
@@ -443,7 +448,7 @@ Les compteurs sont des segments séparés par « · », avec les formes du table
 | Zoom | Zoom in / Zoom out / Fit | Zoom + / Zoom − / Ajuster |
 | Noms accessibles des flèches | Move left / Move up / Move down / Move right | Déplacer à gauche / vers le haut / vers le bas / à droite |
 | Aide tactile | One finger scrolls the page. Two fingers move and zoom the graph; the buttons do the same. | Un doigt fait défiler la page. Deux doigts déplacent et zooment le graphe ; les boutons font la même chose. |
-| Légende | Legend: solid line = calls (reusable workflow) · dashed line = uses (action) · thick blue outline = entry point · dashed outline = not analyzed, with the reason written out. | Légende : trait plein = appelle (workflow réutilisable) · trait pointillé = utilise (action) · contour épais bleu = point d'entrée · contour tireté = non analysé, avec la cause écrite. |
+| Légende | voir [#49](49-limitations.md) | voir [#49](49-limitations.md) |
 | Grand graphe, message | Only part of it fits on screen. Zoom or move the view; the list has all the content. | Seule une partie tient à l'écran. Zoomez ou déplacez le cadre ; la liste donne tout le contenu. |
 | Lien vers la liste | Open the list | Ouvrir la liste |
 | Détail, sans sélection (titre) | Node details | Détail du nœud |
@@ -531,7 +536,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 3. Annuler : retour à la saisie, URL conservée, réponse tardive ignorée.
 4. Chaque ligne d'erreur du tableau « Textes » (avec et sans `retryAfter` quand il s'applique ; réponse `500` et absence de réponse distinguées) : bon texte, URL conservée, focus sur le titre, aucune relance automatique.
 5. Succès : un groupe par workflow, dépendances transitives imbriquées, `@ref` affiché.
-6. Partiel : références introuvable, illisible, non reconnue et limite atteinte ; avertissement et compte exacts. Quota en cours d'analyse. Troncature sans référence en échec (pas de « 0 élément ») ; workflows et dépendances omis comptés dans `{n}` ; heure de reprise de `quotaResetAt`.
+6. Partiel : situations de [#49](49-limitations.md) ; avertissement et compte exacts. Quota en cours d'analyse. Troncature sans référence en échec (pas de « 0 élément ») ; workflows et dépendances omis comptés dans `{n}` ; heure de reprise de `quotaResetAt`.
 7. Cycle : mention affichée, branche non redéveloppée, aucun avertissement si c'est le seul fait notable.
 8. Image de conteneur : statut neutre, résultat non partiel. `unknown` et `kind` inconnu : rendu prévu au tableau des types.
 9. Compteurs : une dépendance partagée compte une fois ; `@v4` et `@v5` comptent deux fois ; un point d'entrée appelé n'est pas une dépendance.
