@@ -42,7 +42,9 @@ Un nœud compte une fois, quel que soit le nombre d'appels. Les liens omis n'ent
 - Il se compte pendant la lecture du nœud, indépendamment du plafond de 1 000 des identités omises globales : un nœud incomplet est toujours marqué. Sa valeur est elle aussi plafonnée à 1 000.
 - Ne marquent aucun nœud : les points d'entrée omis (aucun nœud d'origine), les occurrences tronquées (le lien est là) et la profondeur (le nœud non lu a déjà son `status`).
 
-Écarté : un booléen, qui ne permettrait pas de dire combien dans le détail ; la liste des cibles omises, qui contournerait les bornes.
+Un entier plutôt qu'un booléen : le nombre ne coûte rien à compter et reste disponible, même si la V1 marque le nœud sans l'afficher.
+
+Écarté : la liste des cibles omises, qui contournerait les bornes.
 
 ### Ordre des nœuds
 `nodes` suit le parcours en largeur depuis les points d'entrée : points d'entrée d'abord, par `path` croissant ; puis chaque niveau dans l'ordre de première découverte, les cibles d'un nœud étant visitées par `namespace`, `path` puis `version.requested` croissants. Le résultat ne dépend que du contenu lu : deux analyses des mêmes fichiers donnent le même ordre. Le front s'en sert pour l'ordre de la liste, du DOM et du clavier sans le recalculer.

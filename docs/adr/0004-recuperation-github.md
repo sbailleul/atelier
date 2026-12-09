@@ -59,6 +59,8 @@ La colonne « Dépôt analysé » vaut pour son ouverture (dépôt, branche par 
 
 **`401` : le jeton du service, pas le dépôt.** L'analyse échoue en `502 provider_error`, même si des fichiers ont déjà été lus : aucun nœud ne porte ce refus et aucun graphe partiel n'est rendu. Le client ne fait alors plus d'appel pendant 60 s, toutes analyses confondues (ce qui est en cache reste lisible) : GitHub documente qu'après plusieurs identifiants invalides il répond temporairement `403` à toute authentification, ce qui passerait pour `access_denied`.
 
+Une analyse qui a besoin d'un appel pendant cette pause reçoit elle aussi `502 provider_error`, jamais un quota : ni `provider_quota_exhausted`, ni nœud `quota_exhausted`, ni `quotaResetAt`. Le blocage partagé du code actuel rend toujours `QuotaExhausted` et ne peut pas servir tel quel. `dev-back` devra retenir la pause du `401` à part (ou avec sa cause), l'examiner avant celle du quota, et rendre une erreur distincte qui interrompt l'analyse en `provider_error`, qu'un workflow racine ait été reçu ou non.
+
 Écarté : un graphe partiel avec une cause « service indisponible », qui ajoute des valeurs et des textes pour un cas attendu dès la première requête (jeton expiré ou révoqué).
 
 ### Authentification
@@ -85,7 +87,7 @@ L'URL saisie n'est **jamais** appelée.
 
 ### Quota
 - `403` ou `429` avec `x-ratelimit-remaining: 0`, ou `retry-after`, ou message de limite secondaire : arrêt immédiat des appels jusqu'à l'échéance (`x-ratelimit-reset` ou `retry-after`, sinon 60 s). Pas de nouvelle tentative dans la requête en cours. **Tout `429`** est traité comme un quota ; un `403` l'est avec ces en-têtes ou un corps mentionnant une limite de débit. Les autres `403` sont un refus d'accès (`access_denied`, voir plus haut) : ils ne bloquent pas les appels suivants. Le quota est examiné en premier, limites secondaires comprises, et l'emporte dès qu'un de ces indices est présent. L'attente est **plafonnée à 1 h**, pour qu'une échéance aberrante ne bloque pas le service ; une échéance absente ou passée vaut 60 s. Le blocage est partagé par toutes les analyses ; ce qui est en cache reste lisible. Quand GitHub annonce moins de 60 s, le client suit cette échéance ; le contrat exigeant un `Retry-After` de 60 au moins pour `provider_quota_exhausted`, la route relève la valeur de l'en-tête.
-- « Reçu » signifie lu, ou lu mais en `parse_error` (le contenu est arrivé). Un workflow racine `not_found`, `unreadable` ou `file_too_large` ne compte pas.
+- « Reçu » signifie lu, ou lu mais en `parse_error` (le contenu est arrivé). Un workflow racine en échec pour une autre cause que `parse_error` ne compte pas.
 - Tant qu'aucun contenu de workflow racine n'a été reçu : erreur `provider_quota_exhausted` avec `Retry-After`.
 - Dès qu'un workflow racine a été reçu, même un seul : graphe partiel, `truncated: true`, problème `quota_exhausted`, cause `quota_exhausted`, `quotaResetAt` toujours renseigné (échéance GitHub, ou 60 s à défaut). Les workflows racine et références restant à lire sont des nœuds `not_analyzed` avec `reason: quota_exhausted`.
 
