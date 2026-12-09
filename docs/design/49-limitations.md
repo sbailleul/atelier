@@ -156,7 +156,7 @@ Forme : « {libellé} : {n} nœud(s) » / « {label}: {n} node(s) », avec les p
 
 - Plusieurs valeurs inconnues d'une même famille ne font qu'une ligne.
 - Les images de conteneur ne figurent jamais.
-- Ligne 19 : la valeur 1000 signifie « 1000 ou plus » ; écrire alors « au moins {n} éléments » / « at least {n} items ».
+- Ligne 19 : {n} = `summary.omitted.entrypoints` + `summary.omitted.dependencies`. Quand `summary.omitted.dependencies` vaut 1000, qui signifie « 1000 ou plus » (le seuil porte sur ce champ, pas sur le total), écrire « au moins {n} éléments » / « at least {n} items ».
 - Le front compte les nœuds par cause à partir de `nodes`, complet, jamais à partir de `issues`. Ces comptes peuvent être inférieurs à `{n}`, qui inclut les éléments sans nœud (ligne 19).
 
 ## Annonces et noms accessibles

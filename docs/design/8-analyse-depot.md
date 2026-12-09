@@ -511,7 +511,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 - **En-tête à 320 px** : nom du produit et les deux langues sur une ligne ([30](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=13-655)) ; avec un texte agrandi, le sélecteur passe sous le nom.
 - **Commandes à 320 px** : les boutons de zoom et les flèches se répartissent sur la largeur et passent à la ligne si besoin, sans descendre sous 48 px.
 - **Onglets, boutons** : hauteur minimale de 48 px, qui peut grandir.
-- **Nœuds du graphe** : 176 px de large, hauteur selon le contenu. « Contenu non analysé : image de conteneur » et « Not analyzed: limit reached » tiennent sur deux lignes ou plus. La mise en page utilise la hauteur réelle de chaque nœud ; elle est donc recalculée au changement de langue, en gardant le zoom et en recentrant le nœud sélectionné ou focalisé. La disposition peut différer d'une langue à l'autre.
+- **Nœuds du graphe** : 176 px de large, hauteur selon le contenu. « Contenu non analysé : image de conteneur » et « Not analyzed: maximum number of requests » tiennent sur deux lignes ou plus. La mise en page utilise la hauteur réelle de chaque nœud ; elle est donc recalculée au changement de langue, en gardant le zoom et en recentrant le nœud sélectionné ou focalisé. La disposition peut différer d'une langue à l'autre.
 - **Détail** : les phrases de cause passent à la ligne ; le panneau de 324 px défile si besoin.
 
 ## Accessibilité (WCAG 2.2 AA)
