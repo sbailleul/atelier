@@ -24,12 +24,17 @@ const WORKFLOWS_DIR: &str = ".github/workflows";
 /// Échec d'un appel à GitHub, déjà classé par l'implémentation réseau.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApiError {
-    /// Inexistant, ou privé (même réponse, ADR 0004).
+    /// Absent ; pour un dépôt : inexistant, privé ou interne (même réponse, ADR 0004).
     NotFound,
     /// Corps au-delà de la taille maximale demandée.
     TooLarge,
-    /// Délai, refus autre que le quota, réponse inattendue : la référence devient `failed`.
+    /// Délai de la requête, réponse inattendue : la référence devient `failed`.
     Unreadable,
+    /// `403` sans aucun indice de quota : la référence devient `failed`.
+    AccessDenied,
+    /// `401`, ou pause qui le suit : concerne le jeton du service, pas le dépôt. L'analyse
+    /// entière échoue.
+    Unauthorized,
     /// Quota ou limite secondaire : plus aucun appel jusqu'à `reset_at`.
     QuotaExhausted { reset_at: OffsetDateTime },
     /// L'échéance de l'analyse est atteinte : plus aucune lecture.
@@ -80,21 +85,44 @@ pub trait Repository: Send + Sync {
     ) -> impl Future<Output = Result<Vec<u8>, ApiError>> + Send;
 }
 
+/// Étape de la lecture d'une référence : la cause d'un échec en découle (ADR 0004).
+#[derive(Clone, Copy)]
+enum Step {
+    Repository,
+    Ref,
+    File,
+}
+
 /// Raison d'abandon d'une lecture.
 enum Fail {
     Failed(FailureReason),
     Stop(Stop),
+    /// Plus aucun graphe à rendre.
+    Abort,
 }
 
-impl From<ApiError> for Fail {
-    fn from(error: ApiError) -> Self {
-        match error {
-            ApiError::NotFound => Self::Failed(FailureReason::NotFound),
-            ApiError::TooLarge => Self::Failed(FailureReason::FileTooLarge),
-            ApiError::Unreadable => Self::Failed(FailureReason::Unreadable),
-            ApiError::QuotaExhausted { reset_at } => Self::Stop(Stop::QuotaExhausted { reset_at }),
-            ApiError::DeadlineExceeded => Self::Stop(Stop::Timeout),
-        }
+impl Fail {
+    fn at(step: Step, error: ApiError) -> Self {
+        let reason = match error {
+            ApiError::NotFound => match step {
+                Step::Repository => FailureReason::RepositoryNotFound,
+                Step::Ref => FailureReason::RefNotFound,
+                Step::File => FailureReason::FileNotFound,
+            },
+            ApiError::TooLarge => match step {
+                Step::File => FailureReason::FileTooLarge,
+                // Réponse inattendue : il n'est pas encore question d'un fichier.
+                Step::Repository | Step::Ref => FailureReason::Unreadable,
+            },
+            ApiError::Unreadable => FailureReason::Unreadable,
+            ApiError::AccessDenied => FailureReason::AccessDenied,
+            ApiError::Unauthorized => return Self::Abort,
+            ApiError::QuotaExhausted { reset_at } => {
+                return Self::Stop(Stop::QuotaExhausted { reset_at });
+            }
+            ApiError::DeadlineExceeded => return Self::Stop(Stop::Timeout),
+        };
+        Self::Failed(reason)
     }
 }
 
@@ -159,7 +187,7 @@ impl<R: Repository> GithubSource<R> {
                 Ok(info.name)
             }
             Err(error) => {
-                let fail = Fail::from(error);
+                let fail = Fail::at(Step::Repository, error);
                 if let Fail::Failed(reason) = fail {
                     self.visibility.insert(key, Err(reason));
                 }
@@ -191,7 +219,7 @@ impl<R: Repository> GithubSource<R> {
             Err(Fail::Failed(reason)) => {
                 self.commits.insert(key, Err(*reason));
             }
-            Err(Fail::Stop(_)) => {}
+            Err(Fail::Stop(_) | Fail::Abort) => {}
         }
         result
     }
@@ -201,23 +229,24 @@ impl<R: Repository> GithubSource<R> {
         // Un SHA ou une forme longue désigne sa cible : résolu tel quel.
         if is_sha || git_ref.starts_with("refs/heads/") || git_ref.starts_with("refs/tags/") {
             self.take_request()?;
-            return Ok(self.api.resolve_ref(repo, git_ref).await?);
+            let result = self.api.resolve_ref(repo, git_ref).await;
+            return result.map_err(|e| Fail::at(Step::Ref, e));
         }
         self.take_request()?;
-        match self
+        let result = match self
             .api
             .resolve_ref(repo, &format!("refs/tags/{git_ref}"))
             .await
         {
             Err(ApiError::NotFound) => {
                 self.take_request()?;
-                Ok(self
-                    .api
+                self.api
                     .resolve_ref(repo, &format!("refs/heads/{git_ref}"))
-                    .await?)
+                    .await
             }
-            other => Ok(other?),
-        }
+            other => other,
+        };
+        result.map_err(|e| Fail::at(Step::Ref, e))
     }
 
     /// Lit `path` ; pour une action, `action.yml` puis `action.yaml`.
@@ -255,10 +284,10 @@ impl<R: Repository> GithubSource<R> {
                     return parsed.map_err(|_| Fail::Failed(FailureReason::ParseError));
                 }
                 Err(ApiError::NotFound) if index < last => {}
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(Fail::at(Step::File, error)),
             }
         }
-        Err(Fail::Failed(FailureReason::NotFound))
+        Err(Fail::Failed(FailureReason::FileNotFound))
     }
 
     async fn read_node(&mut self, spec: &Spec) -> Result<(String, Parsed), (Fail, Option<String>)> {
@@ -305,16 +334,19 @@ impl<R: Repository> Source for GithubSource<R> {
         fn error(e: ApiError) -> AnalysisError {
             match e {
                 ApiError::NotFound => AnalysisError::RepositoryNotFound,
+                ApiError::AccessDenied => AnalysisError::AccessDenied,
                 ApiError::QuotaExhausted { reset_at } => AnalysisError::QuotaExhausted { reset_at },
                 ApiError::DeadlineExceeded => AnalysisError::Timeout,
-                ApiError::TooLarge | ApiError::Unreadable => AnalysisError::Provider,
+                ApiError::TooLarge | ApiError::Unreadable | ApiError::Unauthorized => {
+                    AnalysisError::Provider
+                }
             }
         }
         let stop = |s: Fail| match s {
             Fail::Stop(Stop::QuotaExhausted { reset_at }) => {
                 AnalysisError::QuotaExhausted { reset_at }
             }
-            Fail::Stop(_) | Fail::Failed(_) => AnalysisError::Provider,
+            Fail::Stop(_) | Fail::Failed(_) | Fail::Abort => AnalysisError::Provider,
         };
 
         let requested = self.root.clone();
@@ -389,6 +421,7 @@ impl<R: Repository> Source for GithubSource<R> {
             }
             Err((Fail::Failed(reason), resolved)) => Read::Failed { reason, resolved },
             Err((Fail::Stop(stop), _)) => Read::Stopped(stop),
+            Err((Fail::Abort, _)) => Read::Aborted,
         }
     }
 }

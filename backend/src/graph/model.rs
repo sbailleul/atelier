@@ -4,6 +4,8 @@
 //! Les invariants (unicité des `id`, absence de lien orphelin, ordre) sont garantis par
 //! [`super::analyze`], seul producteur d'un [`Graph`].
 
+use std::num::NonZeroU32;
+
 use serde::Serialize;
 use time::OffsetDateTime;
 
@@ -49,7 +51,14 @@ impl EdgeKind {
 #[serde(rename_all = "snake_case")]
 pub enum FailureReason {
     InvalidReference,
-    NotFound,
+    /// Dépôt inaccessible : inexistant, privé ou interne, sans distinction.
+    RepositoryNotFound,
+    /// Dépôt public, version demandée introuvable.
+    RefNotFound,
+    /// Dépôt public et commit trouvé, fichier absent.
+    FileNotFound,
+    /// Lecture refusée par le fournisseur ; ne dit pas si la cible existe.
+    AccessDenied,
     Unreadable,
     ParseError,
     FileTooLarge,
@@ -99,6 +108,10 @@ pub struct Node {
     pub entrypoint: bool,
     #[serde(flatten)]
     pub status: Status,
+    /// Liens sortants uniques absents de [`Graph::edges`] à cause d'une borne ; 1 000
+    /// signifie « 1 000 ou plus » (ADR 0003).
+    #[serde(rename = "omittedEdges", skip_serializing_if = "Option::is_none")]
+    pub omitted_edges: Option<NonZeroU32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -120,7 +133,10 @@ pub struct Edge {
 #[serde(rename_all = "snake_case")]
 pub enum IssueCode {
     InvalidReference,
-    NotFound,
+    RepositoryNotFound,
+    RefNotFound,
+    FileNotFound,
+    AccessDenied,
     Unreadable,
     ParseError,
     FileTooLarge,
@@ -138,7 +154,10 @@ impl From<FailureReason> for IssueCode {
     fn from(reason: FailureReason) -> Self {
         match reason {
             FailureReason::InvalidReference => Self::InvalidReference,
-            FailureReason::NotFound => Self::NotFound,
+            FailureReason::RepositoryNotFound => Self::RepositoryNotFound,
+            FailureReason::RefNotFound => Self::RefNotFound,
+            FailureReason::FileNotFound => Self::FileNotFound,
+            FailureReason::AccessDenied => Self::AccessDenied,
             FailureReason::Unreadable => Self::Unreadable,
             FailureReason::ParseError => Self::ParseError,
             FailureReason::FileTooLarge => Self::FileTooLarge,

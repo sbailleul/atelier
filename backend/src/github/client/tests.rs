@@ -1,5 +1,7 @@
 //! Client HTTP contre un faux GitHub local. Aucun test ne joint le vrai GitHub.
 
+mod causes;
+
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -436,11 +438,17 @@ async fn commit_ids_must_be_forty_hex_digits() {
             Err(ApiError::NotFound)
         );
     }
-    for status in [401, 500, 451] {
+    for (status, expected) in [
+        (401, ApiError::Unauthorized),
+        (403, ApiError::AccessDenied),
+        (500, ApiError::Unreadable),
+        (451, ApiError::Unreadable),
+    ] {
         let server = Server::start(move |_| answer(status, "{}")).await;
         assert_eq!(
             server.api().resolve_ref(&repo(), "refs/tags/v1").await,
-            Err(ApiError::Unreadable)
+            Err(expected),
+            "{status}"
         );
     }
 }
@@ -646,11 +654,11 @@ async fn other_forbidden_answers_do_not_block() {
     let api = server.api();
     assert_eq!(
         api.read_file(&repo(), SHA, "a", 10).await,
-        Err(ApiError::Unreadable)
+        Err(ApiError::AccessDenied)
     );
     assert_eq!(
         api.read_file(&repo(), SHA, "b", 10).await,
-        Err(ApiError::Unreadable)
+        Err(ApiError::AccessDenied)
     );
     assert_eq!(server.count(), 2);
 }
@@ -898,7 +906,7 @@ async fn a_private_referenced_repository_gets_no_ref_nor_content_request() {
     let graph = analyze(&mut source, &Limits::default(), OffsetDateTime::UNIX_EPOCH)
         .await
         .unwrap();
-    let not_found = Status::Failed(crate::graph::FailureReason::NotFound);
+    let not_found = Status::Failed(crate::graph::FailureReason::RepositoryNotFound);
     assert_eq!(graph.nodes.len(), 3);
     assert!(graph.nodes[1..].iter().all(|n| n.status == not_found));
     let hidden: Vec<_> = server

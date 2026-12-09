@@ -27,6 +27,7 @@ pub(super) enum Problem {
     RateLimited { retry_after: u64 },
     Internal,
     ProviderError,
+    ProviderAccessDenied,
     ProviderQuotaExhausted { retry_after: u64 },
     Busy,
     AnalysisTimeout,
@@ -36,6 +37,7 @@ impl Problem {
     pub(super) fn from_analysis(error: AnalysisError, now: OffsetDateTime) -> Self {
         match error {
             AnalysisError::RepositoryNotFound => Self::RepositoryNotFound,
+            AnalysisError::AccessDenied => Self::ProviderAccessDenied,
             AnalysisError::NoWorkflows => Self::NoWorkflows,
             AnalysisError::QuotaExhausted { reset_at } => Self::ProviderQuotaExhausted {
                 retry_after: quota_retry_after(reset_at, now),
@@ -62,6 +64,11 @@ impl Problem {
             Self::RateLimited { .. } => (S::TOO_MANY_REQUESTS, "rate_limited", "Rate limited"),
             Self::Internal => (S::INTERNAL_SERVER_ERROR, "internal_error", "Internal error"),
             Self::ProviderError => (S::BAD_GATEWAY, "provider_error", "Provider error"),
+            Self::ProviderAccessDenied => (
+                S::BAD_GATEWAY,
+                "provider_access_denied",
+                "Provider access denied",
+            ),
             Self::ProviderQuotaExhausted { .. } => (
                 S::SERVICE_UNAVAILABLE,
                 "provider_quota_exhausted",

@@ -119,13 +119,18 @@ pub enum Read {
         resolved: Option<String>,
     },
     Stopped(Stop),
+    /// Le service ne peut plus s'authentifier auprès du fournisseur : l'analyse échoue en
+    /// [`AnalysisError::Provider`], sans graphe, même si des fichiers ont été lus (ADR 0004).
+    Aborted,
 }
 
-/// Échec avant tout parcours : erreurs de la réponse `4xx`/`5xx` du contrat.
+/// Analyse sans graphe : erreurs de la réponse `4xx`/`5xx` du contrat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnalysisError {
     /// Dépôt inexistant ou privé.
     RepositoryNotFound,
+    /// Le fournisseur refuse la lecture du dépôt analysé.
+    AccessDenied,
     NoWorkflows,
     /// Quota atteint avant tout contenu de workflow racine.
     QuotaExhausted {
@@ -133,7 +138,7 @@ pub enum AnalysisError {
     },
     /// Aucun workflow racine reçu avant l'échéance.
     Timeout,
-    /// Réponse inattendue du fournisseur.
+    /// Réponse inattendue du fournisseur, ou identifiants du service refusés.
     Provider,
 }
 
@@ -141,6 +146,7 @@ impl std::fmt::Display for AnalysisError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::RepositoryNotFound => "repository not found",
+            Self::AccessDenied => "provider access denied",
             Self::NoWorkflows => "no workflows",
             Self::QuotaExhausted { .. } => "provider quota exhausted",
             Self::Timeout => "analysis timeout",

@@ -68,6 +68,8 @@ impl Repository for Api {
         let result = match repo.repo() {
             "missing" => Err(ApiError::NotFound),
             "broken" => Err(ApiError::Unreadable),
+            "forbidden" => Err(ApiError::AccessDenied),
+            "unauthorized" => Err(ApiError::Unauthorized),
             "quota-soon" => Err(quota(5)),
             "quota-later" => Err(quota(600)),
             "late" => Err(ApiError::DeadlineExceeded),
@@ -116,6 +118,13 @@ impl Repository for Api {
         self.0.calls.fetch_add(1, Ordering::SeqCst);
         let workflow = "name: CI\njobs:\n  a:\n    steps:\n      - uses: o/dep@v1\n      - uses: docker://alpine\n      - uses: ${{ x }}\n";
         match (repo.repo(), path) {
+            // Plus de cibles que la borne de nœuds.
+            ("wide", ".github/workflows/ci.yml") => {
+                let steps: String = (0..305)
+                    .map(|i| format!("      - uses: docker://image-{i}\n"))
+                    .collect();
+                Ok(format!("jobs:\n  a:\n    steps:\n{steps}").into_bytes())
+            }
             (_, ".github/workflows/ci.yml") => Ok(workflow.into()),
             ("dep", _) => Ok("runs:\n  using: node24\n".into()),
             _ => Err(ApiError::NotFound),
@@ -448,6 +457,8 @@ async fn analysis_errors_map_to_problems() {
         ("missing", 404, "repository_not_found"),
         ("empty", 422, "no_workflows"),
         ("broken", 502, "provider_error"),
+        ("forbidden", 502, "provider_access_denied"),
+        ("unauthorized", 502, "provider_error"),
         ("late", 504, "analysis_timeout"),
         ("panic", 500, "internal_error"),
     ]
@@ -517,6 +528,48 @@ async fn graphs_cut_by_quota_or_timeout_are_returned_but_not_cached() {
         analyze(&app, "repo").await;
         assert!(fake.calls() > calls, "{cause} : relancée");
     }
+}
+
+#[tokio::test]
+async fn a_graph_with_a_refused_reference_is_cached_and_a_refused_token_gives_none() {
+    let fake = Fake::default();
+    let provider = Partial {
+        inner: fake.clone(),
+        failure: || ApiError::AccessDenied,
+    };
+    let denied = app(provider, Config::default());
+    let first = analyze(&denied, "repo").await;
+    assert_eq!(first.status, StatusCode::OK);
+    let nodes = first.body["nodes"].as_array().unwrap();
+    let dependency = nodes.iter().find(|n| n["namespace"] == "o/dep").unwrap();
+    assert_eq!(dependency["reason"], "access_denied");
+    let calls = fake.calls();
+    analyze(&denied, "repo").await;
+    assert_eq!(fake.calls(), calls);
+
+    let fake = Fake::default();
+    let provider = Partial {
+        inner: fake.clone(),
+        failure: || ApiError::Unauthorized,
+    };
+    let refused = app(provider, Config::default());
+    let first = analyze(&refused, "repo").await;
+    assert_eq!(
+        (first.status.as_u16(), first.code()),
+        (502, "provider_error")
+    );
+    let calls = fake.calls();
+    analyze(&refused, "repo").await;
+    assert!(fake.calls() > calls, "une erreur n'est pas gardée");
+}
+
+#[tokio::test]
+async fn a_node_with_omitted_dependencies_matches_the_contract() {
+    let (app, _) = default_service();
+    let reply = analyze(&app, "wide").await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body["truncationCauses"], json!(["node_limit"]));
+    assert_eq!(reply.body["nodes"][0]["omittedEdges"], 6);
 }
 
 #[tokio::test]

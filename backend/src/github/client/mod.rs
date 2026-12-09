@@ -6,6 +6,7 @@
 //! - redirections automatiques désactivées, suivies à la main pour `GET /repos` seulement ;
 //! - corps lus en flux avec une taille maximale, délai `min(10 s, temps restant)` ;
 //! - quota : plus aucun appel jusqu'à l'échéance ;
+//! - `401` : plus aucun appel pendant 60 s, retenu à part du quota ;
 //! - jeton lu dans l'environnement, marqué sensible, jamais journalisé ni mis dans une erreur.
 
 mod cache;
@@ -49,6 +50,9 @@ const DEFAULT_BACKOFF: time::Duration = time::Duration::seconds(60);
 const UNAUTHORIZED_LOG: &str =
     "github: 401 Unauthorized, check that GITHUB_TOKEN is valid and not expired";
 
+/// Pause après un `401` : après plusieurs identifiants invalides, GitHub répond `403` à toute
+/// authentification, ce qui passerait pour un refus sur le dépôt (ADR 0004).
+const UNAUTHORIZED_PAUSE: Duration = Duration::from_secs(60);
 /// Une échéance aberrante ne doit pas bloquer le service indéfiniment.
 const MAX_BACKOFF: time::Duration = time::Duration::hours(1);
 
@@ -89,6 +93,11 @@ struct Inner {
     caches: Caches,
     /// Quota épuisé : aucun appel avant cette date, toutes analyses confondues.
     blocked_until: Mutex<Option<OffsetDateTime>>,
+    /// Jeton refusé : aucun appel avant cette date. À part du quota, car l'erreur rendue
+    /// pendant la pause n'est pas un quota.
+    unauthorized_until: Mutex<Option<Instant>>,
+    /// [`UNAUTHORIZED_PAUSE`] hors tests.
+    unauthorized_pause: Duration,
 }
 
 /// Client partagé par toutes les analyses (cache et état du quota).
@@ -161,6 +170,8 @@ impl GithubClient {
                 authorization,
                 caches: Caches::new(MUTABLE_TTL),
                 blocked_until: Mutex::new(None),
+                unauthorized_until: Mutex::new(None),
+                unauthorized_pause: UNAUTHORIZED_PAUSE,
             }),
         })
     }
@@ -171,6 +182,16 @@ impl GithubClient {
         let mut client = Self::for_tests(base, None);
         if let Some(inner) = Arc::get_mut(&mut client.inner) {
             inner.caches = Caches::new(ttl);
+        }
+        client
+    }
+
+    /// Réservé aux tests : pause courte après un `401`, pour observer sa fin.
+    #[cfg(test)]
+    fn for_tests_with_pause(base: &str, pause: Duration) -> Self {
+        let mut client = Self::for_tests(base, None);
+        if let Some(inner) = Arc::get_mut(&mut client.inner) {
+            inner.unauthorized_pause = pause;
         }
         client
     }
@@ -301,7 +322,29 @@ impl GithubApi {
         *blocked = Some(blocked.map_or(reset_at, |current| current.max(reset_at)));
     }
 
+    fn is_paused_after_unauthorized(&self, now: Instant) -> bool {
+        let paused = self
+            .inner
+            .unauthorized_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        paused.is_some_and(|until| until > now)
+    }
+
+    fn pause_after_unauthorized(&self, now: Instant) {
+        let mut paused = self
+            .inner
+            .unauthorized_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *paused = now.checked_add(self.inner.unauthorized_pause);
+    }
+
     async fn get(&self, url: Url, accept: &'static str, max: usize) -> Result<Reply, ApiError> {
+        // Examinée avant le quota : un jeton refusé ne doit pas passer pour un quota.
+        if self.is_paused_after_unauthorized(Instant::now()) {
+            return Err(ApiError::Unauthorized);
+        }
         if let Some(reset_at) = self.blocked_until(OffsetDateTime::now_utc()) {
             return Err(ApiError::QuotaExhausted { reset_at });
         }
@@ -347,20 +390,25 @@ impl GithubApi {
             StatusCode::NOT_FOUND => Ok(Reply::NotFound),
             StatusCode::UNAUTHORIZED => {
                 eprintln!("{UNAUTHORIZED_LOG}");
-                Err(ApiError::Unreadable)
+                self.pause_after_unauthorized(Instant::now());
+                Err(ApiError::Unauthorized)
             }
             StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY => Ok(Reply::Unprocessable),
             StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
                 let headers = response.headers().clone();
-                let body = read_bounded(response, MAX_ERROR_BYTES)
-                    .await
-                    .unwrap_or_default();
-                match quota_reset(status, &headers, &body, OffsetDateTime::now_utc()) {
-                    Some(reset_at) => {
-                        self.block_until(reset_at);
-                        Err(ApiError::QuotaExhausted { reset_at })
-                    }
-                    None => Err(ApiError::Unreadable),
+                let body = read_bounded(response, MAX_ERROR_BYTES).await;
+                let text = body.as_deref().unwrap_or_default();
+                // Le quota est examiné en premier : il l'emporte sur le refus.
+                if let Some(reset_at) =
+                    quota_reset(status, &headers, text, OffsetDateTime::now_utc())
+                {
+                    self.block_until(reset_at);
+                    return Err(ApiError::QuotaExhausted { reset_at });
+                }
+                match body {
+                    // Corps coupé : une limite secondaire ne peut pas être écartée.
+                    Err(BodyError::Transport(error)) => Err(transport(error)),
+                    Ok(_) | Err(BodyError::TooLarge) => Err(ApiError::AccessDenied),
                 }
             }
             _ => Err(ApiError::Unreadable),
