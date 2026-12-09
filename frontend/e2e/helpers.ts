@@ -45,6 +45,15 @@ export async function viewport(page: Page): Promise<{ x: number; y: number; zoom
 	});
 }
 
+/** The ids of the links that stand out, sorted. */
+export const linkedEdges = (page: Page) =>
+	page.locator(".react-flow__edge").evaluateAll((edges) =>
+		edges
+			.filter((edge) => edge.querySelector("[data-linked]"))
+			.map((edge) => edge.getAttribute("data-id"))
+			.toSorted(),
+	);
+
 /** Opens the result of a scenario of the fake back, and waits for its graph. */
 export async function openGraph(page: Page, scenario: string) {
 	const repo = repoFor(scenario);

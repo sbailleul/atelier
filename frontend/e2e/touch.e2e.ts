@@ -4,7 +4,8 @@
  */
 import { devices, expect, type Page, test } from "@playwright/test";
 
-import { graphNodes, openGraph, viewport } from "./helpers.ts";
+import { smallGraph } from "../src/graph/synthetic-graph.ts";
+import { graphNodes, linkedEdges, openGraph, viewport } from "./helpers.ts";
 
 const { defaultBrowserType: _ignored, ...phone } = devices["Pixel 7"];
 test.use({ ...phone, locale: "fr-FR" });
@@ -87,6 +88,22 @@ test("a tap selects a node and brings its detail under the graph", async ({ page
 	await node.tap();
 	await expect(node).toHaveAttribute("aria-pressed", "true");
 	await expect(page.getByRole("group", { name: /^Détail du nœud :/ })).toBeInViewport();
+});
+
+test("a tapped node keeps its links out until it is tapped again", async ({ page }) => {
+	await openGraph(page, "small");
+	const node = graphNodes(page).first();
+	const id = await node.getAttribute("data-node-id");
+	const links = smallGraph()
+		.edges.filter((edge) => edge.from === id || edge.to === id)
+		.map((edge) => edge.id)
+		.toSorted();
+	await node.tap();
+	await expect.poll(() => linkedEdges(page)).toEqual(links);
+	// The browser leaves the focus and its imitation of the mouse on the node: neither counts.
+	await node.tap();
+	await expect(node).toHaveAttribute("aria-pressed", "false");
+	await expect.poll(() => linkedEdges(page)).toEqual([]);
 });
 
 test("says how to move, with buttons of 48 px that need no gesture", async ({ page }) => {

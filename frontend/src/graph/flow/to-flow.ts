@@ -32,13 +32,17 @@ function dashes({ kind, assumed }: AnalysisEdge) {
 	return kind === "uses" ? "7 5" : undefined;
 }
 
+/** Grayed by `styles.css` while some links stand out, arrowheads included. */
+const EDGE_COLOR = "var(--edge-color, var(--color-input))";
+
 export function toFlowEdges({ edges }: Analysis): Edge[] {
 	return edges.map((edge) => ({
 		id: edge.id,
+		type: "dependency",
 		source: edge.from,
 		target: edge.to,
-		markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-input)" },
-		style: { stroke: "var(--color-input)", strokeDasharray: dashes(edge) },
+		markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR },
+		style: { stroke: EDGE_COLOR, strokeDasharray: dashes(edge) },
 		// Decorative: the relation is given in text by the detail and the list.
 		domAttributes: { "aria-hidden": true },
 	}));
