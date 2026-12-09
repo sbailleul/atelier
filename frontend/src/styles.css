@@ -95,4 +95,12 @@
   .graph-view[data-compact] .node-secondary {
     visibility: hidden;
   }
+
+  /*
+   * The mark then stands for the hidden status: 1.6 times larger, from its center. It reaches 16 px
+   * out of the node, the spacing between two nodes of a layer (`layout.ts`).
+   */
+  .graph-view[data-compact] .node-badge {
+    scale: 1.6;
+  }
 }

@@ -43,9 +43,16 @@ export const fr: Messages = {
 			action: analyze,
 		},
 		repository_not_found: {
-			title: "Dépôt introuvable",
-			heading: (repo) => `Impossible de trouver ${repo}`,
-			message: () => "Vérifiez l'orthographe. Les dépôts privés ne sont pas pris en charge.",
+			title: "Dépôt inaccessible",
+			heading: (repo) => `Impossible de lire ${repo}`,
+			message: () =>
+				"Ce dépôt est inexistant ou privé. Vérifiez l'orthographe ; seuls les dépôts publics sont pris en charge.",
+			action: analyze,
+		},
+		provider_access_denied: {
+			title: "Accès refusé",
+			heading: (repo) => `GitHub a refusé l'accès à ${repo}`,
+			message: () => "Le dépôt n'a pas pu être lu. Vérifiez l'adresse ou analysez un autre dépôt.",
 			action: analyze,
 		},
 		no_workflows: {
@@ -145,8 +152,6 @@ export const fr: Messages = {
 			other: (n) => `${n} éléments non analysés`,
 		}),
 
-	quotaReached: "Le quota GitHub a été atteint pendant l'analyse.",
-	limitReached: "Une limite d'analyse a été atteinte.",
 	couldNotAnalyze: (count) =>
 		plural(count, {
 			one: (n) =>
@@ -161,12 +166,32 @@ export const fr: Messages = {
 		}),
 	referencesMayBeMissing: "D'autres références peuvent manquer.",
 	newAnalysisAfter: (time) => `Nouvelle analyse possible après ${time}.`,
+	nodeLimit: "Nombre maximal de nœuds atteint",
+	edgeLimit: "Nombre maximal de liens atteint",
+	entrypointLimit: "Nombre maximal de workflows atteint",
+	otherLimit: "Autre limite d'analyse atteinte",
+	limitationNodes: (limitation, nodes) => `${limitation} : ${nodes}`,
+	leftOut: (count) =>
+		plural(count, {
+			one: (n) => `Omis, sans nœud : ${n} élément`,
+			other: (n) => `Omis, sans nœud : ${n} éléments`,
+		}),
+	leftOutAtLeast: (count) =>
+		plural(count, {
+			one: (n) => `Omis, sans nœud : au moins ${n} élément`,
+			other: (n) => `Omis, sans nœud : au moins ${n} éléments`,
+		}),
 
 	listTitle: "Workflows",
 	directDependencies: (count) =>
 		plural(count, {
 			one: (n) => `${n} dépendance directe`,
 			other: (n) => `${n} dépendances directes`,
+		}),
+	directDependenciesShown: (count) =>
+		plural(count, {
+			one: (n) => `${n} dépendance directe affichée`,
+			other: (n) => `${n} dépendances directes affichées`,
 		}),
 	entryPoint: "Point d'entrée",
 	types: {
@@ -182,12 +207,19 @@ export const fr: Messages = {
 		local: "local au dépôt",
 	},
 	statuses: {
-		notFound: "Introuvable",
+		repository_not_found: "Dépôt inaccessible",
+		ref_not_found: "Version introuvable",
+		file_not_found: "Fichier introuvable",
+		access_denied: "Accès refusé par GitHub",
 		unreadable: "Illisible",
-		invalidReference: "Référence non reconnue",
-		limit: "Non analysé : limite atteinte",
-		containerImage: "Contenu non analysé : image de conteneur",
+		invalid_reference: "Référence non reconnue",
+		quota_exhausted: "Non analysé : quota GitHub",
+		depth_limit: "Non analysé : profondeur maximale",
+		request_limit: "Non analysé : nombre maximal de requêtes",
+		timeout: "Non analysé : durée maximale",
 		unknown: "Non analysé",
+		containerImage: "Contenu non analysé : image de conteneur",
+		omitted: "Dépendances omises",
 	},
 	cycleAbove: "Cycle : déjà présent plus haut",
 	dependenciesShownAbove: "Dépendances déjà détaillées plus haut",
@@ -200,7 +232,10 @@ export const fr: Messages = {
 	imageSentence: "Contenu non analysé : image de conteneur.",
 	notAnalyzedSentence: (cause) => `Non analysé : ${cause}.`,
 	causes: {
-		not_found: "introuvable (dépôt inexistant ou privé)",
+		repository_not_found: "dépôt inaccessible (inexistant ou privé)",
+		ref_not_found: "version introuvable dans le dépôt",
+		file_not_found: "fichier introuvable dans le dépôt",
+		access_denied: "accès refusé par GitHub",
 		unreadable: "fichier illisible",
 		parse_error: "YAML invalide",
 		file_too_large: "fichier trop volumineux",
@@ -215,10 +250,15 @@ export const fr: Messages = {
 	calledBy: "Appelé par :",
 	calls: "Appelle :",
 	noRelation: "aucun",
+	noneShown: "aucun affiché",
+	unknownRelation: "inconnu",
+	omittedSentence:
+		"Certaines dépendances de ce nœud sont omises : une limite d'analyse a été atteinte.",
 	assumedLink: (name) => `${name} (supposé)`,
 	missingLinks: "D'autres liens peuvent manquer.",
 	openOnGithub: "Ouvrir sur GitHub (nouvel onglet)",
 	stateAnalyzed: "analysé",
+	stateOmitted: "analysé, dépendances omises",
 	stateImage: "contenu non analysé : image de conteneur",
 	stateNotAnalyzed: (cause) => `non analysé : ${cause}`,
 	announceSelected: (name, state) => `${name} sélectionné, ${state}.`,
@@ -248,7 +288,7 @@ export const fr: Messages = {
 	touchHelp:
 		"Un doigt fait défiler la page. Deux doigts déplacent et zooment le graphe ; les boutons font la même chose.",
 	legend:
-		"Légende : trait plein = appelle (workflow réutilisable) · trait pointillé = utilise (action) · contour épais bleu = point d'entrée · contour tireté = non analysé, avec la cause écrite.",
+		"Légende : trait plein = appelle (workflow réutilisable) · trait pointillé = utilise (action) · contour épais = point d'entrée · contour tireté et triangle « ! » = non analysé · rond « … » = dépendances omises · contour pointillé = image de conteneur.",
 	noSelection: "Sélectionnez un nœud (clic ou Entrée) pour voir son détail.",
 
 	preparingGraph: "Préparation du graphe…",

@@ -1,43 +1,92 @@
 import type { Analysis } from "../analysis/contract.ts";
+import { type Cause, FAILURE_CAUSES, nodeState, STOP_CAUSES } from "../analysis/node-facts.ts";
 import { useI18n } from "../i18n/context.tsx";
 import type { Messages } from "../i18n/en.ts";
 import { formatResumeTime } from "../i18n/format.ts";
 import type { Locale } from "../i18n/locale.ts";
 import { Alert } from "./ui.tsx";
 
+/** `summary.omitted.dependencies` stops there: it means "that many or more". */
+const OMITTED_CAP = 1000;
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
- * The applicable sentences, in the order of the hand-off. The cause of a cut comes from
- * `truncationCauses` only, never from `issues`.
+ * One line per limitation present, in the order of the hand-off. Bounds come from
+ * `truncationCauses`, causes and their counts from `nodes`: never from `issues`, which is capped.
  */
-export function partialSentences(t: Messages, locale: Locale, analysis: Analysis): string[] {
+function limitationLines(t: Messages, { truncationCauses, summary, nodes }: Analysis): string[] {
+	const counts = new Map<Cause, number>();
+	let marked = 0;
+	for (const node of nodes) {
+		const state = nodeState(node);
+		if (state.kind === "missing") counts.set(state.cause, (counts.get(state.cause) ?? 0) + 1);
+		else if (state.kind === "analyzed" && state.omitted) marked += 1;
+	}
+	const lines: string[] = [];
+	const add = (text: string, count = 0) =>
+		lines.push(count > 0 ? t.limitationNodes(text, t.nodeCount(count)) : text);
+	const addCause = (cause: Cause) => add(capitalized(t.causes[cause]), counts.get(cause));
+
+	for (const stop of STOP_CAUSES) {
+		if (truncationCauses.includes(stop) || counts.has(stop)) addCause(stop);
+	}
+	const bounds: [value: string, text: string][] = [
+		["node_limit", t.nodeLimit],
+		["edge_limit", t.edgeLimit],
+		["entrypoint_limit", t.entrypointLimit],
+	];
+	for (const [value, text] of bounds) {
+		if (truncationCauses.includes(value)) add(text);
+	}
+	const known = new Set<string>([...STOP_CAUSES, ...bounds.map(([value]) => value)]);
+	if (truncationCauses.some((value) => !known.has(value))) add(t.otherLimit);
+	for (const cause of [...FAILURE_CAUSES, "unknown" as const]) {
+		if (counts.has(cause)) addCause(cause);
+	}
+	if (marked > 0) add(t.statuses.omitted, marked);
+
+	const { entrypoints, dependencies } = summary.omitted;
+	const leftOut = entrypoints + dependencies;
+	if (leftOut > 0) {
+		add((dependencies >= OMITTED_CAP ? t.leftOutAtLeast : t.leftOut)(leftOut));
+	}
+	return lines;
+}
+
+/** What the warning says, in the order it is read. */
+export function partialContent(t: Messages, locale: Locale, analysis: Analysis) {
 	const { truncated, truncationCauses, quotaResetAt, generatedAt, summary } = analysis;
 	const { missing } = summary;
-	const quota = truncationCauses.includes("quota_exhausted");
-	const sentences: string[] = [];
-	if (quota) sentences.push(t.quotaReached);
-	if (truncationCauses.some((cause) => cause !== "quota_exhausted")) {
-		sentences.push(t.limitReached);
-	}
+	let count: string | undefined;
 	if (missing > 0) {
-		sentences.push(truncated ? t.notAnalyzedAndMore(missing) : t.couldNotAnalyze(missing));
+		count = truncated ? t.notAnalyzedAndMore(missing) : t.couldNotAnalyze(missing);
 	} else if (truncated) {
-		sentences.push(t.referencesMayBeMissing);
+		count = t.referencesMayBeMissing;
 	}
-	if (quota && quotaResetAt !== undefined) {
+	let retry: string | undefined;
+	if (truncationCauses.includes("quota_exhausted") && quotaResetAt !== undefined) {
 		const time = formatResumeTime(locale, Date.parse(generatedAt), Date.parse(quotaResetAt));
-		sentences.push(t.newAnalysisAfter(time));
+		retry = t.newAnalysisAfter(time);
 	}
-	return sentences;
+	return { count, lines: limitationLines(t, analysis), retry };
 }
 
 /** Holds a time: only rendered in the browser. */
 export function PartialWarning({ analysis }: { analysis: Analysis }) {
 	const { locale, t } = useI18n();
+	const { count, lines, retry } = partialContent(t, locale, analysis);
 	return (
 		<Alert tone="warning" title={t.partialTitle}>
-			{partialSentences(t, locale, analysis).map((sentence) => (
-				<p key={sentence}>{sentence}</p>
-			))}
+			{count ? <p>{count}</p> : null}
+			{lines.length > 0 ? (
+				<ul className="list-disc pl-5">
+					{lines.map((line) => (
+						<li key={line}>{line}</li>
+					))}
+				</ul>
+			) : null}
+			{retry ? <p>{retry}</p> : null}
 		</Alert>
 	);
 }

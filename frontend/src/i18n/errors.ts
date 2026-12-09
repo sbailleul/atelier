@@ -2,6 +2,7 @@
 export type ErrorKind =
 	| "invalid_address"
 	| "repository_not_found"
+	| "provider_access_denied"
 	| "no_workflows"
 	| "rate_limited"
 	| "provider_quota_exhausted"

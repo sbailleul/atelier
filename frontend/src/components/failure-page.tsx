@@ -11,6 +11,7 @@ import { Alert, Heading, Screen, type Tone, Untranslated } from "./ui.tsx";
 const TONES: Record<ErrorKind, Tone> = {
 	invalid_address: "error",
 	repository_not_found: "error",
+	provider_access_denied: "error",
 	no_workflows: "information",
 	rate_limited: "warning",
 	provider_quota_exhausted: "warning",
@@ -25,6 +26,7 @@ const TONES: Record<ErrorKind, Tone> = {
 /** Codes of the back that have a screen of their own; any other one is an internal error. */
 const CODES = new Set<string>([
 	"repository_not_found",
+	"provider_access_denied",
 	"no_workflows",
 	"rate_limited",
 	"provider_quota_exhausted",

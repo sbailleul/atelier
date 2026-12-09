@@ -279,7 +279,8 @@ test("reloading asks again, once", async ({ page, request }) => {
 });
 
 const errors: [scenario: string, title: string, message: string | RegExp, action: string][] = [
-	["missing", "Dépôt introuvable", "Les dépôts privés ne sont pas pris en charge.", "Analyser"],
+	["missing", "Dépôt inaccessible", "Ce dépôt est inexistant ou privé.", "Analyser"],
+	["denied", "Accès refusé", "Vérifiez l'adresse ou analysez un autre dépôt.", "Analyser"],
 	[
 		"rate-limited",
 		"Limite d'analyses atteinte",
@@ -451,6 +452,6 @@ test("fits 320 px, with 48 px controls, in every state", async ({ page, request 
 	await noOverflow();
 	const missing = `missing/${"y".repeat(100)}`;
 	await page.goto(analyseUrl(missing));
-	await expect(heading(page)).toHaveText("Dépôt introuvable");
+	await expect(heading(page)).toHaveText("Dépôt inaccessible");
 	await noOverflow();
 });

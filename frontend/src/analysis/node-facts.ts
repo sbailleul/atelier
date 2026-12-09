@@ -58,58 +58,60 @@ export function reference(node: AnalysisNode, repo: string): string {
 export const label = (node: AnalysisNode, repo: string) =>
 	node.entrypoint ? node.name : reference(node, repo);
 
-const CAUSES = [
-	"not_found",
+/** Why a node could not be read, in the order of the hand-off. */
+export const FAILURE_CAUSES = [
+	"repository_not_found",
+	"ref_not_found",
+	"file_not_found",
+	"access_denied",
 	"unreadable",
 	"parse_error",
 	"file_too_large",
 	"invalid_reference",
-	"depth_limit",
-	"request_limit",
-	"timeout",
-	"quota_exhausted",
 ] as const;
+
+/** What stops the walk: both a cause of a node and a value of `truncationCauses`. */
+export const STOP_CAUSES = ["quota_exhausted", "depth_limit", "request_limit", "timeout"] as const;
+
+const CAUSES = [...FAILURE_CAUSES, ...STOP_CAUSES] as const;
 
 export type Cause = (typeof CAUSES)[number] | "unknown";
 
+/** Three ways of being unreadable share one short status. */
 export type ShortStatus =
-	| "notFound"
-	| "unreadable"
-	| "invalidReference"
-	| "limit"
+	| Exclude<Cause, "parse_error" | "file_too_large">
 	| "containerImage"
-	| "unknown";
-
-const SHORT: Record<Cause, ShortStatus> = {
-	not_found: "notFound",
-	unreadable: "unreadable",
-	parse_error: "unreadable",
-	file_too_large: "unreadable",
-	invalid_reference: "invalidReference",
-	depth_limit: "limit",
-	request_limit: "limit",
-	timeout: "limit",
-	quota_exhausted: "limit",
-	unknown: "unknown",
-};
+	| "omitted";
 
 export type NodeState =
-	| { kind: "analyzed" }
+	/** `omitted`: some of its dependencies are not shown, because of a bound. */
+	| { kind: "analyzed"; omitted: boolean }
 	/** An image is never read: this is expected, not something missing. */
 	| { kind: "image" }
 	| { kind: "missing"; cause: Cause };
 
-export function nodeState({ status, reason }: AnalysisNode): NodeState {
-	if (status === "analyzed") return { kind: "analyzed" };
+export function nodeState({ status, reason, omittedEdges = 0 }: AnalysisNode): NodeState {
+	if (status === "analyzed") return { kind: "analyzed", omitted: omittedEdges > 0 };
 	if (reason === "not_followed") return { kind: "image" };
 	return { kind: "missing", cause: CAUSES.find((cause) => cause === reason) ?? "unknown" };
 }
 
-/** The status written in the list; none for an analyzed node. */
+/** The status written in the graph and the list; none for a node analyzed in full. */
 export function shortStatus(node: AnalysisNode): ShortStatus | undefined {
 	const state = nodeState(node);
-	if (state.kind === "analyzed") return undefined;
-	return state.kind === "image" ? "containerImage" : SHORT[state.cause];
+	if (state.kind === "analyzed") return state.omitted ? "omitted" : undefined;
+	if (state.kind === "image") return "containerImage";
+	const { cause } = state;
+	return cause === "parse_error" || cause === "file_too_large" ? "unreadable" : cause;
+}
+
+/** The shape that goes with a status, to tell it without the color: none for an image. */
+export type Mark = "missing" | "omitted";
+
+export function nodeMark(node: AnalysisNode): Mark | undefined {
+	const state = nodeState(node);
+	if (state.kind === "analyzed") return state.omitted ? "omitted" : undefined;
+	return state.kind === "missing" ? "missing" : undefined;
 }
 
 /** The address comes from the answer: only a page of GitHub over HTTPS becomes a link. */

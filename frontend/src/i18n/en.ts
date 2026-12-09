@@ -19,9 +19,17 @@ const errors: ErrorTexts = {
 		action: analyze,
 	},
 	repository_not_found: {
-		title: "Repository not found",
-		heading: (repo) => `Could not find ${repo}`,
-		message: () => "Check the spelling. Private repositories are not supported.",
+		title: "Repository not accessible",
+		heading: (repo) => `Could not read ${repo}`,
+		message: () =>
+			"This repository does not exist or is private. Check the spelling; only public repositories are supported.",
+		action: analyze,
+	},
+	provider_access_denied: {
+		title: "Access denied",
+		heading: (repo) => `GitHub denied access to ${repo}`,
+		message: () =>
+			"The repository could not be read. Check the address or analyze another repository.",
 		action: analyze,
 	},
 	no_workflows: {
@@ -113,16 +121,26 @@ const origins = {
 };
 
 const statuses: Record<ShortStatus, string> = {
-	notFound: "Not found",
+	repository_not_found: "Repository not accessible",
+	ref_not_found: "Version not found",
+	file_not_found: "File not found",
+	access_denied: "Access denied by GitHub",
 	unreadable: "Unreadable",
-	invalidReference: "Unrecognized reference",
-	limit: "Not analyzed: limit reached",
-	containerImage: "Content not analyzed: container image",
+	invalid_reference: "Unrecognized reference",
+	quota_exhausted: "Not analyzed: GitHub quota",
+	depth_limit: "Not analyzed: maximum depth",
+	request_limit: "Not analyzed: maximum number of requests",
+	timeout: "Not analyzed: time limit",
 	unknown: "Not analyzed",
+	containerImage: "Content not analyzed: container image",
+	omitted: "Dependencies omitted",
 };
 
 const causes: Record<Cause, string> = {
-	not_found: "not found (the repository does not exist or is private)",
+	repository_not_found: "repository not accessible (it does not exist or is private)",
+	ref_not_found: "version not found in the repository",
+	file_not_found: "file not found in the repository",
+	access_denied: "access denied by GitHub",
 	unreadable: "the file could not be read",
 	parse_error: "invalid YAML",
 	file_too_large: "the file is too large",
@@ -188,9 +206,7 @@ export const en = {
 			other: (n) => `${n} items not analyzed`,
 		}),
 
-	/* Sentences of the partial result warning. */
-	quotaReached: "The GitHub quota was reached during the analysis.",
-	limitReached: "An analysis limit was reached.",
+	/* Partial result warning. */
 	/** Without truncation: everything missing is known. */
 	couldNotAnalyze: (count: number) =>
 		plural(count, {
@@ -206,6 +222,23 @@ export const en = {
 		}),
 	referencesMayBeMissing: "Some references may be missing.",
 	newAnalysisAfter: (time: string) => `You can run a new analysis after ${time}.`,
+	/* Bounds that are never the cause of a node. */
+	nodeLimit: "Maximum number of nodes reached",
+	edgeLimit: "Maximum number of links reached",
+	entrypointLimit: "Maximum number of workflows reached",
+	otherLimit: "Another analysis limit reached",
+	limitationNodes: (limitation: string, nodes: string) => `${limitation}: ${nodes}`,
+	leftOut: (count: number) =>
+		plural(count, {
+			one: (n) => `Left out, with no node: ${n} item`,
+			other: (n) => `Left out, with no node: ${n} items`,
+		}),
+	/** `count` is a lower bound. */
+	leftOutAtLeast: (count: number) =>
+		plural(count, {
+			one: (n) => `Left out, with no node: at least ${n} item`,
+			other: (n) => `Left out, with no node: at least ${n} items`,
+		}),
 
 	/* List of workflows and dependencies. */
 	listTitle: "Workflows",
@@ -213,6 +246,12 @@ export const en = {
 		plural(count, {
 			one: (n) => `${n} direct dependency`,
 			other: (n) => `${n} direct dependencies`,
+		}),
+	/** Of a workflow some of whose dependencies are omitted. */
+	directDependenciesShown: (count: number) =>
+		plural(count, {
+			one: (n) => `${n} direct dependency shown`,
+			other: (n) => `${n} direct dependencies shown`,
 		}),
 	entryPoint: "Entry point",
 	types,
@@ -234,10 +273,14 @@ export const en = {
 	calledBy: "Called by:",
 	calls: "Calls:",
 	noRelation: "none",
+	noneShown: "none shown",
+	unknownRelation: "unknown",
+	omittedSentence: "Some dependencies of this node are omitted: an analysis limit was reached.",
 	assumedLink: (name: string) => `${name} (assumed)`,
 	missingLinks: "Some links may be missing.",
 	openOnGithub: "Open on GitHub (new tab)",
 	stateAnalyzed: "analyzed",
+	stateOmitted: "analyzed, dependencies omitted",
 	stateImage: "content not analyzed: container image",
 	stateNotAnalyzed: (cause: string) => `not analyzed: ${cause}`,
 	announceSelected: (name: string, state: string) => `${name} selected, ${state}.`,
@@ -268,7 +311,7 @@ export const en = {
 	touchHelp:
 		"One finger scrolls the page. Two fingers move and zoom the graph; the buttons do the same.",
 	legend:
-		"Legend: solid line = calls (reusable workflow) · dashed line = uses (action) · thick blue outline = entry point · dashed outline = not analyzed, with the reason written out.",
+		"Legend: solid line = calls (reusable workflow) · dashed line = uses (action) · thick outline = entry point · dashed outline and “!” triangle = not analyzed · “…” circle = dependencies omitted · dotted outline = container image.",
 	noSelection: "Select a node (click or Enter) to see its details.",
 
 	/* Layout in progress. */

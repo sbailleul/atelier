@@ -37,6 +37,10 @@ const SAMPLES: Record<string, unknown[][]> = {
 	notAnalyzedAndMore: [[1], [2]],
 	newAnalysisAfter: [["12:00"]],
 	directDependencies: [[0], [1], [2]],
+	directDependenciesShown: [[0], [1], [2]],
+	limitationNodes: [["limitation", "nodes"]],
+	leftOut: [[1], [2]],
+	leftOutAtLeast: [[1000]],
 	nodeDetailsOf: [["name"]],
 	requestedVersion: [["v1"]],
 	notAnalyzedSentence: [["cause"]],
@@ -111,6 +115,16 @@ test("the sentences of the list and of the warning agree with their count", () =
 		"0 dépendance directe",
 		"1 dépendance directe",
 		"2 dépendances directes",
+	]);
+	expect([0, 1, 2].map(en.directDependenciesShown)).toEqual([
+		"0 direct dependencies shown",
+		"1 direct dependency shown",
+		"2 direct dependencies shown",
+	]);
+	expect([0, 1, 2].map(fr.directDependenciesShown)).toEqual([
+		"0 dépendance directe affichée",
+		"1 dépendance directe affichée",
+		"2 dépendances directes affichées",
 	]);
 	expect(en.notAnalyzedAndMore(1)).toBe("1 item was not analyzed and others may be missing.");
 	// French groups thousands with a narrow no-break space.

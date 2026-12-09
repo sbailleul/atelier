@@ -6,12 +6,17 @@ import type { AnalysisNode } from "../analysis/contract.ts";
 import { nodeState } from "../analysis/node-facts.ts";
 import type { NodeText } from "./node-text.ts";
 
-/** Outlines of the hand-off. The words carry the meaning, never the color or the line alone. */
+/**
+ * Outlines of the hand-off: the thickness says "entry point", the style of the line says "analyzed
+ * or not". The words and the mark carry the meaning, never the color or the line alone.
+ */
 function outline(node: AnalysisNode) {
-	if (node.entrypoint) return "border-3 border-primary";
 	const state = nodeState(node).kind;
+	if (state === "missing") {
+		return `${node.entrypoint ? "border-3" : "border-2"} border-dashed border-warning`;
+	}
 	if (state === "image") return "border-2 border-dotted border-input";
-	return state === "missing" ? "border-2 border-dashed border-warning" : "border border-input";
+	return node.entrypoint ? "border-3 border-primary" : "border border-input";
 }
 
 /** Width of `NODE_WIDTH`, height of `MIN_NODE_HEIGHT` at least. */
