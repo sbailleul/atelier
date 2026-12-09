@@ -1,6 +1,7 @@
 //! Parcours en largeur et assemblage du document (ADR 0003, 0005).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::num::NonZeroU32;
 use std::time::Instant;
 
 use time::OffsetDateTime;
@@ -12,7 +13,8 @@ use super::model::{
 };
 use super::{AnalysisError, Limits, Read, Reference, Source, Spec, Stop};
 
-/// Plafond des identités omises retenues, pour borner la mémoire (ADR 0003).
+/// Plafond des identités omises retenues, pour le document comme pour chaque nœud, afin de
+/// borner la mémoire (ADR 0003).
 const OMITTED_CAP: usize = 1_000;
 /// Occurrences gardées par lien, tronquées sans signalement (ADR 0005).
 const OCCURRENCE_CAP: usize = 20;
@@ -27,6 +29,7 @@ struct Slot {
     status: Option<Status>,
     resolved: Option<String>,
     name: Option<String>,
+    omitted_edges: Option<NonZeroU32>,
 }
 
 struct EdgeAcc {
@@ -94,6 +97,7 @@ impl<'a> Builder<'a> {
             status,
             resolved: None,
             name: None,
+            omitted_edges: None,
         });
         position
     }
@@ -138,6 +142,8 @@ impl<'a> Builder<'a> {
         // les occurrences d'une même cible gardent l'ordre du fichier.
         references.sort_by(|a, b| a.spec.sort_key().cmp(&b.spec.sort_key()));
         let depth = self.slots[from].depth + 1;
+        // Compté à part : le plafond global ne doit pas laisser un nœud incomplet sans marque.
+        let mut omitted_here = HashSet::new();
         for reference in references {
             let Reference {
                 spec,
@@ -145,16 +151,20 @@ impl<'a> Builder<'a> {
                 location,
                 assumed,
             } = reference;
-            match self.ensure_node(spec, depth) {
+            let omitted = match self.ensure_node(spec, depth) {
                 Ok(to) => self.add_edge(from, to, edge, location, assumed),
-                Err(to_id) => {
-                    let id = edge_id(&self.slots[from].id, &to_id, edge.as_str());
-                    insert_capped(&mut self.omitted_edges, id);
-                }
+                Err(to_id) => Some(edge_id(&self.slots[from].id, &to_id, edge.as_str())),
+            };
+            if let Some(id) = omitted {
+                insert_capped(&mut omitted_here, id.clone());
+                insert_capped(&mut self.omitted_edges, id);
             }
         }
+        // Un nœud n'est lu qu'une fois : toutes ses références arrivent ici.
+        self.slots[from].omitted_edges = NonZeroU32::new(count(omitted_here.len()));
     }
 
+    /// Ajoute ou complète le lien ; rend son `id` si la borne de liens le fait omettre.
     fn add_edge(
         &mut self,
         from: usize,
@@ -162,7 +172,7 @@ impl<'a> Builder<'a> {
         kind: EdgeKind,
         location: String,
         assumed: bool,
-    ) {
+    ) -> Option<String> {
         if let Some(&position) = self.edge_index.get(&(from, to, kind)) {
             let acc = &mut self.edges[position];
             acc.assumed &= assumed;
@@ -171,13 +181,12 @@ impl<'a> Builder<'a> {
             {
                 acc.occurrences.push(Occurrence { location });
             }
-            return;
+            return None;
         }
         if self.edges.len() >= self.limits.max_edges {
             self.causes.insert(TruncationCause::EdgeLimit);
             let id = edge_id(&self.slots[from].id, &self.slots[to].id, kind.as_str());
-            insert_capped(&mut self.omitted_edges, id);
-            return;
+            return Some(id);
         }
         self.edge_index.insert((from, to, kind), self.edges.len());
         self.edges.push(EdgeAcc {
@@ -187,6 +196,7 @@ impl<'a> Builder<'a> {
             assumed,
             occurrences: vec![Occurrence { location }],
         });
+        None
     }
 
     fn mark_stopped(&mut self, position: usize, stop: Stop) {
@@ -277,6 +287,7 @@ impl<'a> Builder<'a> {
                     status: slot
                         .status
                         .unwrap_or(Status::Failed(FailureReason::Unreadable)),
+                    omitted_edges: slot.omitted_edges,
                 }
             })
             .collect();
@@ -345,8 +356,9 @@ fn expired(deadline: Option<Instant>) -> bool {
 /// Analyse le dépôt de `source` et assemble le graphe.
 ///
 /// Une borne atteinte ou une référence en échec donne un graphe partiel, pas une erreur.
-/// Seuls l'absence de dépôt ou de workflow, et un quota ou un délai atteints avant tout
-/// contenu de workflow racine, sont des erreurs (ADR 0004, 0005).
+/// Sont des erreurs (ADR 0004, 0005) : un dépôt qui ne peut pas être ouvert (absent, refusé,
+/// réponse inattendue) ou sans workflow, un quota ou un délai atteints avant tout contenu de
+/// workflow racine, et des identifiants du service refusés, à tout moment.
 ///
 /// # Errors
 /// Voir [`AnalysisError`].
@@ -391,6 +403,7 @@ pub async fn analyze<S: Source>(
 
         let outcome = source.read(&builder.slots[position].spec).await;
         match outcome {
+            Read::Aborted => return Err(AnalysisError::Provider),
             Read::Analyzed {
                 resolved,
                 name,

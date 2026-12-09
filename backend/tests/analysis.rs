@@ -248,6 +248,15 @@ fn check_invariants(graph: &Graph) {
             .contains(&TruncationCause::QuotaExhausted)
     );
     assert!(graph.nodes.len() <= 300 && graph.edges.len() <= 1_000 && graph.issues.len() <= 100);
+    let omitting = graph
+        .truncation_causes
+        .iter()
+        .any(|c| matches!(c, TruncationCause::NodeLimit | TruncationCause::EdgeLimit));
+    for node in &graph.nodes {
+        if let Some(omitted) = node.omitted_edges {
+            assert!(omitting && node.status == Status::Analyzed && omitted.get() <= 1_000);
+        }
+    }
     for node in json["nodes"].as_array().unwrap() {
         assert_eq!(
             node["status"] != "analyzed",
@@ -514,18 +523,21 @@ async fn unreadable_missing_oversized_and_invalid_references_do_not_fail_the_gra
     let fake = Fake::new("a")
         .wf(
             "ci.yml",
-            "jobs:\n  a:\n    steps:\n      - uses: ${{ matrix.action }}\n      - uses: o/missing-ref@nope\n      - uses: o/gone@v1\n      - uses: o/bad@v1\n      - uses: o/big@v1\n      - uses: ../evil@v1\n  b:\n    uses: o/shared/.github/workflows/absent.yml@v1\n",
+            "jobs:\n  a:\n    steps:\n      - uses: ${{ matrix.action }}\n      - uses: o/missing-ref@nope\n      - uses: o/gone@v1\n      - uses: o/bad@v1\n      - uses: o/big@v1\n      - uses: ../evil@v1\n      - uses: o/old@v9\n  b:\n    uses: o/shared/.github/workflows/absent.yml@v1\n",
         )
         .wf("broken.yml", "jobs: [unclosed")
         .remote("o/gone", "v1", "README.md", "x")
         .remote("o/bad", "v1", "action.yml", "runs: [unclosed")
         .remote("o/big", "v1", "action.yml", "x")
         .large("o/big", "action.yml")
-        .remote("o/shared", "v1", "README.md", "x");
+        .remote("o/shared", "v1", "README.md", "x")
+        .remote("o/old", "v1", "action.yml", NODE_ACTION);
     let graph = run(&fake).await;
 
     let status = |name: &str| node(&graph, name).status;
-    use backend::graph::FailureReason::{FileTooLarge, InvalidReference, NotFound, ParseError};
+    use backend::graph::FailureReason::{
+        FileNotFound, FileTooLarge, InvalidReference, ParseError, RefNotFound,
+    };
     assert_eq!(
         status("${{ matrix.action }}"),
         Status::Failed(InvalidReference)
@@ -533,17 +545,22 @@ async fn unreadable_missing_oversized_and_invalid_references_do_not_fail_the_gra
     assert_eq!(status("../evil@v1"), Status::Failed(InvalidReference));
     assert_eq!(
         status("missing-ref"),
-        Status::Failed(NotFound),
-        "ref introuvable"
+        Status::Failed(backend::graph::FailureReason::RepositoryNotFound),
+        "dépôt inconnu"
     );
     assert_eq!(
         status("gone"),
-        Status::Failed(NotFound),
+        Status::Failed(FileNotFound),
         "action.yml absent"
     );
     assert_eq!(
+        status("old"),
+        Status::Failed(RefNotFound),
+        "ref introuvable"
+    );
+    assert_eq!(
         status("absent.yml"),
-        Status::Failed(NotFound),
+        Status::Failed(FileNotFound),
         "workflow introuvable"
     );
     assert_eq!(status("bad"), Status::Failed(ParseError));
@@ -559,7 +576,7 @@ async fn unreadable_missing_oversized_and_invalid_references_do_not_fail_the_gra
         !graph.truncated,
         "un échec de lecture n'est pas une troncature"
     );
-    assert_eq!(graph.summary.missing, 8);
+    assert_eq!(graph.summary.missing, 9);
     let failed = graph
         .nodes
         .iter()
@@ -652,6 +669,80 @@ async fn edge_limit_omits_extra_links_and_counts_them() {
     assert_eq!(graph.summary.omitted.edges, 2);
     assert_eq!(graph.summary.omitted.dependencies, 0);
     assert_eq!(graph.truncation_causes, [TruncationCause::EdgeLimit]);
+}
+
+fn omitted_edges(graph: &Graph) -> Vec<Option<u32>> {
+    graph
+        .nodes
+        .iter()
+        .map(|n| n.omitted_edges.map(std::num::NonZeroU32::get))
+        .collect()
+}
+
+#[tokio::test]
+async fn each_node_counts_its_own_links_omitted_by_the_node_or_edge_limit() {
+    // b/x est déclaré deux fois : un seul lien omis
+    let steps = "jobs:\n  j:\n    steps:\n      - uses: a/x@v1\n      - uses: b/x@v1\n      - uses: b/x@v1\n";
+    let fake = Fake::new("a")
+        .wf("a.yml", steps)
+        .wf("b.yml", "jobs:\n  j:\n    steps:\n      - uses: a/x@v1\n")
+        .wf("c.yml", "on: push\n")
+        .remote("a/x", "v1", "action.yml", NODE_ACTION);
+
+    // borne de nœuds : trois points d'entrée et a/x, b/x n'a pas de nœud
+    let limits = Limits {
+        max_nodes: 4,
+        ..Limits::default()
+    };
+    let graph = run_with(&fake, &limits).await.unwrap();
+    check_invariants(&graph);
+    assert_eq!(omitted_edges(&graph), [Some(1), None, None, None]);
+    assert_eq!(graph.summary.omitted.edges, 1);
+    let json = serde_json::to_value(&graph).unwrap();
+    assert_eq!(json["nodes"][0]["omittedEdges"], 1);
+    assert!(json["nodes"][1].get("omittedEdges").is_none());
+
+    // borne de liens : un seul lien gardé, tous les nœuds présents
+    let fake = fake.remote("b/x", "v1", "action.yml", NODE_ACTION);
+    let limits = Limits {
+        max_edges: 1,
+        ..Limits::default()
+    };
+    let graph = run_with(&fake, &limits).await.unwrap();
+    check_invariants(&graph);
+    assert_eq!(graph.edges.len(), 1);
+    assert_eq!(omitted_edges(&graph), [Some(1), Some(1), None, None, None]);
+    assert_eq!(graph.summary.omitted.edges, 2);
+
+    // sans borne atteinte, aucune marque
+    assert!(
+        run(&fake)
+            .await
+            .nodes
+            .iter()
+            .all(|n| n.omitted_edges.is_none())
+    );
+}
+
+#[tokio::test]
+async fn a_node_is_marked_even_past_the_global_cap_of_omitted_links() {
+    let uses = |prefix: &str, count: usize| {
+        let steps: String = (0..count)
+            .map(|i| format!("      - uses: {prefix}/x{i:04}@v1\n"))
+            .collect();
+        format!("jobs:\n  j:\n    steps:\n{steps}")
+    };
+    let fake = Fake::new("a")
+        .wf("a.yml", &uses("a", 1_005))
+        .wf("b.yml", &uses("b", 3));
+    let limits = Limits {
+        max_nodes: 2,
+        ..Limits::default()
+    };
+    let graph = run_with(&fake, &limits).await.unwrap();
+    check_invariants(&graph);
+    assert_eq!(graph.summary.omitted.edges, 1_000);
+    assert_eq!(omitted_edges(&graph), [Some(1_000), Some(3)]);
 }
 
 #[tokio::test]
