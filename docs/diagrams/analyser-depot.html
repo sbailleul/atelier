@@ -36,7 +36,9 @@
     <option value="nominal">Nominal</option>
     <option value="cached">Rechargement : réponse en cache</option>
     <option value="error">Erreur : quota GitHub atteint</option>
-    <option value="partial">Dégradé : référence introuvable</option>
+    <option value="partial">Dégradé : dépôt référencé inaccessible</option>
+    <option value="missingRef">Dégradé : ref ou fichier introuvable</option>
+    <option value="denied">Erreur : accès refusé par GitHub</option>
     <option value="quota">Dégradé : quota atteint en cours d'analyse</option>
   </select></label>
   <button id="play" type="button">Lecture</button>
@@ -90,16 +92,34 @@ const scenarios = {
     [3, 4, "GET dépôt", "Première requête vers GitHub."],
     [4, 3, "403, reste 0", "Quota épuisé. Plus aucun appel avant l'échéance annoncée.", true],
     [3, 2, "quota épuisé", "Aucun workflow racine reçu : pas de graphe partiel possible. L'analyse admise a consommé un jeton de débit.", true],
-    [2, 1, "503 + Retry-After", "code : provider_quota_exhausted, Retry-After en secondes (60 au moins). Un dépôt introuvable (404) ou sans workflow (422) suit le même chemin d'erreur explicite.", true],
+    [2, 1, "503 + Retry-After", "code : provider_quota_exhausted, Retry-After en secondes (60 au moins). Un dépôt inaccessible (404) ou sans workflow (422) suit le même chemin d'erreur explicite.", true],
     [1, 0, "message clair", "La fonction serveur du front transmet statut, code et retryAfter au navigateur : le visiteur voit l'heure de reprise. Aucune relance automatique.", true],
   ],
   partial: [...start, ...root,
-    [3, 4, "GET référence", "Lecture d'une action ou d'un workflow d'un autre dépôt public."],
-    [4, 3, "404", "La référence est introuvable (ou privée).", true],
-    [3, 3, "nœud failed", "Le nœud est marqué failed, reason not_found, et compté dans summary.missing ; le parcours continue.", true],
+    [3, 4, "GET dépôt", "Une référence vise un autre dépôt : sa visibilité est vérifiée avant toute lecture."],
+    [4, 3, "404", "Dépôt inexistant, privé ou interne : même réponse, et aucune autre requête.", true],
+    [3, 3, "nœud failed", "Le nœud est marqué failed, reason repository_not_found, et compté dans summary.missing ; le parcours continue.", true],
     [3, 2, "graphe + issues", "Le reste du graphe est complet ; truncated reste faux."],
     [2, 1, "200 Graph", "Le graphe n'échoue pas à cause d'une référence."],
     [1, 0, "graphe + alerte", "La référence en échec est visible."],
+  ],
+  missingRef: [...start, ...root,
+    [3, 4, "GET dépôt", "Deux références visent un autre dépôt."],
+    [4, 3, "public", "La visibilité publique est constatée : la cause d'un échec peut être précisée."],
+    [3, 4, "GET tag, branche", "La première ref est cherchée comme tag puis comme branche."],
+    [4, 3, "absente", "Ni l'un ni l'autre : nœud failed, reason ref_not_found.", true],
+    [3, 4, "GET fichier", "La seconde ref est résolue : lecture du workflow, ou d'action.yml puis action.yaml."],
+    [4, 3, "404", "Fichier absent à ce commit : nœud failed, reason file_not_found. Aucune requête de plus qu'auparavant.", true],
+    [3, 2, "graphe + issues", "Le parcours continue ; truncated reste faux."],
+    [2, 1, "200 Graph", "Chaque nœud porte sa cause."],
+    [1, 0, "graphe + alerte", "La cause de chaque référence en échec est visible."],
+  ],
+  denied: [...start,
+    [3, 4, "GET dépôt", "Première requête vers GitHub."],
+    [4, 3, "403 hors quota", "Refus sans aucun indice de limite de débit : ce n'est pas un quota.", true],
+    [3, 2, "accès refusé", "Dépôt analysé : pas de graphe. Sur une référence, le nœud serait failed, reason access_denied, et le parcours continuerait.", true],
+    [2, 1, "502", "code : provider_access_denied. Un 401 (jeton du service) donne provider_error, jamais une cause de nœud.", true],
+    [1, 0, "message clair", "Le message ne dit ni que le dépôt existe, ni qu'il est privé.", true],
   ],
 };
 const svg = document.getElementById("diagram");

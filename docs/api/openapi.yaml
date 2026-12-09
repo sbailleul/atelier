@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.6.1
+  version: 0.7.0
   description: |
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
@@ -63,7 +63,9 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
-          description: "`repository_not_found` : dépôt inexistant ou privé"
+          description: |
+            `repository_not_found` : dépôt inaccessible. Un dépôt privé, interne ou
+            inexistant reçoit exactement la même réponse (ADR 0004).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -85,7 +87,11 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "502":
-          description: "`provider_error` : réponse inattendue ou refus de GitHub"
+          description: |
+            `provider_access_denied` : GitHub refuse la lecture du dépôt analysé, de sa
+            branche par défaut ou de sa liste de workflows (`403` hors quota).
+            `provider_error` : réponse inattendue de GitHub, ou jeton du service refusé
+            (`401`, qui ne dit rien du dépôt et interrompt l'analyse à tout moment).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -168,7 +174,8 @@ components:
           description: |
             Aucun lien orphelin : `from` et `to` désignent toujours un nœud de `nodes`.
             Un lien dont une extrémité n'a pas de nœud (borne de nœuds) ou qui dépasse
-            1 000 est omis et compté dans `summary.omitted.edges`. Trié par position
+            1 000 est omis, compté dans `summary.omitted.edges` et signalé sur son
+            nœud d'origine (`Node.omittedEdges`). Trié par position
             de `from` puis de `to` dans `nodes`.
           items: { $ref: "#/components/schemas/Edge" }
         issues:
@@ -263,12 +270,27 @@ components:
           type: string
           description: |
             Cause du statut. Toujours présent si `status` n'est pas `analyzed`,
-            absent sinon. Liste ouverte.
-            Avec `failed` : `invalid_reference`, `not_found` (inexistant ou privé),
+            absent sinon. Liste ouverte : un client affiche une valeur inconnue avec
+            un texte générique.
+            Avec `failed` : `invalid_reference` ; `repository_not_found` (dépôt
+            inaccessible : inexistant, privé ou interne, sans distinction) ;
+            `ref_not_found` (dépôt public, `@ref` introuvable) ; `file_not_found`
+            (dépôt public et commit trouvé, fichier absent : le workflow, ou
+            `action.yml` et `action.yaml`) ; `access_denied` (GitHub refuse la
+            lecture, `403` hors quota ; ne dit pas si le dépôt existe) ;
             `unreadable`, `parse_error`, `file_too_large`.
             Avec `not_analyzed` : `depth_limit`, `request_limit`, `timeout`,
             `quota_exhausted`, `not_followed` (image de conteneur, jamais lue par
             conception : ce n'est pas un manque).
+        omittedEdges:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: |
+            Liens sortants uniques de ce nœud absents de `edges`, à cause de la
+            borne de nœuds (la cible n'a pas de nœud) ou de liens. Présent seulement
+            s'il y en a, donc sur un nœud `analyzed` ; absent sinon. 1000 signifie
+            « 1000 ou plus ». Exact même quand `summary.omitted.edges` est plafonné.
     Version:
       type: object
       properties:
@@ -305,7 +327,8 @@ components:
         code:
           type: string
           description: |
-            Liste ouverte : `invalid_reference`, `not_found`, `unreadable`, `parse_error`,
+            Liste ouverte : `invalid_reference`, `repository_not_found`, `ref_not_found`,
+            `file_not_found`, `access_denied`, `unreadable`, `parse_error`,
             `file_too_large`, `depth_limit`, `node_limit`, `edge_limit`, `request_limit`,
             `entrypoint_limit`, `issue_limit`, `timeout`, `quota_exhausted`.
         nodeId: { type: string, description: Nœud concerné, s'il y en a un }
@@ -328,6 +351,7 @@ components:
             - no_workflows
             - rate_limited
             - provider_error
+            - provider_access_denied
             - provider_quota_exhausted
             - busy
             - analysis_timeout
