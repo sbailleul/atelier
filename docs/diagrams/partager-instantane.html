@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas d'usage : partager un instantané du graphe</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1b1f24; --muted:#6b7280; --box:#f3f4f6; --line:#c9ced6; --ok:#1d4ed8; --ko:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --fg:#e6e8eb; --muted:#9aa3ad; --box:#1c2128; --line:#3a424d; --ok:#7aa2ff; --ko:#ff8a80; } }
+  body { margin:0 auto; max-width:60rem; padding:1rem; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+  h1 { font-size:1.3rem; }
+  .bar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+  button, select { font:inherit; padding:.3rem .8rem; border:1px solid var(--line); border-radius:.4rem; background:var(--box); color:var(--fg); cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .scroll { overflow-x:auto; }
+  svg { width:100%; min-width:40rem; height:auto; }
+  svg text { fill:var(--fg); font:14px system-ui, sans-serif; text-anchor:middle; }
+  .actor { fill:var(--box); stroke:var(--line); }
+  .life { stroke:var(--line); stroke-dasharray:4 4; }
+  .msg { color:var(--ok); opacity:.7; }
+  .msg.current text { font-weight:700; }
+  .msg.err { color:var(--ko); }
+  .msg.current { opacity:1; }
+  .msg path { stroke:currentColor; stroke-width:2; fill:none; }
+  .msg text { fill:currentColor; }
+  .msg.current path.line { stroke-dasharray:1; animation:draw .7s ease-out; }
+  @keyframes draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+  @media (prefers-reduced-motion: reduce) { .msg.current path.line { animation:none; stroke-dasharray:none; } }
+  #caption { min-height:4.5em; padding:.5rem .8rem; border-left:4px solid var(--line); }
+</style>
+</head>
+<body>
+<h1>Partager un instantané du graphe (issue #10)</h1>
+<div class="bar">
+  <label>Scénario <select id="scenario">
+    <option value="create">Nominal : créer le lien</option>
+    <option value="read">Nominal : ouvrir le lien</option>
+    <option value="expired">Erreur : analyse trop ancienne</option>
+    <option value="full">Erreur : stockage plein ou débit atteint</option>
+    <option value="gone">Erreur : lien expiré ou inconnu</option>
+  </select></label>
+  <button id="play" type="button">Lecture</button>
+  <button id="pause" type="button">Pause</button>
+  <button id="next" type="button">Étape suivante</button>
+  <button id="reset" type="button">Début</button>
+  <span id="count"></span>
+</div>
+<p id="caption" aria-live="polite"></p>
+<div class="scroll"><svg id="diagram" role="img" aria-label="Diagramme de séquence ; chaque étape est décrite dans la légende"></svg></div>
+<noscript>Ce diagramme nécessite JavaScript.</noscript>
+<script>
+const actors = ["Visiteur", "Front (serveur)", "API Rust", "Réserve (mémoire)", "Dossier (disque)"];
+const X = [80, 270, 460, 650, 840];
+// [de, vers, libellé, légende, erreur ?]
+const analysed = [
+  [2, 3, "graphe + analysisId", "À la fin d'une analyse, le back garde le document une heure et glisse un analysisId aléatoire dans la réponse."],
+  [2, 0, "200 Graph", "Le résultat s'affiche. Sans analysisId, il n'est pas partageable."],
+];
+const ask = [
+  [0, 1, "Partager", "Le visiteur demande le lien. Le navigateur n'envoie que l'analysisId, jamais le graphe."],
+  [1, 2, "POST /api/snapshots", "Le serveur du front appelle l'API et transmet l'adresse du visiteur dans X-Client-IP."],
+];
+const open = [
+  [0, 1, "/s/<id>", "Le destinataire ouvre le lien, sans compte. La page, sans langue dans son adresse, s'affiche dans la sienne."],
+  [0, 1, "lire (navigateur)", "La lecture est demandée par le navigateur une fois la page chargée : un robot sans JavaScript ne prolonge rien."],
+  [1, 2, "GET /api/snapshots/{id}", "La forme de l'identifiant est vérifiée avant tout accès au disque."],
+  [2, 4, "lire <id>.json", "Le fichier est cherché par son seul identifiant."],
+];
+const scenarios = {
+  create: [...analysed, ...ask,
+    [2, 3, "document ?", "Le back retrouve le document qu'il a produit. Aucun lien n'existe encore pour cette analyse."],
+    [2, 2, "débit, place", "Un jeton du compteur de création est pris, puis le volume total et le nombre sont vérifiés."],
+    [2, 4, "écrire <id>.json", "Identifiant de 128 bits aléatoires. Fichier temporaire puis renommage ; le fichier ne sera jamais réécrit."],
+    [2, 1, "201 id, expiresAt", "Un nouveau partage de la même analyse rendrait ce même lien, en 200."],
+    [1, 0, "lien /s/<id>", "Le lien est affiché ; un bouton Copier le place dans le presse-papiers."],
+  ],
+  read: [...open,
+    [4, 2, "enveloppe", "formatVersion, createdAt, graph."],
+    [2, 4, "date = maintenant", "La consultation repousse l'échéance (90 jours proposés, à valider)."],
+    [2, 1, "200 Snapshot", "Le graphe est renvoyé tel qu'il a été écrit, sans aucun appel à GitHub."],
+    [1, 0, "graphe affiché", "Mêmes nœuds et mêmes liens ; la disposition peut différer."],
+  ],
+  expired: [...analysed, ...ask,
+    [2, 3, "document ?", "Plus d'une heure, éviction ou redémarrage du back."],
+    [3, 2, "absent", "Le back n'a plus le document et n'en accepte aucun du client.", true],
+    [2, 1, "404", "code : analysis_expired. Aucun jeton de débit consommé.", true],
+    [1, 0, "relancer l'analyse", "Le visiteur est invité à relancer l'analyse, qui peut donner un autre graphe.", true],
+  ],
+  full: [...analysed, ...ask,
+    [2, 2, "débit atteint ?", "Au-delà de 10 liens par heure (rafale de 3) : 429 rate_limited avec Retry-After.", true],
+    [2, 4, "place ?", "Volume total (1 Gio) ou nombre (10 000) atteint : aucun ancien lien n'est évincé.", true],
+    [2, 1, "503", "code : snapshot_storage_full, sans Retry-After. Les liens existants restent lisibles.", true],
+    [1, 0, "message clair", "Le résultat reste affiché ; seul le partage échoue.", true],
+  ],
+  gone: [...open,
+    [4, 2, "absent ou échu", "Jamais créé, retiré, ou non consulté depuis plus que la durée de conservation (le fichier échu est alors supprimé).", true],
+    [2, 1, "404", "code : snapshot_not_found, sans distinguer les cas.", true],
+    [1, 0, "lien introuvable", "Le message propose d'analyser un dépôt.", true],
+  ],
+};
+const svg = document.getElementById("diagram");
+const caption = document.getElementById("caption");
+const el = (tag, attrs, parent, text) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+};
+let steps = [], index = 0, timer = null;
+function draw() {
+  const height = 80 + steps.length * 46;
+  svg.setAttribute("viewBox", `0 0 920 ${height}`);
+  svg.replaceChildren();
+  actors.forEach((name, i) => {
+    el("line", { class: "life", x1: X[i], y1: 44, x2: X[i], y2: height }, svg);
+    el("rect", { class: "actor", x: X[i] - 75, y: 8, width: 150, height: 36, rx: 6 }, svg);
+    el("text", { x: X[i], y: 31 }, svg, name);
+  });
+  steps.slice(0, index).forEach(([from, to, label, , isError], i) => {
+    const y = 80 + i * 46;
+    const group = el("g", { class: "msg" + (isError ? " err" : "") + (i === index - 1 ? " current" : "") }, svg);
+    const a = X[from], b = X[to];
+    const self = from === to;
+    const dir = self ? -1 : Math.sign(b - a);
+    el("path", { class: "line", pathLength: 1, d: self ? `M${a} ${y - 8} h30 v16 h-30` : `M${a} ${y} H${b}` }, group);
+    const tipY = self ? y + 8 : y;
+    el("path", { d: `M${b - dir * 9} ${tipY - 5} L${b} ${tipY} L${b - dir * 9} ${tipY + 5}` }, group);
+    const text = el("text", { x: self ? a + 38 : (a + b) / 2, y: self ? y + 4 : y - 7 }, group, `${i + 1}. ${label}`);
+    if (self) text.style.textAnchor = "start";
+  });
+  caption.textContent = index ? `Étape ${index}. ${steps[index - 1][3]}` : "Appuyez sur Lecture ou Étape suivante.";
+  document.getElementById("count").textContent = `${index} / ${steps.length}`;
+  document.getElementById("next").disabled = index === steps.length;
+  document.getElementById("pause").disabled = !timer;
+}
+function pause() { clearInterval(timer); timer = null; draw(); }
+function next() {
+  if (index < steps.length) index++;
+  if (index === steps.length) { clearInterval(timer); timer = null; }
+  draw();
+}
+function play() {
+  if (timer) return;
+  if (index === steps.length) index = 0;
+  timer = setInterval(next, 2200);
+  next();
+}
+function load(name) {
+  steps = scenarios[name];
+  index = 0;
+  pause();
+}
+document.getElementById("play").onclick = play;
+document.getElementById("pause").onclick = pause;
+document.getElementById("next").onclick = () => { clearInterval(timer); timer = null; next(); };
+document.getElementById("reset").onclick = () => { index = 0; pause(); };
+const select = document.getElementById("scenario");
+select.onchange = () => load(select.value);
+// aucun démarrage automatique ; #<scénario> ou #<scénario>-<étape> ouvre un état précis
+const [wanted, step] = location.hash.slice(1).split("-");
+if (scenarios[wanted]) select.value = wanted;
+load(select.value);
+if (step) { index = Math.min(Number(step) || 0, steps.length); draw(); }
+</script>
+</body>
+</html>

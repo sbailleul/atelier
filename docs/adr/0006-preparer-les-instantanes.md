@@ -1,5 +1,7 @@
 # 0006 — Préparer les instantanés partageables
 
+Suite : l'[ADR 0009](0009-instantanes-partageables.md) tranche les points laissés ouverts ici.
+
 ## Contexte
 L'issue #10 demandera un lien qui réaffiche le même graphe, sans compte, non modifiable. La durée de conservation est une question ouverte. Rien n'est stocké durablement dans l'issue #8.
 
