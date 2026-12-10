@@ -250,4 +250,3 @@ Partage :
 - Variantes `creating`, `copied`, `copyFailed`, `error`, `limited`, `stale`, `full` montrées dans le composant, pas dans un écran. La phrase du résultat partiel avant création n'est pas maquettée.
 - Aucun essai sur appareil réel (presse-papiers, champ en lecture seule sur iOS, `mailto:`), ni avec un lecteur d'écran ou des utilisateurs. Textes anglais non relus par un anglophone.
 - La hauteur ajoutée à 360 px (environ 30 px replié) vient de la maquette, non de l'application.
-- L'avis du chef de projet sur la PR #61 n'a pas été lu : seule la demande de réduire le bloc sur mobile est traitée.
