@@ -49,7 +49,7 @@ const GraphCanvas = lazy(loadCanvas);
 
 const FRAME =
 	"relative h-[min(70vh,30rem)] min-h-90 overflow-hidden rounded-lg border border-input bg-background";
-const CONTROL = "min-h-12 min-w-12 flex-1 rounded-md border border-input px-3 hover:bg-muted";
+const CONTROL = "min-h-12 flex-1 rounded-md border border-input px-3 hover:bg-muted";
 
 type Layout = { signature: string; positions?: Positions };
 
@@ -312,7 +312,8 @@ export function GraphPanel(props: GraphPanelProps) {
 								type="button"
 								aria-label={name}
 								onClick={() => canvas.current && run(canvas.current)}
-								className={CONTROL}
+								// Arrows have a separate name. A text is never narrower than itself on one line.
+								className={`${CONTROL} ${name ? "min-w-12" : "min-w-max"}`}
 							>
 								{text}
 							</button>
