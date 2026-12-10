@@ -1,7 +1,14 @@
 /** What a node of the graph writes and how it is named, from the same facts as the list. */
 import type { AnalysisNode } from "../analysis/contract.ts";
 import type { AnalysisIndex } from "../analysis/dependency-tree.ts";
-import { nodeState, nodeType, reference, shortStatus } from "../analysis/node-facts.ts";
+import {
+	type Mark,
+	nodeMark,
+	nodeState,
+	nodeType,
+	reference,
+	shortStatus,
+} from "../analysis/node-facts.ts";
 import type { Messages } from "../i18n/en.ts";
 
 export type NodeText = {
@@ -11,14 +18,17 @@ export type NodeText = {
 	/** File of an entry point; repository and version of a dependency. */
 	place?: string;
 	status?: string;
+	/** The shape drawn on the corner of the card. */
+	mark?: Mark;
 	cycle?: string;
 	/** The accessible name: everything the frame tells about the node. */
 	label: string;
 };
 
-function state(t: Messages, node: AnalysisNode) {
+/** The state of a node, as said in its accessible name and when it is selected. */
+export function stateText(t: Messages, node: AnalysisNode) {
 	const facts = nodeState(node);
-	if (facts.kind === "analyzed") return t.stateAnalyzed;
+	if (facts.kind === "analyzed") return facts.omitted ? t.stateOmitted : t.stateAnalyzed;
 	return facts.kind === "image" ? t.stateImage : t.stateNotAnalyzed(t.causes[facts.cause]);
 }
 
@@ -46,7 +56,7 @@ export function nodeText(
 		...(entrypoint && node.path && node.path !== node.name ? [node.path] : []),
 		...(requested ? [t.nodeVersion(requested)] : []),
 		entrypoint ? t.nodeEntryPoint : t.calledByNodes(index.callers(node.id).length),
-		state(t, node),
+		stateText(t, node),
 		...(self ? [t.cycleSelf] : index.inCycle(node.id) ? [t.partOfCycle] : []),
 	];
 	const repository = namespace && [namespace, requested && `@${requested}`].filter(Boolean);
@@ -55,6 +65,7 @@ export function nodeText(
 		name: node.name,
 		place: entrypoint ? node.path : repository ? repository.join(" ") : undefined,
 		status: status && t.statuses[status],
+		mark: nodeMark(node),
 		cycle: self ? t.cycleSelf : undefined,
 		label: parts.join(", "),
 	};

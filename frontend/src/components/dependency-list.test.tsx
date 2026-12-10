@@ -11,7 +11,7 @@ import { fr } from "../i18n/fr.ts";
 import type { Locale } from "../i18n/locale.ts";
 import { DependencyList } from "./dependency-list.tsx";
 import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
-import { partialSentences } from "./partial-warning.tsx";
+import { partialContent } from "./partial-warning.tsx";
 
 const markup = (locale: Locale, node: ReactNode) =>
 	renderToStaticMarkup(
@@ -88,9 +88,9 @@ describe("the detail of a node", () => {
 	test("writes the cause in full and refuses an unexpected address", () => {
 		const html = detail("gone");
 		expect(text(html)).toContain(
-			"Not analyzed: not found (the repository does not exist or is private).",
+			"Not analyzed: repository not accessible (it does not exist or is private).",
 		);
-		expect(text(html)).toContain("Calls: none");
+		expect(text(html)).toContain("Calls: unknown");
 		expect(html).not.toContain("<a ");
 		expect(html).not.toContain("javascript:");
 	});
@@ -107,7 +107,7 @@ describe("the detail of a node", () => {
 });
 
 const of = (causes: string[], missing: number, quotaResetAt?: string, locale: Locale = "en") =>
-	partialSentences(
+	partialContent(
 		locale === "en" ? en : fr,
 		locale,
 		analysisOf("o/r", {
@@ -123,39 +123,32 @@ describe("the sentences of a partial result", () => {
 	const at = new Date(2026, 11, 5, 15, 30, 20).toISOString();
 
 	test("references that failed, without truncation", () => {
-		expect(of([], 1)).toEqual([
+		expect(of([], 1).count).toBe(
 			"1 item could not be analyzed. If it has a node, it is marked in the graph and in the list.",
-		]);
-		expect(of([], 2, undefined, "fr")).toEqual([
+		);
+		expect(of([], 2, undefined, "fr").count).toBe(
 			"2 éléments n'ont pas pu être analysés. Ceux qui ont un nœud sont signalés dans le graphe et la liste.",
-		]);
+		);
 	});
 
 	test("the quota, with the time rounded up to the minute", () => {
-		expect(of(["quota_exhausted"], 2, at, "fr")).toEqual([
-			"Le quota GitHub a été atteint pendant l'analyse.",
-			"2 éléments n'ont pas été analysés et d'autres peuvent manquer.",
-			"Nouvelle analyse possible après 15:31.",
-		]);
+		expect(of(["quota_exhausted"], 2, at, "fr")).toEqual({
+			count: "2 éléments n'ont pas été analysés et d'autres peuvent manquer.",
+			lines: ["Quota GitHub atteint"],
+			retry: "Nouvelle analyse possible après 15:31.",
+		});
 	});
 
 	test("the date comes with the time on another day", () => {
 		const tomorrow = new Date(2026, 11, 6, 0, 10).toISOString();
-		expect(of(["quota_exhausted"], 0, tomorrow).at(-1)).toContain("Dec 6, 2026");
+		expect(of(["quota_exhausted"], 0, tomorrow).retry).toContain("Dec 6, 2026");
 	});
 
 	test("another bound, even an unknown one, never says nor dates the quota", () => {
-		expect(of(["brand_new_limit"], 0, at)).toEqual([
-			"An analysis limit was reached.",
-			"Some references may be missing.",
-		]);
-	});
-
-	test("both causes, in the order of the hand-off", () => {
-		expect(of(["timeout", "quota_exhausted"], 1, at).slice(0, 3)).toEqual([
-			"The GitHub quota was reached during the analysis.",
-			"An analysis limit was reached.",
-			"1 item was not analyzed and others may be missing.",
-		]);
+		expect(of(["brand_new_limit"], 0, at)).toEqual({
+			count: "Some references may be missing.",
+			lines: ["Another analysis limit reached"],
+			retry: undefined,
+		});
 	});
 });

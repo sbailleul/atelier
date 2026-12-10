@@ -48,6 +48,7 @@ test.each([
 	[{ status: 418, code: "brand_new" }, "internal_error"],
 	[{ status: 400, code: "invalid_repository_url" }, "internal_error"],
 	[{ status: 404, code: "repository_not_found" }, "repository_not_found"],
+	[{ status: 502, code: "provider_access_denied" }, "provider_access_denied"],
 	[{ status: 503, code: "busy" }, "busy"],
 ] as const)("the failure %o shows %s", (failure, kind) => {
 	expect(errorKind(failure)).toBe(kind);
@@ -64,7 +65,9 @@ test.each([
 	["busy", undefined, "Réessayez dans quelques instants.", "Réessayer"],
 	["analysis_timeout", undefined, "après 30 secondes", "Réessayer"],
 	["provider_error", undefined, "Le dépôt n'a pas pu être lu.", "Réessayer"],
-	["repository_not_found", undefined, "Impossible de trouver o/r", "Analyser"],
+	["repository_not_found", undefined, "Impossible de lire o/r", "Analyser"],
+	["repository_not_found", undefined, "Ce dépôt est inexistant ou privé.", "Analyser"],
+	["provider_access_denied", undefined, "GitHub a refusé l'accès à o/r", "Analyser"],
 	["internal_error", undefined, "Le service a rencontré une erreur.", "Réessayer"],
 	["no_response", undefined, "Le service n'a pas répondu.", "Réessayer"],
 	["invalid_request", undefined, "Rechargez la page, puis réessayez.", "Recharger la page"],
@@ -87,6 +90,19 @@ test.each([
 	expect(html.match(/<h1/g)).toHaveLength(1);
 	const title = /<h1[^>]*>([^<]*)</.exec(html)![1];
 	expect(html).toContain(`<title>${title} · atelier</title>`);
+});
+
+test.each([
+	["fr", "Accès refusé", "Vérifiez l'adresse ou analysez un autre dépôt."],
+	["en", "Access denied", "Check the address or analyze another repository."],
+] as const)("a denied access gives no reason, in %s", (locale, title, advice) => {
+	const html = render(
+		locale,
+		<FailurePage kind="provider_access_denied" repo="o/r" initialUrl="" onSubmit={nothing} />,
+	);
+	expect(html).toContain(`>${title}</h1>`);
+	expect(html).toContain(advice);
+	expect(html).not.toMatch(/inexistant|privé|does not exist|private/);
 });
 
 test("without workflows, offers another repository and nothing to send again", () => {

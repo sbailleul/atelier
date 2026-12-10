@@ -33,9 +33,9 @@ test("lists each workflow with its nested dependencies", async ({ page }) => {
 	await expect(third).toContainText("./.github/actions/setup");
 	await expect(third).toContainText("Cycle : déjà présent plus haut");
 	await expect(ci).toContainText("example-org/shared/gone@v1");
-	await expect(ci).toContainText("Introuvable");
+	await expect(ci).toContainText("Dépôt inaccessible");
 	await expect(ci).toContainText("Illisible");
-	await expect(ci).toContainText("Non analysé : limite atteinte");
+	await expect(ci).toContainText("Non analysé : profondeur maximale");
 	expect(messages).toEqual([]);
 });
 
@@ -104,14 +104,14 @@ test("opens one detail at a time and keeps it in the other language", async ({ p
 	await button(page, "example-org/shared/gone@v1").click();
 	await expect(detail(page, "example-org/shared/broken@v1")).toHaveCount(0);
 	const gone = detail(page, "example-org/shared/gone@v1");
-	await expect(gone).toContainText("Non analysé : introuvable (dépôt inexistant ou privé).");
+	await expect(gone).toContainText("Non analysé : dépôt inaccessible (inexistant ou privé).");
 	// Its address is not a page of GitHub.
 	await expect(gone.getByRole("link")).toHaveCount(0);
 
 	await groups(page).nth(1).locator("summary").click();
 	await chooseLanguage(page, "English");
 	await expect(page.getByRole("group", { name: /^Node details/ })).toContainText(
-		"Not analyzed: not found",
+		"Not analyzed: repository not accessible",
 	);
 	await expect(groups(page).nth(1)).not.toHaveAttribute("open");
 	await expectBackCalls(request, repo, 1);
@@ -124,10 +124,12 @@ test("says why a result is partial, when to retry, and that links are missing", 
 	await openResult(page, "cut");
 	const main = page.getByRole("main");
 	await expect(page.getByRole("heading", { name: "Résultat partiel" })).toBeVisible();
-	await expect(main).toContainText("Le quota GitHub a été atteint pendant l'analyse.");
-	await expect(main).toContainText("Une limite d'analyse a été atteinte.");
+	await expect(
+		main.getByRole("listitem").filter({ hasText: /^Quota GitHub atteint$/ }),
+	).toHaveCount(1);
+	await expect(main).toContainText(/Omis, sans nœud : au moins 1\s001 éléments/);
 	await expect(main).toContainText(
-		/1\s206 éléments n'ont pas été analysés et d'autres peuvent manquer\./,
+		/1\s006 éléments n'ont pas été analysés et d'autres peuvent manquer\./,
 	);
 	await expect(main).toContainText("Nouvelle analyse possible après 16:31.");
 	await expect(main).toContainText("2 workflows affichés sur 3");
@@ -138,7 +140,7 @@ test("says why a result is partial, when to retry, and that links are missing", 
 	);
 	await chooseLanguage(page, "English");
 	await expect(main).toContainText(/You can run a new analysis after 4:31\sPM\./);
-	await expect(main).toContainText("1,206 items were not analyzed");
+	await expect(main).toContainText("1,006 items were not analyzed");
 	expect(messages).toEqual([]);
 });
 

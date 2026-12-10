@@ -4,7 +4,12 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import { analysisOf, graphAnalysisOf, listedAnalysisOf } from "../src/analysis/fixtures.ts";
+import {
+	analysisOf,
+	graphAnalysisOf,
+	limitedAnalysisOf,
+	listedAnalysisOf,
+} from "../src/analysis/fixtures.ts";
 import { denseGraph, layeredGraph, smallGraph } from "../src/graph/synthetic-graph.ts";
 
 export const FAKE_PORT = 4599;
@@ -21,6 +26,7 @@ const API_TEXTS = { title: "Upstream title", detail: "upstream secret detail" };
 
 const problems: Record<string, [status: number, code: string, retryAfter?: number]> = {
 	missing: [404, "repository_not_found"],
+	denied: [502, "provider_access_denied"],
 	empty: [422, "no_workflows"],
 	"rate-limited": [429, "rate_limited", 360],
 	"rate-bare": [429, "rate_limited"],
@@ -57,10 +63,12 @@ function analyze(repo: string, response: ServerResponse) {
 		response.socket?.destroy();
 	} else if (owner === "listed") {
 		send(response, 200, listedAnalysisOf(repo));
+	} else if (owner === "limited") {
+		send(response, 200, limitedAnalysisOf(repo));
 	} else if (owner === "cut") {
 		// Cut by the quota and by a bound, with omitted links.
 		const { summary } = listedAnalysisOf(repo);
-		const omitted = { entrypoints: 1, dependencies: 1200, edges: 3 };
+		const omitted = { entrypoints: 1, dependencies: 1000, edges: 3 };
 		send(
 			response,
 			200,
@@ -68,7 +76,7 @@ function analyze(repo: string, response: ServerResponse) {
 				truncated: true,
 				truncationCauses: ["quota_exhausted", "node_limit"],
 				quotaResetAt: "2026-12-05T15:30:20Z",
-				summary: { ...summary, missing: 1206, omitted },
+				summary: { ...summary, missing: 1006, omitted },
 			}),
 		);
 	} else if (owner === "partial") {

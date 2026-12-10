@@ -8,21 +8,14 @@ import {
 	nodeState,
 	nodeType,
 } from "../analysis/node-facts.ts";
+import { stateText } from "../graph/node-text.ts";
 import { useI18n } from "../i18n/context.tsx";
 import type { Messages } from "../i18n/en.ts";
 import { LINK, Untranslated } from "./ui.tsx";
 
 /** What the selection of a node announces. */
-export function selectionAnnouncement(t: Messages, node: AnalysisNode, repo: string) {
-	const state = nodeState(node);
-	const text =
-		state.kind === "analyzed"
-			? t.stateAnalyzed
-			: state.kind === "image"
-				? t.stateImage
-				: t.stateNotAnalyzed(t.causes[state.cause]);
-	return t.announceSelected(label(node, repo), text);
-}
+export const selectionAnnouncement = (t: Messages, node: AnalysisNode, repo: string) =>
+	t.announceSelected(label(node, repo), stateText(t, node));
 
 function stateSentence(t: Messages, node: AnalysisNode) {
 	const state = nodeState(node);
@@ -31,13 +24,21 @@ function stateSentence(t: Messages, node: AnalysisNode) {
 	return t.notAnalyzedSentence(t.causes[state.cause]);
 }
 
-function Relation({ title, links, repo }: { title: string; links: Link[]; repo: string }) {
+type RelationProps = {
+	title: string;
+	links: Link[];
+	repo: string;
+	/** Said instead of the list when it is empty. */
+	empty: string;
+};
+
+function Relation({ title, links, repo, empty }: RelationProps) {
 	const { t } = useI18n();
 	return (
 		<div>
 			<dt className="font-semibold">{title}</dt>
 			{links.length === 0 ? (
-				<dd>{t.noRelation}</dd>
+				<dd>{empty}</dd>
 			) : (
 				<dd>
 					<ul>
@@ -76,6 +77,11 @@ export function NodeDetail(props: NodeDetailProps) {
 	const requested = node.version?.requested;
 	const url = githubUrl(node.url);
 	const origin = node.entrypoint ? undefined : nodeOrigin(node, repo);
+	const state = nodeState(node);
+	const omitted = state.kind === "analyzed" && state.omitted;
+	// An empty list is only "none" when everything it could hold is known and shown.
+	const noCallee =
+		state.kind === "missing" ? t.unknownRelation : omitted ? t.noneShown : t.noRelation;
 	return (
 		<div
 			id={id}
@@ -99,9 +105,15 @@ export function NodeDetail(props: NodeDetailProps) {
 			<p>{stateSentence(t, node)}</p>
 			{index.inCycle(node.id) ? <p>{t.partOfCycle}</p> : null}
 			<dl className="space-y-2">
-				<Relation title={t.calledBy} links={index.callers(node.id)} repo={repo} />
-				<Relation title={t.calls} links={index.callees(node.id)} repo={repo} />
+				<Relation
+					title={t.calledBy}
+					links={index.callers(node.id)}
+					repo={repo}
+					empty={t.noRelation}
+				/>
+				<Relation title={t.calls} links={index.callees(node.id)} repo={repo} empty={noCallee} />
 			</dl>
+			{omitted ? <p className="text-warning">{t.omittedSentence}</p> : null}
 			{linksOmitted ? <p className="text-warning">{t.missingLinks}</p> : null}
 			{url ? (
 				<p>

@@ -150,9 +150,9 @@ test.describe("content", () => {
 		).toContainText("Point d'entrée");
 		const gone = button(
 			page,
-			"Action example-org/shared/gone, version v1, appelé par 1 nœud, non analysé : introuvable (dépôt inexistant ou privé)",
+			"Action example-org/shared/gone, version v1, appelé par 1 nœud, non analysé : dépôt inaccessible (inexistant ou privé)",
 		);
-		await expect(gone).toContainText("Introuvable");
+		await expect(gone).toContainText("Dépôt inaccessible");
 		await expect(gone).toHaveCSS("border-style", "dashed");
 		const image = button(
 			page,
@@ -401,9 +401,9 @@ test.describe("tabs and selection", () => {
 		await expect(gone).toHaveAttribute("aria-pressed", "true");
 		const panel = detail(page, "example-org/shared/gone@v1");
 		await expect(panel).toContainText("Appelé par :");
-		await expect(panel).toContainText("Appelle :aucun");
+		await expect(panel).toContainText("Appelle :inconnu");
 		await expect(announcement(page)).toHaveText(
-			"example-org/shared/gone@v1 sélectionné, non analysé : introuvable (dépôt inexistant ou privé).",
+			"example-org/shared/gone@v1 sélectionné, non analysé : dépôt inaccessible (inexistant ou privé).",
 		);
 
 		await panel.getByRole("button", { name: "Voir dans la liste" }).click();
@@ -495,12 +495,13 @@ test.describe("layout in progress", () => {
 	test("waits without moving anything, and never switches to the list", async ({ page }) => {
 		const messages = watchConsole(page);
 		const release = await holdEngine(page);
-		const repo = repoFor("listed");
+		// Cards of different heights in each language: another language computes the layout again.
+		const repo = repoFor("limited");
 		await openHydrated(page, `/analyse?repo=${repo}`);
 		await expect(heading(page)).toHaveText(repo);
 		await expect(graph(page)).toHaveAttribute("aria-busy", "true");
 		await expect(graph(page)).toContainText("Préparation du graphe…");
-		await expect(graph(page)).toContainText("11 nœuds et 12 liens à placer.");
+		await expect(graph(page)).toContainText("17 nœuds et 15 liens à placer.");
 		await expect(graphStatus(page)).toHaveText("Préparation du graphe. La liste est disponible.");
 		await expect(button(page, "Ajuster")).toHaveCount(0);
 		const before = (await graph(page).boundingBox())!;
@@ -527,7 +528,7 @@ test.describe("layout in progress", () => {
 
 		await tab(page, "Graphe · prêt").click();
 		await expect(tab(page, "Graphe")).toHaveAttribute("aria-selected", "true");
-		await expect(graphNodes(page)).toHaveCount(11);
+		await expect(graphNodes(page)).toHaveCount(17);
 		expect((await graph(page).boundingBox())!.height).toBe(before.height);
 
 		// Opened once: another language, which computes the layout again, does not mark it again.

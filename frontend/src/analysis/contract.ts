@@ -6,6 +6,8 @@ export type AnalysisNode = GraphNode & {
 	path?: string;
 	url?: string;
 	version?: { requested?: string; resolved?: string };
+	/** Outgoing links left out by a bound, on an analyzed node only. */
+	omittedEdges?: number;
 };
 
 export type AnalysisEdge = GraphEdge & { assumed: boolean };
@@ -68,6 +70,7 @@ const node = object({
 	entrypoint: isBoolean,
 	status: (value) => value === "analyzed" || value === "not_analyzed" || value === "failed",
 	reason: optional(isString),
+	omittedEdges: optional(isCount),
 });
 
 const edge = object({

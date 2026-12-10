@@ -69,8 +69,8 @@ test("names every node with the title written on its card (WCAG 2.5.3)", () => {
 });
 
 test("writes the status and its cause, never the color alone", () => {
-	expect(of("gone", fr).status).toBe("Introuvable");
-	expect(of("gone", fr).label).toContain("non analysé : introuvable (dépôt inexistant ou privé)");
+	expect(of("gone", fr).status).toBe("Dépôt inaccessible");
+	expect(of("gone", fr).label).toContain("non analysé : dépôt inaccessible (inexistant ou privé)");
 	expect(of("image").status).toBe("Content not analyzed: container image");
 	expect(of("image").label).toBe(
 		"Container image docker://alpine:3, called by 1 node, content not analyzed: container image",

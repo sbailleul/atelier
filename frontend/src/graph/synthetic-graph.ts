@@ -34,7 +34,7 @@ export function smallGraph(): Graph {
 		node(release, "release.yml", { kind: "workflow", entrypoint: true }),
 		node(checkout, "actions/checkout", { version: { requested: "v7" } }),
 		node(build, "build", { kind: "workflow" }),
-		node(lint, "lint", { status: "failed", reason: "not_found" }),
+		node(lint, "lint", { status: "failed", reason: "repository_not_found" }),
 		node(loop, "loop"),
 		node(setup, "setup"),
 		node(image, "alpine:3", {
@@ -103,7 +103,9 @@ export function layeredGraph(cycles = 5, edgeCount = 1000): Graph {
 			node(`n:org/level-${level}/item-${i}@v1`, `level-${level}/item-${i}`, {
 				kind: level < 2 ? "workflow" : "action",
 				entrypoint: level === 0,
-				...(level === 3 && i % 23 === 22 ? { status: "failed", reason: "not_found" } : {}),
+				...(level === 3 && i % 23 === 22
+					? { status: "failed", reason: "repository_not_found" }
+					: {}),
 			}),
 		),
 	);
@@ -145,7 +147,7 @@ export function denseGraph(nodeCount = 300, edgeCount = 1000, entryCount = 12): 
 			node(denseId(i), entrypoint ? `workflow-${i}.yml` : `org/action-${i}`, {
 				kind: entrypoint ? "workflow" : "action",
 				entrypoint,
-				...(i % 23 === 22 ? { status: "failed", reason: "not_found" } : {}),
+				...(i % 23 === 22 ? { status: "failed", reason: "repository_not_found" } : {}),
 			}),
 		);
 		if (entrypoint) continue;

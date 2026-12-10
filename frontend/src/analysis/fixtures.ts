@@ -96,7 +96,11 @@ export function listedAnalysisOf(name: string, overrides: Partial<Analysis> = {}
 			status: "not_analyzed",
 			reason: "not_followed",
 		}),
-		external("gone", "gone", { status: "failed", reason: "not_found", url: "javascript:alert(1)" }),
+		external("gone", "gone", {
+			status: "failed",
+			reason: "repository_not_found",
+			url: "javascript:alert(1)",
+		}),
 		external("broken", "broken", { status: "failed", reason: "parse_error" }),
 		node("odd", {
 			kind: "unknown",
@@ -130,6 +134,79 @@ export function listedAnalysisOf(name: string, overrides: Partial<Analysis> = {}
 			edge("build", "deep"),
 			edge("build", "next"),
 		],
+		...overrides,
+	});
+}
+
+/**
+ * One node for each situation of a limitation: every cause, an entry point that could not be read,
+ * omitted dependencies (with some and none shown) and an image. Nothing in it is real.
+ */
+export function limitedAnalysisOf(name: string, overrides: Partial<Analysis> = {}): Analysis {
+	const dependency = (id: string, values: Partial<AnalysisNode> = {}) =>
+		node(id, {
+			namespace: "example-org/shared",
+			path: id,
+			version: { requested: "v1" },
+			...values,
+		});
+	const failed = (id: string, reason: string) => dependency(id, { status: "failed", reason });
+	const stopped = (id: string, reason: string) =>
+		dependency(id, { status: "not_analyzed", reason });
+	const entry = (id: string, values: Partial<AnalysisNode>) =>
+		node(id, {
+			kind: "workflow",
+			namespace: name,
+			path: `.github/workflows/${id}.yml`,
+			entrypoint: true,
+			...values,
+		});
+	const dependencies: AnalysisNode[] = [
+		failed("private", "repository_not_found"),
+		failed("version", "ref_not_found"),
+		failed("file", "file_not_found"),
+		failed("denied", "access_denied"),
+		failed("binary", "unreadable"),
+		failed("yaml", "parse_error"),
+		failed("large", "file_too_large"),
+		failed("reference", "invalid_reference"),
+		stopped("quota", "quota_exhausted"),
+		stopped("depth", "depth_limit"),
+		stopped("requests", "request_limit"),
+		stopped("time", "timeout"),
+		stopped("novel", "brand_new_reason"),
+		dependency("partial", { omittedEdges: 4 }),
+		node("image", {
+			kind: "container-image",
+			name: "docker://alpine:3",
+			status: "not_analyzed",
+			reason: "not_followed",
+		}),
+	];
+	return analysisOf(name, {
+		truncated: true,
+		truncationCauses: [
+			"quota_exhausted",
+			"depth_limit",
+			"request_limit",
+			"timeout",
+			"node_limit",
+			"edge_limit",
+			"brand_new_limit",
+		],
+		quotaResetAt: "2026-12-05T15:30:20Z",
+		summary: {
+			workflows: 2,
+			dependencies: dependencies.length,
+			missing: 17,
+			omitted: { entrypoints: 1, dependencies: 2, edges: 3 },
+		},
+		nodes: [
+			entry("ci", { name: "Continuous integration", omittedEdges: 2 }),
+			entry("nightly", { name: "Nightly", status: "failed", reason: "parse_error" }),
+			...dependencies,
+		],
+		edges: dependencies.map(({ id }) => edge("ci", id)),
 		...overrides,
 	});
 }

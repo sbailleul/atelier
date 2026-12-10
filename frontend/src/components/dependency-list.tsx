@@ -16,10 +16,18 @@ import {
 
 import type { Analysis, AnalysisNode } from "../analysis/contract.ts";
 import { buildTree, firstRows, indexAnalysis, type Row } from "../analysis/dependency-tree.ts";
-import { nodeOrigin, nodeType, reference, shortStatus } from "../analysis/node-facts.ts";
+import {
+	nodeMark,
+	nodeOrigin,
+	nodeState,
+	nodeType,
+	reference,
+	shortStatus,
+} from "../analysis/node-facts.ts";
 import { createStore, type Selection, type Store } from "../analysis/store.ts";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
+import { NodeBadge } from "./node-badge.tsx";
 import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
 
 /** Deeper levels stop being indented, so that 320 px stay readable. */
@@ -72,9 +80,12 @@ function Status({ node }: { node: AnalysisNode }) {
 	const { t } = useI18n();
 	const status = shortStatus(node);
 	if (!status) return null;
-	// An image is expected: neutral. The words carry the meaning, not the color.
+	const mark = nodeMark(node);
+	// An image is expected: neutral, without a shape.
+	if (!mark) return <span>{t.statuses[status]}</span>;
 	return (
-		<span className={status === "containerImage" ? undefined : "font-semibold text-warning"}>
+		<span className="flex items-center gap-1 font-semibold text-warning">
+			<NodeBadge mark={mark} className="size-3.5 shrink-0" />
 			{t.statuses[status]}
 		</span>
 	);
@@ -99,10 +110,13 @@ function Dependency({ row, level, controls }: { row: Row; level: number; control
 	const origin = nodeOrigin(node, controls.repo);
 	const type = t.types[nodeType(node, controls.repo)];
 	const facts = origin ? `${type} · ${t.origins[origin]}` : type;
+	const factsId = `${useId()}-facts`;
 	return (
 		<li className="py-1">
 			<button
 				{...button}
+				// Tabbing through the list says the status, as in the graph.
+				aria-describedby={factsId}
 				className="flex min-h-8 max-w-full items-center gap-2 rounded-md text-left font-medium hover:bg-muted"
 			>
 				<Chevron />
@@ -110,7 +124,7 @@ function Dependency({ row, level, controls }: { row: Row; level: number; control
 					{reference(node, controls.repo)}
 				</span>
 			</button>
-			<p className="flex flex-wrap gap-x-2 pl-5 text-sm text-muted-foreground">
+			<p id={factsId} className="flex flex-wrap gap-x-2 pl-5 text-sm text-muted-foreground">
 				<span>{facts}</span>
 				<Status node={node} />
 				{row.cycle ? <span>{t.cycleAbove}</span> : null}
@@ -126,6 +140,7 @@ function Workflow({ row, controls }: { row: Row; controls: Controls }) {
 	const { t } = useI18n();
 	const { open, detailId, button } = useDisclosure(row, controls);
 	const { node } = row;
+	const state = nodeState(node);
 	return (
 		<li>
 			<details open className="rounded-lg border border-border bg-card">
@@ -135,7 +150,14 @@ function Workflow({ row, controls }: { row: Row; controls: Controls }) {
 					</span>
 					<span className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
 						{node.path ? <span translate="no">{node.path}</span> : null}
-						<span>{t.directDependencies(row.children.length)}</span>
+						{/* The dependencies of what was not read are unknown: no count. */}
+						{state.kind === "analyzed" ? (
+							<span>
+								{(state.omitted ? t.directDependenciesShown : t.directDependencies)(
+									row.children.length,
+								)}
+							</span>
+						) : null}
 						<Status node={node} />
 					</span>
 				</summary>

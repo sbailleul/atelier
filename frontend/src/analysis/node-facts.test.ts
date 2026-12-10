@@ -19,10 +19,10 @@ test.each([
 	],
 	["cache", "action", "external", "example-org/shared/cache@v1", undefined],
 	["image", "containerImage", undefined, "docker://alpine:3", "containerImage"],
-	["gone", "action", "external", "example-org/shared/gone@v1", "notFound"],
+	["gone", "action", "external", "example-org/shared/gone@v1", "repository_not_found"],
 	["broken", "action", "external", "example-org/shared/broken@v1", "unreadable"],
-	["odd", "unknownType", undefined, "${{ matrix.action }}", "invalidReference"],
-	["deep", "action", "external", "example-org/shared/deep@v1", "limit"],
+	["odd", "unknownType", undefined, "${{ matrix.action }}", "invalid_reference"],
+	["deep", "action", "external", "example-org/shared/deep@v1", "depth_limit"],
 	["next", "other", "external", "example-org/shared/next@v1", "unknown"],
 ] as const)("describes %s", (id, type, origin, written, status) => {
 	expect(nodeType(node(id), REPO)).toBe(type);
