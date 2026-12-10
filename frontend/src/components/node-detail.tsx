@@ -86,6 +86,8 @@ export function NodeDetail(props: NodeDetailProps) {
 		<div
 			id={id}
 			role="group"
+			// Focused by the program, from a search result when no graph is drawn.
+			tabIndex={-1}
 			aria-label={t.nodeDetailsOf(label(node, repo))}
 			className="my-2 space-y-2 rounded-lg border border-input bg-card p-3 text-sm wrap-anywhere"
 		>

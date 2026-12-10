@@ -5,9 +5,11 @@
 import { CatchBoundary } from "@tanstack/react-router";
 import {
 	lazy,
+	type Ref,
 	Suspense,
 	useEffect,
 	useEffectEvent,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -161,7 +163,13 @@ function useWaiting(waiting: boolean, onStatus: (status: GraphStatus) => void) {
 	return { stage, takeAnnounced };
 }
 
+export type GraphActions = {
+	/** Brings the selected node into view and puts the focus on it, or on its detail. */
+	show: (id: string) => void;
+};
+
 type GraphPanelProps = {
+	ref?: Ref<GraphActions>;
 	analysis: Analysis;
 	index: AnalysisIndex;
 	selection: Store<Selection>;
@@ -199,6 +207,16 @@ export function GraphPanel(props: GraphPanelProps) {
 		() => undefined,
 	);
 	const node = analysis.nodes.find((candidate) => candidate.id === selected);
+	useImperativeHandle(props.ref, () => ({
+		show(id) {
+			if (canvas.current) return canvas.current.show(id);
+			// No drawing, being prepared or failed: the detail of the selected node stands for it. The
+			// first display brings the node into view.
+			const shown = detail.current?.querySelector<HTMLElement>("#graph-node-detail");
+			shown?.focus({ preventScroll: true });
+			shown?.scrollIntoView({ block: "nearest" });
+		},
+	}));
 
 	// The drawing needs the size of its frame: it waits for the tab to be on screen, then stays.
 	const [drawn, setDrawn] = useState(false);
@@ -312,14 +330,17 @@ export function GraphPanel(props: GraphPanelProps) {
 					<p className="hidden text-sm text-muted-foreground pointer-coarse:block">{t.touchHelp}</p>
 				) : null}
 			</div>
-			{drawn ? (
+			{drawn || node ? (
 				<div
 					ref={detail}
 					onKeyDown={(event) => {
 						if (event.key !== "Escape" || !node) return;
-						frame.current
-							?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`)
-							?.focus();
+						const drawing = frame.current?.querySelector<HTMLElement>(
+							`[data-node-id="${CSS.escape(node.id)}"]`,
+						);
+						// Without a drawn node to go back to, closing would lose the focus.
+						if (!drawing) return;
+						drawing.focus();
 						select(null, false);
 					}}
 					className="min-w-0 lg:max-h-[min(70vh,30rem)] lg:overflow-y-auto"

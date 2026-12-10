@@ -20,7 +20,7 @@ L'issue #8 exclut l'interface d'exploration : cette maquette prépare le front (
 | Zoom + / −, Ajuster, flèches de déplacement, gestes à deux doigts | oui | #9 |
 | Comportement des grands graphes (jusqu'à 300 nœuds) | oui, critères mesurables à vérifier | #9 |
 | Zoom avancé (molette fine, minicarte, zoom sur la sélection) | non | #9 |
-| Recherche et filtres | non | #9 |
+| Recherche et filtres | dans la [passation de la recherche](9-recherche.md) | #9 |
 | Détail enrichi (occurrences, fichier source, chaîne d'appel) | non | #9 |
 | Lien d'instantané | non | #10 |
 | Contrat d'API : `nodes`, `edges`, `summary`, `truncationCauses` tels quels, aucune position | consommé | #8 |

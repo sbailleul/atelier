@@ -45,6 +45,8 @@ export type CanvasActions = {
 	fit: () => void;
 	/** Moves the view towards the left (`-1, 0`), the top (`0, -1`) and so on. */
 	pan: (x: number, y: number) => void;
+	/** Centers a node at a readable zoom and puts the focus on it. */
+	show: (id: string) => void;
 };
 
 export type GraphCanvasProps = {
@@ -107,11 +109,20 @@ function Flow({
 
 	// The other links step back while some stand out: see `styles.css`.
 	useEffect(() => {
-		const apply = () =>
-			container.current?.toggleAttribute("data-highlighting", stores.highlight.get() !== undefined);
+		const apply = () => {
+			const id = stores.highlight.get();
+			// A node without a link has nothing to bring out: the others do not fade.
+			const linked = edges.some((edge) => edge.source === id || edge.target === id);
+			container.current?.toggleAttribute("data-highlighting", linked);
+		};
 		apply();
 		return stores.highlight.subscribe(apply);
-	}, [stores]);
+	}, [stores, edges]);
+
+	// A hidden tab is left without a pointer event.
+	useEffect(() => {
+		if (!active) stores.highlight.hover(undefined);
+	}, [active, stores]);
 
 	const heightOf = (id: string) => heights.get(id) ?? MIN_NODE_HEIGHT;
 
@@ -171,8 +182,21 @@ function Flow({
 			const { x, y, zoom } = flow.getViewport();
 			view(x - dx * PAN_STEP, y - dy * PAN_STEP, zoom);
 		},
+		show(id) {
+			center(id, 0.5, Math.max(flow.getViewport().zoom, READABLE_ZOOM));
+			focusNode(id);
+		},
 	};
 	useImperativeHandle(ref, () => actions);
+
+	function focusNode(id: string) {
+		stores.focused.set(id);
+		// Every node is in the DOM.
+		container.current
+			?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`)
+			?.focus({ preventScroll: true });
+		container.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}
 
 	/** First display: "Fit", or the same zoom on the node the visitor was on. */
 	function frame() {
@@ -231,13 +255,8 @@ function Flow({
 			event.preventDefault();
 			const target = move(current, event.key, cameFrom.current);
 			if (event.key === "ArrowRight" && target !== current) cameFrom.current = current;
-			stores.focused.set(target);
 			reveal(target);
-			// Every node is in the DOM.
-			container.current
-				?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(target)}"]`)
-				?.focus({ preventScroll: true });
-			container.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+			focusNode(target);
 		}
 	}
 

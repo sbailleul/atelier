@@ -1,16 +1,19 @@
 import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { type Analysis, isPartial } from "../analysis/contract.ts";
+import { type Analysis, type AnalysisNode, isPartial } from "../analysis/contract.ts";
 import { indexAnalysis } from "../analysis/dependency-tree.ts";
 import { createStore, type Selection } from "../analysis/store.ts";
 import type { View } from "../analysis/visit-store.ts";
-import { GraphPanel, type GraphStatus } from "../graph/graph-panel.tsx";
+import { type GraphActions, GraphPanel, type GraphStatus } from "../graph/graph-panel.tsx";
+import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
 import type { Messages } from "../i18n/en.ts";
 import { formatDate, formatTime } from "../i18n/format.ts";
 import { DependencyList, type ListActions } from "./dependency-list.tsx";
+import { selectionAnnouncement } from "./node-detail.tsx";
+import { NodeSearch } from "./node-search.tsx";
 import { PartialWarning } from "./partial-warning.tsx";
 import { CONTAINER, Heading, Untranslated, WIDE_CONTAINER } from "./ui.tsx";
 import { panelId, tabId, ViewTabs } from "./view-tabs.tsx";
@@ -45,7 +48,7 @@ const headerCounts = (t: Messages, analysis: Analysis) => [
 	...missingCount(t, analysis),
 ];
 
-/** The graph and the list of one result, with what they share: the tab and the selected node. */
+/** The graph and the list of one result, with what they share: search, tab and selected node. */
 function Views({
 	analysis,
 	initialView,
@@ -56,6 +59,7 @@ function Views({
 	onViewChange?: (view: View) => void;
 }) {
 	const { t } = useI18n();
+	const announce = useAnnounce();
 	const [view, setView] = useState(initialView);
 	// The engine and the library are only loaded once the graph is shown.
 	const [graphShown, setGraphShown] = useState(initialView === "graph");
@@ -65,6 +69,7 @@ function Views({
 	const [selection] = useState(() => createStore<Selection>(null));
 	const index = useMemo(() => indexAnalysis(analysis), [analysis]);
 	const list = useRef<ListActions>(null);
+	const graph = useRef<GraphActions>(null);
 	/** The drawn graph has been on screen. */
 	const seen = useRef(false);
 
@@ -78,9 +83,21 @@ function Views({
 		}
 	}
 
+	/** A search result: shown where the visitor is, without changing the tab. */
+	function pick(node: AnalysisNode) {
+		announce(selectionAnnouncement(t, node, analysis.source.name));
+		if (view === "list") list.current?.show(node.id);
+		else {
+			// Rendered first: without a drawing, it is the detail that takes the focus.
+			flushSync(() => selection.set({ id: node.id }));
+			graph.current?.show(node.id);
+		}
+	}
+
 	return (
 		<>
-			<div className={CONTAINER}>
+			<div className={`${CONTAINER} space-y-4`}>
+				<NodeSearch analysis={analysis} selection={selection} onPick={pick} />
 				<ViewTabs
 					view={view}
 					onChange={show}
@@ -96,6 +113,7 @@ function Views({
 			>
 				{graphShown ? (
 					<GraphPanel
+						ref={graph}
 						analysis={analysis}
 						index={index}
 						selection={selection}

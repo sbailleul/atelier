@@ -13,22 +13,17 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type { Analysis, AnalysisNode } from "../analysis/contract.ts";
 import { buildTree, firstRows, indexAnalysis, type Row } from "../analysis/dependency-tree.ts";
-import {
-	nodeMark,
-	nodeOrigin,
-	nodeState,
-	nodeType,
-	reference,
-	shortStatus,
-} from "../analysis/node-facts.ts";
+import { nodeOrigin, nodeState, nodeType, reference } from "../analysis/node-facts.ts";
 import { createStore, type Selection, type Store } from "../analysis/store.ts";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
-import { NodeBadge } from "./node-badge.tsx";
 import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
+import { NodeStatus } from "./node-status.tsx";
+import { Chevron } from "./ui.tsx";
 
 /** Deeper levels stop being indented, so that 320 px stay readable. */
 const INDENTED_LEVELS = 5;
@@ -62,33 +57,6 @@ function useDisclosure(row: Row, controls: Controls) {
 			onClick: () => controls.toggle(row),
 		},
 	};
-}
-
-function Chevron() {
-	return (
-		<svg
-			aria-hidden="true"
-			viewBox="0 0 12 12"
-			className="size-3 shrink-0 fill-current in-aria-expanded:rotate-90"
-		>
-			<path d="M3 1l6 5-6 5z" />
-		</svg>
-	);
-}
-
-function Status({ node }: { node: AnalysisNode }) {
-	const { t } = useI18n();
-	const status = shortStatus(node);
-	if (!status) return null;
-	const mark = nodeMark(node);
-	// An image is expected: neutral, without a shape.
-	if (!mark) return <span>{t.statuses[status]}</span>;
-	return (
-		<span className="flex items-center gap-1 font-semibold text-warning">
-			<NodeBadge mark={mark} className="size-3.5 shrink-0" />
-			{t.statuses[status]}
-		</span>
-	);
 }
 
 const Rows = memo(function Rows(props: { rows: Row[]; level: number; controls: Controls }) {
@@ -126,7 +94,7 @@ function Dependency({ row, level, controls }: { row: Row; level: number; control
 			</button>
 			<p id={factsId} className="flex flex-wrap gap-x-2 pl-5 text-sm text-muted-foreground">
 				<span>{facts}</span>
-				<Status node={node} />
+				<NodeStatus node={node} />
 				{row.cycle ? <span>{t.cycleAbove}</span> : null}
 				{row.repeated ? <span>{t.dependenciesShownAbove}</span> : null}
 			</p>
@@ -158,7 +126,7 @@ function Workflow({ row, controls }: { row: Row; controls: Controls }) {
 								)}
 							</span>
 						) : null}
-						<Status node={node} />
+						<NodeStatus node={node} />
 					</span>
 				</summary>
 				<div className="px-3 pb-3">
@@ -238,10 +206,13 @@ export function DependencyList({ analysis, selection: shared, ref }: DependencyL
 			const key = first.get(id);
 			const toggle = key === undefined ? undefined : toggleOf(key);
 			if (!toggle) return;
-			selection.set({ id, row: key });
 			const group = toggle.closest("details");
 			if (group) group.open = true;
-			toggle.focus();
+			// The detail has to be there for the page to be long enough to scroll to it.
+			flushSync(() => selection.set({ id, row: key }));
+			toggle.focus({ preventScroll: true });
+			// At the top of the window, so that its detail shows under it.
+			toggle.scrollIntoView({ block: "start" });
 		},
 	}));
 
