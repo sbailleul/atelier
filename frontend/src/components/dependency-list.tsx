@@ -16,19 +16,12 @@ import {
 
 import type { Analysis, AnalysisNode } from "../analysis/contract.ts";
 import { buildTree, firstRows, indexAnalysis, type Row } from "../analysis/dependency-tree.ts";
-import {
-	nodeMark,
-	nodeOrigin,
-	nodeState,
-	nodeType,
-	reference,
-	shortStatus,
-} from "../analysis/node-facts.ts";
+import { nodeOrigin, nodeState, nodeType, reference } from "../analysis/node-facts.ts";
 import { createStore, type Selection, type Store } from "../analysis/store.ts";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
-import { NodeBadge } from "./node-badge.tsx";
 import { NodeDetail, selectionAnnouncement } from "./node-detail.tsx";
+import { NodeStatus } from "./node-status.tsx";
 
 /** Deeper levels stop being indented, so that 320 px stay readable. */
 const INDENTED_LEVELS = 5;
@@ -76,21 +69,6 @@ function Chevron() {
 	);
 }
 
-function Status({ node }: { node: AnalysisNode }) {
-	const { t } = useI18n();
-	const status = shortStatus(node);
-	if (!status) return null;
-	const mark = nodeMark(node);
-	// An image is expected: neutral, without a shape.
-	if (!mark) return <span>{t.statuses[status]}</span>;
-	return (
-		<span className="flex items-center gap-1 font-semibold text-warning">
-			<NodeBadge mark={mark} className="size-3.5 shrink-0" />
-			{t.statuses[status]}
-		</span>
-	);
-}
-
 const Rows = memo(function Rows(props: { rows: Row[]; level: number; controls: Controls }) {
 	const { rows, level, controls } = props;
 	if (rows.length === 0) return null;
@@ -126,7 +104,7 @@ function Dependency({ row, level, controls }: { row: Row; level: number; control
 			</button>
 			<p id={factsId} className="flex flex-wrap gap-x-2 pl-5 text-sm text-muted-foreground">
 				<span>{facts}</span>
-				<Status node={node} />
+				<NodeStatus node={node} />
 				{row.cycle ? <span>{t.cycleAbove}</span> : null}
 				{row.repeated ? <span>{t.dependenciesShownAbove}</span> : null}
 			</p>
@@ -158,7 +136,7 @@ function Workflow({ row, controls }: { row: Row; controls: Controls }) {
 								)}
 							</span>
 						) : null}
-						<Status node={node} />
+						<NodeStatus node={node} />
 					</span>
 				</summary>
 				<div className="px-3 pb-3">

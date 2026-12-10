@@ -1,6 +1,6 @@
 /**
  * The nested list built from `nodes` and `edges`, both in the order the API guarantees (ADR 0003):
- * nothing is sorted here.
+ * the neighbors of a node are only put back in the order of `nodes`.
  */
 import type { Analysis, AnalysisEdge, AnalysisNode } from "./contract.ts";
 

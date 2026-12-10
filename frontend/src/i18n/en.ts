@@ -285,6 +285,18 @@ export const en = {
 	stateNotAnalyzed: (cause: string) => `not analyzed: ${cause}`,
 	announceSelected: (name: string, state: string) => `${name} selected, ${state}.`,
 
+	/* Search and filters. */
+	searchLabel: "Search for a node",
+	searchHelp: "Name, repository, path or version.",
+	typeFilter: "Node type",
+	allTypes: "All types",
+	limitedOnly: "Only nodes with a limitation",
+	clearSearch: "Clear the search",
+	searchResults: "Search results",
+	searchCount: (count: number) =>
+		plural(count, { one: (n) => `${n} node found`, other: (n) => `${n} nodes found` }),
+	noSearchResult: "No matching node.",
+
 	/* Tabs and graph. */
 	tabGraph: "Graph",
 	tabGraphReady: "Graph · ready",

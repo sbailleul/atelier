@@ -5,9 +5,11 @@
 import { CatchBoundary } from "@tanstack/react-router";
 import {
 	lazy,
+	type Ref,
 	Suspense,
 	useEffect,
 	useEffectEvent,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -161,7 +163,13 @@ function useWaiting(waiting: boolean, onStatus: (status: GraphStatus) => void) {
 	return { stage, takeAnnounced };
 }
 
+export type GraphActions = {
+	/** Brings a node into view and puts the focus on it, if the graph is drawn. */
+	show: (id: string) => void;
+};
+
 type GraphPanelProps = {
+	ref?: Ref<GraphActions>;
 	analysis: Analysis;
 	index: AnalysisIndex;
 	selection: Store<Selection>;
@@ -199,6 +207,8 @@ export function GraphPanel(props: GraphPanelProps) {
 		() => undefined,
 	);
 	const node = analysis.nodes.find((candidate) => candidate.id === selected);
+	// Not drawn yet: the selection is kept, and the first display brings it into view.
+	useImperativeHandle(props.ref, () => ({ show: (id) => canvas.current?.show(id) }));
 
 	// The drawing needs the size of its frame: it waits for the tab to be on screen, then stays.
 	const [drawn, setDrawn] = useState(false);

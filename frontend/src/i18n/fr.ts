@@ -263,6 +263,17 @@ export const fr: Messages = {
 	stateNotAnalyzed: (cause) => `non analysé : ${cause}`,
 	announceSelected: (name, state) => `${name} sélectionné, ${state}.`,
 
+	searchLabel: "Rechercher un nœud",
+	searchHelp: "Nom, dépôt, chemin ou version.",
+	typeFilter: "Type de nœud",
+	allTypes: "Tous les types",
+	limitedOnly: "Seulement les nœuds avec une limitation",
+	clearSearch: "Effacer la recherche",
+	searchResults: "Résultats de la recherche",
+	searchCount: (count) =>
+		plural(count, { one: (n) => `${n} nœud trouvé`, other: (n) => `${n} nœuds trouvés` }),
+	noSearchResult: "Aucun nœud ne correspond.",
+
 	tabGraph: "Graphe",
 	tabGraphReady: "Graphe · prêt",
 	tabList: "Liste",

@@ -51,6 +51,7 @@ const SAMPLES: Record<string, unknown[][]> = {
 	nodeName: [["type", "name"]],
 	nodeVersion: [["v1"]],
 	calledByNodes: [[0], [1], [2]],
+	searchCount: [[0], [1], [2]],
 	nodeCount: [[0], [1], [2]],
 	linkCount: [[0], [1], [2]],
 	layoutVolume: [["x", "y"]],
