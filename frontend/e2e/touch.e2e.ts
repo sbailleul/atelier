@@ -5,7 +5,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 
 import { smallGraph } from "../src/graph/synthetic-graph.ts";
-import { graphNodes, linkedEdges, openGraph, viewport } from "./helpers.ts";
+import { chooseLanguage, graphNodes, linkedEdges, openGraph, viewport } from "./helpers.ts";
 
 const { defaultBrowserType: _ignored, ...phone } = devices["Pixel 7"];
 test.use({ ...phone, locale: "fr-FR" });
@@ -117,3 +117,39 @@ test("says how to move, with buttons of 48 px that need no gesture", async ({ pa
 	await page.getByRole("button", { name: "Déplacer à droite" }).tap();
 	await expect.poll(async () => (await viewport(page)).x).toBeLessThan(before.x);
 });
+
+const COMMANDS = {
+	Français: ["Zoom +", "Zoom −", "Ajuster", "Déplacer à gauche", "Déplacer vers le haut"],
+	English: ["Zoom in", "Zoom out", "Fit", "Move left", "Move up"],
+};
+
+for (const width of [360, 320]) {
+	test(`the text of each command fits on one line in its button, at ${width} px`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 740 });
+		await openGraph(page, "small");
+		for (const [language, names] of Object.entries(COMMANDS)) {
+			await chooseLanguage(page, language);
+			for (const name of names) {
+				const button = page.getByRole("button", { name, exact: true });
+				const { lines, spill, size } = await button.evaluate((element) => {
+					const range = document.createRange();
+					range.selectNodeContents(element);
+					const text = range.getBoundingClientRect();
+					const box = element.getBoundingClientRect();
+					return {
+						lines: range.getClientRects().length,
+						spill: Math.max(box.left - text.left, text.right - box.right),
+						size: Math.min(box.width, box.height),
+					};
+				});
+				expect.soft(lines, `lines of "${name}"`).toBe(1);
+				expect.soft(spill, `overflow of "${name}"`).toBeLessThanOrEqual(0);
+				expect.soft(size, `target of "${name}"`).toBeGreaterThanOrEqual(48);
+			}
+			const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+			expect(scrollWidth).toBeLessThanOrEqual(width);
+		}
+	});
+}
