@@ -7,7 +7,9 @@ info:
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
     et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`
     et `503 busy`, ou l'absence de réponse du back (ADR 0005). Il en va de même
-    pour les routes d'instantanés (ADR 0009).
+    pour les routes d'instantanés, `503 snapshot_unavailable` compris (ADR 0009).
+    L'adresse de contact pour un retrait est une configuration du front, absente
+    de cette API.
 paths:
   /api/health:
     get:
@@ -113,7 +115,7 @@ paths:
         gardé pour cet `analysisId`, sans le champ `analysisId` (ADR 0009).
 
         Redemander le lien d'une même analyse rend le même instantané (`200`),
-        sans consommer de jeton de débit, et repousse son échéance. S'il a disparu
+        sans consommer de jeton de débit ni changer son échéance. S'il a disparu
         entre-temps, un nouveau est créé.
 
         Ordre de traitement : validation, analyse en attente, lien déjà créé,
@@ -153,7 +155,9 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "429":
-          description: "`rate_limited` : trop de liens créés par ce client (10 par heure, rafale de 3)"
+          description: |
+            `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
+            de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
           headers:
             Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content:
@@ -176,10 +180,15 @@ paths:
     get:
       summary: Lire un instantané
       description: |
-        Aucun appel à GitHub. La lecture repousse l'échéance (ADR 0009). Le front
-        ne la demande que depuis le navigateur, une fois la page chargée, et ne
-        met la réponse dans aucun cache partagé.
+        Le document n'est rendu que si tous les dépôts constatés publics lors de
+        l'analyse le sont encore, d'après un constat de 15 minutes au plus ; sinon
+        le back interroge GitHub (20 s au plus : l'appelant accorde 30 s). La
+        lecture ne repousse pas l'échéance (ADR 0009).
+
+        Le front ne la demande que depuis le navigateur, une fois la page chargée,
+        à chaque ouverture, et ne garde la réponse dans aucun cache.
       parameters:
+        - $ref: "#/components/parameters/ClientIp"
         - name: snapshotId
           in: path
           required: true
@@ -197,12 +206,36 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Snapshot" }
         "404":
-          description: "`snapshot_not_found` : lien inconnu, expiré ou retiré, sans distinction"
+          description: |
+            `snapshot_not_found` : lien inconnu, expiré, retiré, ou citant un dépôt
+            qui n'est plus public. Réponse identique dans tous les cas. Dans le
+            dernier, le lien peut réapparaître si le dépôt redevient public avant
+            l'échéance.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: |
+            `rate_limited` : trop de lectures de ce client ayant demandé une
+            vérification auprès de GitHub (30 par heure, rafale de 10)
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "500":
           description: "`internal_error` : instantané illisible"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "503":
+          description: |
+            `snapshot_unavailable` : impossible de vérifier pour l'instant que les
+            dépôts sont publics (quota ou panne de GitHub, budget de vérification,
+            délai, trop de vérifications en cours). Le lien existe toujours :
+            réessayer plus tard.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -223,6 +256,8 @@ components:
         `rate_limited` : délai avant le prochain jeton du client.
         `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
         `busy` : 10.
+        `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain
+        jeton du budget de vérification, ou de 10 à 60.
       schema: { type: integer, minimum: 1 }
   schemas:
     AnalysisRequest:
@@ -321,8 +356,8 @@ components:
           type: string
           format: date-time
           description: |
-            Échéance si personne ne consulte le lien d'ici là ; chaque consultation
-            la repousse. Durée configurable (90 jours proposés, à valider, ADR 0009).
+            Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un
+            nouveau partage ne la repousse.
     Snapshot:
       type: object
       required: [id, createdAt, expiresAt, graph]
@@ -335,7 +370,7 @@ components:
         expiresAt:
           type: string
           format: date-time
-          description: Comme dans `SnapshotReference`, cette lecture comprise
+          description: Comme dans `SnapshotReference`
         graph:
           allOf: [{ $ref: "#/components/schemas/Graph" }]
           description: |
@@ -516,3 +551,4 @@ components:
             - analysis_expired
             - snapshot_not_found
             - snapshot_storage_full
+            - snapshot_unavailable

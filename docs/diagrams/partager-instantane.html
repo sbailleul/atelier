@@ -38,6 +38,8 @@
     <option value="expired">Erreur : analyse trop ancienne</option>
     <option value="full">Erreur : stockage plein ou débit atteint</option>
     <option value="gone">Erreur : lien expiré ou inconnu</option>
+    <option value="private">Erreur : dépôt devenu privé</option>
+    <option value="unverified">Erreur : vérification impossible</option>
   </select></label>
   <button id="play" type="button">Lecture</button>
   <button id="pause" type="button">Pause</button>
@@ -49,8 +51,8 @@
 <div class="scroll"><svg id="diagram" role="img" aria-label="Diagramme de séquence ; chaque étape est décrite dans la légende"></svg></div>
 <noscript>Ce diagramme nécessite JavaScript.</noscript>
 <script>
-const actors = ["Visiteur", "Front (serveur)", "API Rust", "Réserve (mémoire)", "Dossier (disque)"];
-const X = [80, 270, 460, 650, 840];
+const actors = ["Visiteur", "Front (serveur)", "API Rust", "Mémoire", "Dossier (disque)", "API GitHub"];
+const X = [80, 250, 420, 590, 760, 920];
 // [de, vers, libellé, légende, erreur ?]
 const analysed = [
   [2, 3, "graphe + analysisId", "À la fin d'une analyse, le back garde le document une heure et glisse un analysisId aléatoire dans la réponse."],
@@ -62,9 +64,14 @@ const ask = [
 ];
 const open = [
   [0, 1, "/s/<id>", "Le destinataire ouvre le lien, sans compte. La page, sans langue dans son adresse, s'affiche dans la sienne."],
-  [0, 1, "lire (navigateur)", "La lecture est demandée par le navigateur une fois la page chargée : un robot sans JavaScript ne prolonge rien."],
+  [0, 1, "lire (navigateur)", "La lecture est demandée par le navigateur une fois la page chargée : un robot sans JavaScript ne consomme rien."],
   [1, 2, "GET /api/snapshots/{id}", "La forme de l'identifiant est vérifiée avant tout accès au disque."],
   [2, 4, "lire <id>.json", "Le fichier est cherché par son seul identifiant."],
+];
+const stored = [
+  [4, 2, "enveloppe", "createdAt, expiresAt (90 jours fixes), dépôts constatés publics à l'analyse, graph. Le lien n'est pas échu."],
+  [2, 3, "constats récents ?", "Visibilité de chaque dépôt cité, constatée depuis 15 minutes au plus."],
+  [2, 2, "débit, budget", "S'il manque un constat : limite du client, budget global de vérification et place."],
 ];
 const scenarios = {
   create: [...analysed, ...ask,
@@ -74,10 +81,10 @@ const scenarios = {
     [2, 1, "201 id, expiresAt", "Un nouveau partage de la même analyse rendrait ce même lien, en 200."],
     [1, 0, "lien /s/<id>", "Le lien est affiché ; un bouton Copier le place dans le presse-papiers."],
   ],
-  read: [...open,
-    [4, 2, "enveloppe", "formatVersion, createdAt, graph."],
-    [2, 4, "date = maintenant", "La consultation repousse l'échéance (90 jours proposés, à valider)."],
-    [2, 1, "200 Snapshot", "Le graphe est renvoyé tel qu'il a été écrit, sans aucun appel à GitHub."],
+  read: [...open, ...stored,
+    [2, 5, "GET /repos", "Un appel par dépôt sans constat récent, en série."],
+    [5, 2, "public, même id", "Tous les dépôts lus sont toujours publics. Les constats sont gardés 15 minutes."],
+    [2, 1, "200 Snapshot", "Le graphe est renvoyé tel qu'il a été écrit. La lecture ne repousse pas l'échéance."],
     [1, 0, "graphe affiché", "Mêmes nœuds et mêmes liens ; la disposition peut différer."],
   ],
   expired: [...analysed, ...ask,
@@ -87,15 +94,27 @@ const scenarios = {
     [1, 0, "relancer l'analyse", "Le visiteur est invité à relancer l'analyse, qui peut donner un autre graphe.", true],
   ],
   full: [...analysed, ...ask,
-    [2, 2, "débit atteint ?", "Au-delà de 10 liens par heure (rafale de 3) : 429 rate_limited avec Retry-After.", true],
+    [2, 2, "débit atteint ?", "Au-delà de 10 liens par heure (rafale de 3), de 20 liens ou 5 Mio sur 24 h : 429 rate_limited avec Retry-After.", true],
     [2, 4, "place ?", "Volume total (1 Gio) ou nombre (10 000) atteint : aucun ancien lien n'est évincé.", true],
     [2, 1, "503", "code : snapshot_storage_full, sans Retry-After. Les liens existants restent lisibles.", true],
     [1, 0, "message clair", "Le résultat reste affiché ; seul le partage échoue.", true],
   ],
   gone: [...open,
-    [4, 2, "absent ou échu", "Jamais créé, retiré, ou non consulté depuis plus que la durée de conservation (le fichier échu est alors supprimé).", true],
+    [4, 2, "absent ou échu", "Jamais créé, retiré, ou créé il y a plus de 90 jours (le fichier échu est alors supprimé). Aucun appel à GitHub.", true],
     [2, 1, "404", "code : snapshot_not_found, sans distinguer les cas.", true],
     [1, 0, "lien introuvable", "Le message propose d'analyser un dépôt.", true],
+  ],
+  private: [...open, ...stored,
+    [2, 5, "GET /repos", "Vérification des dépôts sans constat récent."],
+    [5, 2, "404 ou privé", "Un dépôt lu n'est plus public, ou un autre dépôt porte son nom.", true],
+    [2, 1, "404", "code : snapshot_not_found, la même réponse que pour un lien inconnu. Le fichier est gardé : le lien reviendrait si le dépôt redevenait public avant l'échéance.", true],
+    [1, 0, "lien introuvable", "Rien du document n'est montré, et rien ne dit pourquoi.", true],
+  ],
+  unverified: [...open, ...stored,
+    [2, 5, "GET /repos", "Vérification des dépôts sans constat récent."],
+    [5, 2, "quota ou panne", "GitHub ne permet pas de conclure. Aucun ancien constat n'est utilisé.", true],
+    [2, 1, "503 + Retry-After", "code : snapshot_unavailable. Le lien n'est pas perdu.", true],
+    [1, 0, "réessayer plus tard", "Le document n'est pas montré sans preuve récente.", true],
   ],
 };
 const svg = document.getElementById("diagram");
@@ -110,7 +129,7 @@ const el = (tag, attrs, parent, text) => {
 let steps = [], index = 0, timer = null;
 function draw() {
   const height = 80 + steps.length * 46;
-  svg.setAttribute("viewBox", `0 0 920 ${height}`);
+  svg.setAttribute("viewBox", `0 0 1000 ${height}`);
   svg.replaceChildren();
   actors.forEach((name, i) => {
     el("line", { class: "life", x1: X[i], y1: 44, x2: X[i], y2: height }, svg);
