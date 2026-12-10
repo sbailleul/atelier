@@ -263,6 +263,8 @@ export const fr: Messages = {
 	stateNotAnalyzed: (cause) => `non analysé : ${cause}`,
 	announceSelected: (name, state) => `${name} sélectionné, ${state}.`,
 
+	searchToggle: "Rechercher et filtrer",
+	searchArrowsHelp: "Flèches haut et bas pour parcourir les résultats.",
 	searchLabel: "Rechercher un nœud",
 	searchHelp: "Nom, dépôt, chemin ou version.",
 	typeFilter: "Type de nœud",

@@ -286,6 +286,8 @@ export const en = {
 	announceSelected: (name: string, state: string) => `${name} selected, ${state}.`,
 
 	/* Search and filters. */
+	searchToggle: "Search and filter",
+	searchArrowsHelp: "Use the up and down arrow keys to move through the results.",
 	searchLabel: "Search for a node",
 	searchHelp: "Name, repository, path or version.",
 	typeFilter: "Node type",

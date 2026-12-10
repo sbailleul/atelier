@@ -88,7 +88,8 @@ function Views({
 		announce(selectionAnnouncement(t, node, analysis.source.name));
 		if (view === "list") list.current?.show(node.id);
 		else {
-			selection.set({ id: node.id });
+			// Rendered first: without a drawing, it is the detail that takes the focus.
+			flushSync(() => selection.set({ id: node.id }));
 			graph.current?.show(node.id);
 		}
 	}

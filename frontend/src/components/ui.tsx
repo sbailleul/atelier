@@ -18,6 +18,19 @@ export const SECONDARY_BUTTON =
 
 export const LINK = "inline-block py-1 text-primary underline underline-offset-4";
 
+/** The mark of what unfolds: it turns with the `aria-expanded` of its button. */
+export function Chevron() {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 12 12"
+			className="size-3 shrink-0 fill-current in-aria-expanded:rotate-90"
+		>
+			<path d="M3 1l6 5-6 5z" />
+		</svg>
+	);
+}
+
 export function Screen({ children }: { children: ReactNode }) {
 	return <main className={`${CONTAINER} space-y-6 py-8`}>{children}</main>;
 }
