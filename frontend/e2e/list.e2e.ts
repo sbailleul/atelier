@@ -8,7 +8,7 @@ test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
 async function openResult(page: Page, scenario: string) {
 	const repo = repoFor(scenario);
-	await openHydrated(page, `/analyse?repo=${repo}`);
+	await openHydrated(page, `/analyze?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
 	await tab(page, "Liste").click();
 	return repo;

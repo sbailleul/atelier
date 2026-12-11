@@ -38,7 +38,7 @@ async function newPage(browser: Browser, baseURL: string, name: Profile) {
 
 async function open(browser: Browser, baseURL: string, name: Profile, scenario: string) {
 	const opened = await newPage(browser, baseURL, name);
-	await opened.page.goto(`/analyse?repo=${repoFor(scenario)}`);
+	await opened.page.goto(`/analyze?repo=${repoFor(scenario)}`);
 	await expect(graphNodes(opened.page).first()).toBeVisible({ timeout: 5 * 60_000 });
 	return opened;
 }
@@ -66,7 +66,7 @@ test("layout and first display", async ({ browser, baseURL }) => {
 						}
 					}).observe({ type: "longtask", buffered: true });
 				});
-				await page.goto(`/analyse?repo=${repoFor(document)}`);
+				await page.goto(`/analyze?repo=${repoFor(document)}`);
 				await expect(graphNodes(page).first()).toBeVisible({ timeout: 5 * 60_000 });
 				const timing = await page.evaluate(() => {
 					const measure = performance.getEntriesByName("graph-layout")[0]!;
@@ -147,7 +147,7 @@ test("tabs during the layout", async ({ browser, baseURL }) => {
 	const rows = [];
 	for (const name of names) {
 		const { context, page } = await newPage(browser, baseURL!, name);
-		await page.goto(`/analyse?repo=${repoFor("dense")}`);
+		await page.goto(`/analyze?repo=${repoFor("dense")}`);
 		await expect(page.getByRole("tab", { name: "List" })).toBeVisible();
 		rows.push({ profile: name, ...(await showList(page)) });
 		await context.close();

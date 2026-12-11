@@ -57,7 +57,7 @@ export const linkedEdges = (page: Page) =>
 /** Opens the result of a scenario of the fake back, and waits for its graph. */
 export async function openGraph(page: Page, scenario: string) {
 	const repo = repoFor(scenario);
-	await openHydrated(page, `/analyse?repo=${repo}`);
+	await openHydrated(page, `/analyze?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
 	await expect(graphNodes(page).first()).toBeAttached({ timeout: 60_000 });
 	return repo;

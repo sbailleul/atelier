@@ -83,7 +83,7 @@ function nodesInFrame(page: Page, wantedIds: string[]) {
 
 test.describe("loading", () => {
 	test("renders nothing of the graph on the server", async ({ request }) => {
-		const html = await (await request.get(`/analyse?repo=${repoFor("small")}`)).text();
+		const html = await (await request.get(`/analyze?repo=${repoFor("small")}`)).text();
 		expect(html).not.toMatch(/react-flow|elk-worker|graph-canvas/);
 	});
 
@@ -497,7 +497,7 @@ test.describe("layout in progress", () => {
 		const release = await holdEngine(page);
 		// Cards of different heights in each language: another language computes the layout again.
 		const repo = repoFor("limited");
-		await openHydrated(page, `/analyse?repo=${repo}`);
+		await openHydrated(page, `/analyze?repo=${repo}`);
 		await expect(heading(page)).toHaveText(repo);
 		await expect(graph(page)).toHaveAttribute("aria-busy", "true");
 		await expect(graph(page)).toContainText("Préparation du graphe…");
@@ -545,7 +545,7 @@ test.describe("layout in progress", () => {
 	test("keeps the focus on the link when the graph arrives", async ({ page }) => {
 		const release = await holdEngine(page);
 		const repo = repoFor("small");
-		await openHydrated(page, `/analyse?repo=${repo}`);
+		await openHydrated(page, `/analyze?repo=${repo}`);
 		await expect(graph(page)).toHaveAttribute("aria-busy", "true");
 		await button(page, "Voir la liste").focus();
 		await release();
@@ -556,7 +556,7 @@ test.describe("layout in progress", () => {
 	test("says that the graph could not be drawn, and leaves the list", async ({ page }) => {
 		await page.route(/\/assets\/elk-worker/, (route) => route.abort());
 		const repo = repoFor("small");
-		await openHydrated(page, `/analyse?repo=${repo}`);
+		await openHydrated(page, `/analyze?repo=${repo}`);
 		const message = "Le graphe n'a pas pu être dessiné. La liste est complète.";
 		await expect(graph(page)).toContainText(message);
 		await expect(graph(page)).toHaveAttribute("aria-busy", "false");

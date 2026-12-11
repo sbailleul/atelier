@@ -1,4 +1,4 @@
-/** Entry of a repository and `/analyse?repo=`, on the production build and a fake back. */
+/** Entry of a repository and `/analyze?repo=`, on the production build and a fake back. */
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -15,7 +15,7 @@ import { chooseLanguage, openHydrated, watchConsole } from "./helpers.ts";
 
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
-const analyseUrl = (repo: string) => `/analyse?repo=${repo}`;
+const analyzeUrl = (repo: string) => `/analyze?repo=${repo}`;
 
 async function submit(page: Page, value: string) {
 	await field(page).fill(value);
@@ -30,7 +30,7 @@ const submitFromHome = async (page: Page, repo: string) => {
 test.describe("server rendering", () => {
 	test("renders the pending state without calling the back", async ({ request }) => {
 		const repo = repoFor("ok");
-		const response = await request.get(analyseUrl(repo), {
+		const response = await request.get(analyzeUrl(repo), {
 			headers: { "accept-language": "fr" },
 		});
 		expect(response.status()).toBe(200);
@@ -43,15 +43,15 @@ test.describe("server rendering", () => {
 
 	test("replaces the address of a `.git` suffix or a trailing slash", async ({ request }) => {
 		for (const suffix of [".git", "/"]) {
-			const response = await request.get(`/analyse?repo=o/r${suffix}`, { maxRedirects: 0 });
+			const response = await request.get(`/analyze?repo=o/r${suffix}`, { maxRedirects: 0 });
 			expect(response.status()).toBe(307);
-			expect(response.headers().location).toBe("/analyse?repo=o/r");
+			expect(response.headers().location).toBe("/analyze?repo=o/r");
 		}
 	});
 
 	test("accepts an encoded slash", async ({ page, request }) => {
 		const repo = repoFor("ok");
-		await page.goto(`/analyse?repo=${encodeURIComponent(repo)}`);
+		await page.goto(`/analyze?repo=${encodeURIComponent(repo)}`);
 		await expect(heading(page)).toHaveText(repo);
 		await expectBackCalls(request, repo, 1);
 	});
@@ -70,7 +70,7 @@ for (const [name, search] of [
 		page.on("request", (request) => {
 			if (request.method() === "POST") calls.push(request.url());
 		});
-		await openHydrated(page, `/analyse${search}`);
+		await openHydrated(page, `/analyze${search}`);
 		await expect(heading(page)).toHaveText("Adresse invalide");
 		await expect(page).toHaveTitle("Adresse invalide · atelier");
 		await expect(page.getByRole("main")).toContainText("Aucune analyse n'a été lancée.");
@@ -82,9 +82,9 @@ for (const [name, search] of [
 
 test("from an invalid address, a valid URL opens its own", async ({ page, request }) => {
 	const repo = repoFor("ok");
-	await openHydrated(page, "/analyse");
+	await openHydrated(page, "/analyze");
 	await submit(page, urlOf(repo));
-	await expect(page).toHaveURL(analyseUrl(repo));
+	await expect(page).toHaveURL(analyzeUrl(repo));
 	await expect(heading(page)).toHaveText(repo);
 	await expectBackCalls(request, repo, 1);
 });
@@ -115,7 +115,7 @@ test("analyzes with Enter and shows the header of the result", async ({ page, re
 	await openHydrated(page, "/");
 	await submit(page, `  ${urlOf(repo)}  `);
 
-	await expect(page).toHaveURL(analyseUrl(repo));
+	await expect(page).toHaveURL(analyzeUrl(repo));
 	await expect(heading(page)).toHaveText("Analyse en cours");
 	await expect(page).toHaveTitle(`Analyse de ${repo} · atelier`);
 	await expect(announcement(page)).toHaveText(`Analyse de ${repo} en cours.`);
@@ -144,7 +144,7 @@ test("analyzes with Enter and shows the header of the result", async ({ page, re
 
 test("says that a result is partial", async ({ page }) => {
 	const repo = repoFor("partial");
-	await page.goto(analyseUrl(repo));
+	await page.goto(analyzeUrl(repo));
 	await expect(page).toHaveTitle(`${repo}, résultat partiel · atelier`);
 	await expect(page.getByRole("main")).toContainText(
 		"2 workflows · au moins 3 dépendances uniques · 1 élément non analysé",
@@ -176,7 +176,7 @@ test("cancel goes back to the filled field and ignores the late answer", async (
 
 test("cancel also works after a direct opening", async ({ page }) => {
 	const repo = repoFor("held");
-	await openHydrated(page, analyseUrl(repo));
+	await openHydrated(page, analyzeUrl(repo));
 	await page.getByRole("button", { name: "Annuler" }).click();
 	await expect(page).toHaveURL("/");
 	await expect(field(page)).toHaveValue(urlOf(repo));
@@ -271,7 +271,7 @@ test("without workflows, analyzing another repository leads to an empty field", 
 
 test("reloading asks again, once", async ({ page, request }) => {
 	const repo = repoFor("ok");
-	await page.goto(analyseUrl(repo));
+	await page.goto(analyzeUrl(repo));
 	await expect(heading(page)).toHaveText(repo);
 	await page.reload();
 	await expect(heading(page)).toHaveText(repo);
@@ -325,17 +325,17 @@ test("sending the same URL again retries at the same address", async ({ page, re
 	await page.getByRole("button", { name: "Réessayer" }).click();
 	await expectBackCalls(request, repo, 2);
 	await expect(heading(page)).toBeFocused();
-	await expect(page).toHaveURL(analyseUrl(repo));
+	await expect(page).toHaveURL(analyzeUrl(repo));
 
 	const other = repoFor("ok");
 	await submit(page, urlOf(other));
-	await expect(page).toHaveURL(analyseUrl(other));
+	await expect(page).toHaveURL(analyzeUrl(other));
 	await expect(heading(page)).toHaveText(other);
 });
 
 test("reloads the page when the request was not understood", async ({ page, request }) => {
 	const repo = repoFor("refused");
-	await openHydrated(page, analyseUrl(repo));
+	await openHydrated(page, analyzeUrl(repo));
 	await page.getByRole("button", { name: "Recharger la page" }).click();
 	await expectBackCalls(request, repo, 2);
 	// Enter in the field still sends it, although the button reloads.
@@ -348,7 +348,7 @@ test("refuses an analysis asked from another site", async ({ page, request, base
 	const repo = repoFor("ok");
 	// The call the application itself makes, to replay it with other origins.
 	const sent = page.waitForRequest(/\/_serverFn\//);
-	await page.goto(analyseUrl(repo));
+	await page.goto(analyzeUrl(repo));
 	const call = await sent;
 	await expect(heading(page)).toHaveText(repo);
 
@@ -392,7 +392,7 @@ test("sends the address of the connection, whatever the visitor claims", async (
 		forwarded: `for=${claimed}`,
 	});
 	const repo = repoFor("ok");
-	await page.goto(analyseUrl(repo));
+	await page.goto(analyzeUrl(repo));
 	await expect(heading(page)).toHaveText(repo);
 	const [headers] = await backCalls(request, repo);
 	expect(headers!["x-client-ip"]).toMatch(/^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/);
@@ -402,7 +402,7 @@ test("sends the address of the connection, whatever the visitor claims", async (
 test("the router error screen is translated and titled", async ({ page }) => {
 	await openHydrated(page, "/");
 	// The code of the result page cannot be loaded: the router shows its error screen.
-	await page.route(/\/assets\/analyse-.*\.js$/, (route) => route.abort());
+	await page.route(/\/assets\/analyze-.*\.js$/, (route) => route.abort());
 	await submit(page, urlOf(repoFor("ok")));
 	await expect(heading(page)).toHaveText("Une erreur est survenue");
 	await expect(page).toHaveTitle("Une erreur est survenue · atelier");
@@ -451,7 +451,7 @@ test("fits 320 px, with 48 px controls, in every state", async ({ page, request 
 	await expect(heading(page)).toHaveText(long);
 	await noOverflow();
 	const missing = `missing/${"y".repeat(100)}`;
-	await page.goto(analyseUrl(missing));
+	await page.goto(analyzeUrl(missing));
 	await expect(heading(page)).toHaveText("Dépôt inaccessible");
 	await noOverflow();
 });

@@ -51,12 +51,12 @@ Le graphe, la légende et les commandes des écrans 45 à 48, 52 à 54 et 57 son
 
 ## Parcours
 
-1. Sur un résultat (`/analyse?repo=…`), le visiteur ouvre « Partager ». Le panneau dit les conditions avant toute création.
+1. Sur un résultat (`/analyze?repo=…`), le visiteur ouvre « Partager ». Le panneau dit les conditions avant toute création.
 2. « Créer le lien » : le panneau affiche le lien et « Copier le lien ». Aucune copie automatique : après un appel au serveur, des navigateurs la refusent. Pas de boîte de dialogue ni de seconde confirmation.
 3. Le destinataire ouvre le lien : même résultat figé, graphe par défaut, dans sa langue, sans compte.
 4. Il explore, lance « Analyser l'état actuel de ce dépôt », ou demande le retrait.
 
-L'adresse `/analyse?repo=` n'est pas un instantané : rien ne la présente comme un lien à partager.
+L'adresse `/analyze?repo=` n'est pas un instantané : rien ne la présente comme un lien à partager.
 
 ## Partage depuis un résultat
 
@@ -114,7 +114,7 @@ Adresse : `/s/<id>`. L'instantané est demandé par le navigateur après le char
 ### Différences avec la page de résultat
 
 - La ligne « Analyse du {date} à {heure} » est remplacée par un encadré `Alert` information « Instantané » : date de l'analyse, caractère figé, accès par le lien, échéance. Il suit la branche, le commit et les compteurs.
-- Sous l'encadré, « Analyser l'état actuel de ce dépôt » : un lien à l'apparence de bouton secondaire vers `/analyse?repo=…`. Il ne réutilise pas un résultat déjà reçu dans la visite (même effet qu'un envoi du formulaire).
+- Sous l'encadré, « Analyser l'état actuel de ce dépôt » : un lien à l'apparence de bouton secondaire vers `/analyze?repo=…`. Il ne réutilise pas un résultat déjà reçu dans la visite (même effet qu'un envoi du formulaire).
 - « Analyser un autre dépôt » reste.
 - Pas de bouton « Partager » : l'adresse de la page est le lien.
 - Recherche, onglets, graphe, liste et détail sont identiques. Graphe par défaut, ou la vue choisie dans la visite.

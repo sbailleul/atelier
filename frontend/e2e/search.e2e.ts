@@ -34,7 +34,7 @@ const narrow = (page: Page, width = 360) => page.setViewportSize({ width, height
 /** Opens a result whose graph is not drawn: the engine is held back or never comes. */
 async function openUndrawn(page: Page) {
 	const repo = repoFor("listed");
-	await openHydrated(page, `/analyse?repo=${repo}`);
+	await openHydrated(page, `/analyze?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
 	return repo;
 }
