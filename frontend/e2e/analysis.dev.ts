@@ -7,7 +7,7 @@ import { openHydrated, watchConsole } from "./helpers.ts";
 test("one call per analysis in strict mode, without warning", async ({ page, request }) => {
 	const messages = watchConsole(page);
 	const direct = repoFor("ok");
-	await openHydrated(page, `/analyse?repo=${direct}`);
+	await openHydrated(page, `/analyze?repo=${direct}`);
 	await expect(heading(page)).toHaveText(direct);
 	await expectBackCalls(request, direct, 1);
 

@@ -13,7 +13,7 @@ export function getRouter() {
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,
 		defaultErrorComponent: CrashPage,
-		// `/analyse?repo=owner/repo` reads as is: a slash is legal in a query string.
+		// `/analyze?repo=owner/repo` reads as is: a slash is legal in a query string.
 		stringifySearch: (search) => defaultStringifySearch(search).replaceAll("%2F", "/"),
 	});
 

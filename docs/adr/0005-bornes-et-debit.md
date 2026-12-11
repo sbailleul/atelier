@@ -9,7 +9,7 @@ Service public, sans compte, qui dépense un quota partagé. L'analyse doit êtr
 `POST /api/analyses` répond avec le graphe complet ou partiel. Pas de file de tâches ni de base de données. `POST` car l'appel consomme du quota et ne doit pas être préchargé.
 
 ### Page de résultat
-Son adresse est `/analyse?repo=<owner>/<repo>` (`%2F` équivaut à `/`). L'ouvrir directement, la recharger ou y revenir demande l'analyse ; le cache du serveur répond s'il le peut.
+Son adresse est `/analyze?repo=<owner>/<repo>` (`%2F` équivaut à `/`). L'ouvrir directement, la recharger ou y revenir demande l'analyse ; le cache du serveur répond s'il le peut.
 - Le front construit `https://github.com/<owner>/<repo>` à partir de `repo`, avec les règles de l'[ADR 0004](0004-recuperation-github.md).
 - `repo` absent, répété ou invalide : écran « Adresse invalide », sans appel, champ vide (maquette #16). Ce n'est pas l'erreur de format de l'écran de saisie.
 - Retour puis avant dans la même visite : un résultat déjà reçu est réaffiché sans nouvel appel. Une erreur n'est pas relancée automatiquement, quelle qu'elle soit. Les graphes coupés par quota ou délai n'étant pas en cache, les redemander consommerait.

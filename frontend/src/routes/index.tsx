@@ -16,7 +16,7 @@ function Home() {
 			onSubmit={(url, repo) => {
 				visit.sent(url);
 				visit.refresh(repo);
-				void navigate({ to: "/analyse", search: { repo } });
+				void navigate({ to: "/analyze", search: { repo } });
 			}}
 		/>
 	);

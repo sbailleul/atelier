@@ -55,7 +55,7 @@ const actors = ["Visiteur", "Front (serveur)", "API Rust", "Analyseur + cache", 
 const X = [80, 270, 460, 650, 840];
 // [de, vers, libellé, légende, erreur ?]
 const start = [
-  [0, 1, "/analyse?repo=", "Le visiteur saisit une URL de dépôt, ou ouvre directement /analyse?repo=owner/repo. La page chargée demande l'analyse."],
+  [0, 1, "/analyze?repo=", "Le visiteur saisit une URL de dépôt, ou ouvre directement /analyze?repo=owner/repo. La page chargée demande l'analyse."],
   [1, 2, "POST /api/analyses", "Le serveur du front appelle l'API et transmet l'adresse du visiteur dans X-Client-IP."],
   [2, 2, "validation", "Validation stricte de l'URL. Elle n'est jamais appelée telle quelle."],
   [2, 2, "cache, place, débit", "Pas de résultat en cache : une place d'analyse est prise, puis un jeton de la limite du client."],
