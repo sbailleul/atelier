@@ -23,6 +23,8 @@ struct State {
     read_delay: Duration,
     /// Redirections annoncées par chaque `GET /repos`.
     redirects: u8,
+    /// Anciens noms : `GET /repos` rend le nom canonique.
+    renamed: HashMap<String, String>,
     /// Rend le fichier même au-delà de la taille demandée.
     ignores_max_bytes: bool,
 }
@@ -30,6 +32,13 @@ struct State {
 struct Fake {
     salt: String,
     state: Mutex<State>,
+}
+
+/// Identifiant factice, stable pour un nom.
+fn repo_id(repo: &RepoName) -> u64 {
+    repo.full()
+        .bytes()
+        .fold(0, |id, b| id.wrapping_mul(31).wrapping_add(u64::from(b)))
 }
 
 fn reset_at() -> OffsetDateTime {
@@ -139,10 +148,15 @@ impl Repository for &Fake {
             .step(format!("repository {}", repo.full()))
             .and_then(|()| {
                 let s = self.state.lock().unwrap();
+                let name = match s.renamed.get(&repo.full()) {
+                    Some(canonical) => RepoName::parse(canonical).unwrap(),
+                    None => repo.clone(),
+                };
                 s.repos
-                    .contains(&repo.full())
+                    .contains(&name.full())
                     .then(|| RepoInfo {
-                        name: repo.clone(),
+                        id: repo_id(&name),
+                        name,
                         default_branch: "main".to_owned(),
                     })
                     .ok_or(ApiError::NotFound)
@@ -1110,4 +1124,61 @@ async fn redirects_count_in_the_request_bound_even_when_the_repository_is_not_fo
         Status::NotAnalyzed(SkipReason::RequestLimit)
     );
     assert_eq!(fake.calls("repository b/x"), 0);
+}
+
+#[tokio::test]
+async fn repositories_found_public_are_listed_once_with_their_id() {
+    let steps = [
+        "a/lib@v1",
+        // Ancien nom du même dépôt.
+        "a/old-lib@v1",
+        // Dépôt public dont la lecture échoue ensuite.
+        "b/no-ref@v1",
+        // Inexistant ou privé, image et référence illisible : jamais constatés publics.
+        "c/private@v1",
+        "docker://alpine",
+        "${{ x }}",
+    ];
+    let steps: String = steps.map(|u| format!("      - uses: {u}\n")).concat();
+    let fake = Fake::new("a")
+        .wf("ci.yml", &format!("jobs:\n  j:\n    steps:\n{steps}"))
+        .remote("a/lib", "v1", "action.yml", "runs:\n  using: node24\n");
+    {
+        let mut s = fake.state.lock().unwrap();
+        s.renamed.insert("a/old-lib".to_owned(), "a/lib".to_owned());
+        s.repos.insert("b/no-ref".to_owned());
+    }
+    let mut source = GithubSource::new(&fake, RepoName::parse(ROOT).unwrap());
+    analyze(&mut source, &Limits::default(), OffsetDateTime::UNIX_EPOCH)
+        .await
+        .unwrap();
+    let found: Vec<(String, u64)> = source
+        .into_public_repositories()
+        .into_iter()
+        .map(|r| (r.name.full(), r.id))
+        .collect();
+    let expected = [ROOT, "a/lib", "b/no-ref"]
+        .map(|name| (name.to_owned(), repo_id(&RepoName::parse(name).unwrap())));
+    assert_eq!(found, expected);
+}
+
+#[tokio::test]
+async fn a_repository_never_followed_is_not_listed_as_public() {
+    let fake = Fake::new("a")
+        .wf(
+            "ci.yml",
+            "jobs:\n  j:\n    steps:\n      - uses: a/lib@v1\n",
+        )
+        .remote("a/lib", "v1", "action.yml", "runs:\n  using: node24\n");
+    let limits = Limits {
+        max_depth: 1,
+        ..Limits::default()
+    };
+    let mut source = GithubSource::new(&fake, RepoName::parse(ROOT).unwrap());
+    analyze(&mut source, &limits, OffsetDateTime::UNIX_EPOCH)
+        .await
+        .unwrap();
+    let found = source.into_public_repositories();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].name.full(), ROOT);
 }

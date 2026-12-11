@@ -425,6 +425,7 @@ impl GithubApi {
 
 #[derive(Deserialize)]
 struct RepositoryBody {
+    id: u64,
     full_name: String,
     private: bool,
     visibility: Option<String>,
@@ -454,6 +455,7 @@ fn parse_repository(body: &[u8]) -> Result<RepoInfo, ApiError> {
         return Err(ApiError::Unreadable);
     }
     Ok(RepoInfo {
+        id: body.id,
         name,
         default_branch: branch,
     })

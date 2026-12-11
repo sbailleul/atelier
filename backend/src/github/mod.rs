@@ -15,6 +15,6 @@ mod yaml;
 pub use client::{ClientError, GithubApi, GithubClient};
 pub use name::RepoName;
 pub use reference::{Level, Origin, resolve};
-pub use source::{ApiError, GithubSource, RepoInfo, Repository, RepositoryReply};
+pub use source::{ApiError, GithubSource, PublicRepository, RepoInfo, Repository, RepositoryReply};
 pub use url::{UrlError, parse_repository_url};
 pub use yaml::{Declaration, ParseError, Parsed};

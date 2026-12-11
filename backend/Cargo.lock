@@ -146,6 +146,7 @@ name = "backend"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom 0.4.4",
  "governor",
  "http-body",
  "http-body-util",

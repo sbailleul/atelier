@@ -56,6 +56,11 @@ impl Provider for Fake {
     }
 }
 
+/// Identifiant factice, stable pour un nom.
+fn repo_id(repo: &RepoName) -> u64 {
+    repo.full().bytes().fold(0, |id, b| id * 31 + u64::from(b))
+}
+
 fn quota(seconds: i64) -> ApiError {
     ApiError::QuotaExhausted {
         reset_at: OffsetDateTime::now_utc() + time::Duration::seconds(seconds),
@@ -84,6 +89,7 @@ impl Repository for Api {
                     self.0.gate.0.acquire().await.unwrap().forget();
                 }
                 Ok(RepoInfo {
+                    id: repo_id(repo),
                     name: repo.clone(),
                     default_branch: "main".to_owned(),
                 })
@@ -104,6 +110,7 @@ impl Repository for Api {
         self.0.calls.fetch_add(1, Ordering::SeqCst);
         Ok(match repo.repo() {
             "empty" => Vec::new(),
+            "huge" => (0..5).map(|i| format!("w{i}.yml")).collect(),
             _ => vec!["ci.yml".to_owned()],
         })
     }
@@ -118,6 +125,13 @@ impl Repository for Api {
         self.0.calls.fetch_add(1, Ordering::SeqCst);
         let workflow = "name: CI\njobs:\n  a:\n    steps:\n      - uses: o/dep@v1\n      - uses: docker://alpine\n      - uses: ${{ x }}\n";
         match (repo.repo(), path) {
+            // Document de plus de 2 Mio : 1 000 liens de 20 emplacements longs.
+            ("huge", _) => {
+                let steps: String = (0..4_000)
+                    .map(|i| format!("      - uses: docker://image-{}\n", i % 200))
+                    .collect();
+                Ok(format!("jobs:\n  {}:\n    steps:\n{steps}", "j".repeat(183)).into_bytes())
+            }
             // Plus de cibles que la borne de nœuds.
             ("wide", ".github/workflows/ci.yml") => {
                 let steps: String = (0..305)
@@ -722,6 +736,75 @@ async fn shutdown_does_not_wait_for_a_stuck_request_beyond_the_grace_period() {
         .unwrap()
         .unwrap();
     assert!(started.elapsed() >= Duration::from_millis(200));
+}
+
+fn sharing() -> (Router, Fake) {
+    service(Config {
+        sharing: true,
+        ..Config::default()
+    })
+}
+
+#[tokio::test]
+async fn without_sharing_no_analysis_id_is_issued() {
+    assert!(!Config::default().sharing);
+    assert_eq!(Config::default().reserve_ttl, Duration::from_secs(3600));
+    let (app, _) = default_service();
+    for _ in 0..2 {
+        assert!(analyze(&app, "repo").await.body.get("analysisId").is_none());
+    }
+}
+
+/// Le contrat vérifie la forme de l'identifiant (`OpaqueId`) à chaque réponse.
+#[tokio::test]
+async fn with_sharing_each_analysis_has_its_id_and_the_cache_keeps_it() {
+    let (app, fake) = sharing();
+    let first = analyze(&app, "repo").await;
+    let id = first.body["analysisId"].as_str().unwrap().to_owned();
+    let calls = fake.calls();
+    assert_eq!(analyze(&app, "repo").await.body, first.body);
+    assert_eq!(fake.calls(), calls);
+    let other = analyze(&app, "other").await;
+    assert_ne!(other.body["analysisId"].as_str().unwrap(), id);
+
+    // Hors `analysisId` et date, le même document que sans partage.
+    let (plain, _) = default_service();
+    let mut expected = analyze(&plain, "repo").await.body;
+    let mut document = first.body.clone();
+    document.as_object_mut().unwrap().remove("analysisId");
+    expected["generatedAt"] = document["generatedAt"].clone();
+    assert_eq!(document, expected);
+}
+
+#[tokio::test]
+async fn a_graph_cut_by_quota_can_be_shared_too() {
+    let provider = Partial {
+        inner: Fake::default(),
+        failure: || quota(600),
+    };
+    let app = app(
+        provider,
+        Config {
+            sharing: true,
+            ..Config::default()
+        },
+    );
+    let first = analyze(&app, "repo").await;
+    let second = analyze(&app, "repo").await;
+    assert!(first.body["analysisId"].is_string());
+    assert!(second.body["analysisId"].is_string());
+    assert_ne!(first.body["analysisId"], second.body["analysisId"]);
+}
+
+#[tokio::test]
+async fn a_document_too_large_for_a_snapshot_has_no_analysis_id() {
+    let (app, _) = sharing();
+    for _ in 0..2 {
+        let reply = analyze(&app, "huge").await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.body.to_string().len() > 2 * 1024 * 1024);
+        assert!(reply.body.get("analysisId").is_none());
+    }
 }
 
 #[test]
