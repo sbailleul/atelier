@@ -2,10 +2,14 @@
 import type { Graph } from "../graph/model.ts";
 import type { Analysis, AnalysisEdge, AnalysisNode } from "./contract.ts";
 
+/** Where a link is declared, in the made up files. */
+const occurrence = { location: "jobs.build.steps[0]" };
+
 export function analysisOf(name: string, overrides: Partial<Analysis> = {}): Analysis {
 	return {
 		schemaVersion: 1,
 		source: {
+			provider: "github",
 			name,
 			branch: "main",
 			revision: "0123456789abcdef0123456789abcdef01234567",
@@ -31,7 +35,10 @@ export function analysisOf(name: string, overrides: Partial<Analysis> = {}): Ana
 				status: "analyzed",
 			},
 		],
-		edges: [{ id: "e", from: "a", to: "b", kind: "uses", assumed: false }],
+		edges: [
+			{ id: "e", from: "a", to: "b", kind: "uses", assumed: false, occurrences: [occurrence] },
+		],
+		issues: [],
 		...overrides,
 	};
 }
@@ -54,6 +61,7 @@ const edge = (from: string, to: string, values: Partial<AnalysisEdge> = {}): Ana
 	to,
 	kind: "uses",
 	assumed: false,
+	occurrences: [occurrence],
 	...values,
 });
 
@@ -207,6 +215,11 @@ export function limitedAnalysisOf(name: string, overrides: Partial<Analysis> = {
 			...dependencies,
 		],
 		edges: dependencies.map(({ id }) => edge("ci", id)),
+		issues: [
+			{ code: "parse_error", nodeId: "yaml" },
+			{ code: "brand_new_issue", nodeId: "novel" },
+			{ code: "node_limit" },
+		],
 		...overrides,
 	});
 }
@@ -222,6 +235,6 @@ export function graphAnalysisOf(name: string, { nodes, edges }: Graph): Analysis
 			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
 		},
 		nodes: [...nodes],
-		edges: edges.map((each) => ({ ...each, assumed: false })),
+		edges: edges.map((each) => ({ ...each, assumed: false, occurrences: [occurrence] })),
 	});
 }

@@ -142,7 +142,7 @@ test("a result shows its source, counters and date", () => {
 });
 
 test("marks the branch as untranslatable, even when its name is part of the sentence", () => {
-	const source = { name: "o/r", branch: "a", revision: "0123456789", url: "" };
+	const source = { provider: "github", name: "o/r", branch: "a", revision: "0123456789", url: "" };
 	const html = renderToStaticMarkup(
 		<I18nProvider detected="en">
 			<Announcer>
