@@ -216,9 +216,52 @@ fn contract() -> &'static Value {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/api/openapi.yaml");
         let text = std::fs::read_to_string(path).unwrap();
         let mut doc: Value = serde_saphyr::from_str(&text).unwrap();
+        let schemas = doc["components"]["schemas"].clone();
+        merge_all_of(&mut doc["components"]["schemas"], &schemas);
         forbid_undeclared_properties(&mut doc["components"]["schemas"]);
         doc
     })
+}
+
+/// Fond les parties des `allOf` (`Node`, `AnalysisResponse`) en un seul objet : interdire les
+/// champs non décrits dans chaque partie refuserait ceux des autres.
+fn merge_all_of(value: &mut Value, schemas: &Value) {
+    match value {
+        Value::Object(map) => {
+            map.values_mut().for_each(|v| merge_all_of(v, schemas));
+            let Some(Value::Array(parts)) = map.remove("allOf") else {
+                return;
+            };
+            for mut part in parts {
+                if let Some(reference) = part["$ref"].as_str() {
+                    let name = reference.strip_prefix("#/components/schemas/").unwrap();
+                    part = schemas[name].clone();
+                    merge_all_of(&mut part, schemas);
+                }
+                let Value::Object(part) = part else {
+                    panic!("partie d'allOf inattendue : {part}");
+                };
+                for (key, item) in part {
+                    match (map.get_mut(&key), item) {
+                        (None, item) => {
+                            map.insert(key, item);
+                        }
+                        (Some(Value::Object(known)), Value::Object(added))
+                            if key == "properties" =>
+                        {
+                            known.extend(added);
+                        }
+                        (Some(Value::Array(known)), Value::Array(added)) if key == "required" => {
+                            known.extend(added);
+                        }
+                        (Some(known), item) => assert_eq!(*known, item, "allOf : `{key}`"),
+                    }
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| merge_all_of(v, schemas)),
+        _ => {}
+    }
 }
 
 /// Plus strict que le contrat : un champ non décrit (`Issue.message`, `Problem.detail` mal
@@ -822,7 +865,49 @@ fn accepted_urls_follow_the_request_schema() {
 /// Garde du test de contrat : il doit bien refuser ce qui s'écarte du schéma.
 #[test]
 fn the_contract_check_rejects_deviations() {
+    let node = json!({
+        "id": "n", "kind": "action", "name": "a", "entrypoint": false,
+        "status": "failed", "reason": "unreadable"
+    });
+    let graph = json!({
+        "schemaVersion": 1,
+        "source": {
+            "provider": "github", "name": "o/r", "url": "https://github.com/o/r",
+            "branch": "main", "revision": SHA
+        },
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "truncated": false, "truncationCauses": [],
+        "summary": {
+            "workflows": 0, "dependencies": 0, "missing": 0,
+            "omitted": { "entrypoints": 0, "dependencies": 0, "edges": 0 }
+        },
+        "nodes": [node], "edges": [], "issues": []
+    });
+    // Valides tels quels : les refus ci-dessous viennent bien de l'écart introduit.
+    let with = |base: &Value, key: &str, value: Value| {
+        let mut changed = base.clone();
+        changed[key] = value;
+        changed
+    };
+    let without = |base: &Value, key: &str| {
+        let mut changed = base.clone();
+        changed.as_object_mut().unwrap().remove(key);
+        changed
+    };
+    for (schema, instance) in [("Node", &node), ("AnalysisResponse", &graph)] {
+        let schema = json!({ "$ref": format!("#/components/schemas/{schema}") });
+        assert_valid(&schema, instance);
+    }
     for (schema, instance) in [
+        ("Node", with(&node, "extra", json!(true))),
+        ("Node", with(&node, "status", json!("unknown"))),
+        ("Node", without(&node, "status")),
+        ("Node", without(&node, "id")),
+        ("AnalysisResponse", with(&graph, "extra", json!(true))),
+        ("AnalysisResponse", with(&graph, "analysisId", json!("x"))),
+        ("AnalysisResponse", with(&graph, "schemaVersion", json!(2))),
+        ("AnalysisResponse", without(&graph, "nodes")),
+        ("Graph", with(&graph, "analysisId", json!("0".repeat(32)))),
         ("Issue", json!({ "code": "timeout", "message": "x" })),
         (
             "Problem",

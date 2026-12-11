@@ -12,6 +12,7 @@ use axum::body::Bytes;
 use moka::Expiry;
 use moka::policy::EvictionPolicy;
 use moka::sync::Cache;
+use utoipa::ToSchema;
 
 use crate::github::PublicRepository;
 
@@ -20,8 +21,10 @@ const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 /// Taille de la réserve.
 pub(super) const RESERVE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// 128 bits tirés du générateur du système, écrits en hexadécimal minuscule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// Tirés du générateur du système, écrits en hexadécimal minuscule.
+/// 128 bits aléatoires en hexadécimal
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, ToSchema)]
+#[schema(as = OpaqueId, value_type = String, pattern = "^[0-9a-f]{32}$")]
 pub(super) struct AnalysisId([u8; 16]);
 
 impl AnalysisId {
