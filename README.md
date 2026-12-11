@@ -47,6 +47,12 @@ docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile
 docker compose run --rm -e UPDATE_OPENAPI=1 dev sh -c "cd backend && cargo test --locked --test openapi"
 ```
 
+Le front tire ses types de ce fichier : les régénérer ensuite, et commiter `frontend/src/analysis/api.gen.ts` dans la même PR.
+
+```bash
+docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm api:types"
+```
+
 Sans `UPDATE_OPENAPI`, le même test échoue si le fichier n'est pas à jour. Ce qui est conçu mais pas encore développé est dans `docs/api/a-venir/` ([ADR 0010](docs/adr/0010-contrat-genere-depuis-le-code.md)).
 
 ### Rapport de tests
