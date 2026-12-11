@@ -8,6 +8,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use time::OffsetDateTime;
+use utoipa::ToSchema;
 
 use crate::graph::AnalysisError;
 
@@ -16,6 +17,24 @@ const BUSY_RETRY_AFTER: u64 = 10;
 /// Le contrat exige 60 au moins pour `provider_quota_exhausted`, même si GitHub annonce
 /// moins (ADR 0004).
 const MIN_QUOTA_RETRY_AFTER: u64 = 60;
+
+// `code` du contrat : liste fermée.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum Code {
+    InvalidRequest,
+    InvalidRepositoryUrl,
+    UnsupportedHost,
+    RepositoryNotFound,
+    NoWorkflows,
+    RateLimited,
+    ProviderError,
+    ProviderAccessDenied,
+    ProviderQuotaExhausted,
+    Busy,
+    AnalysisTimeout,
+    InternalError,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Problem {
@@ -47,35 +66,36 @@ impl Problem {
         }
     }
 
-    const fn description(self) -> (StatusCode, &'static str, &'static str) {
+    const fn description(self) -> (StatusCode, Code, &'static str) {
+        use Code as C;
         use StatusCode as S;
         match self {
-            Self::InvalidRequest => (S::BAD_REQUEST, "invalid_request", "Invalid request"),
+            Self::InvalidRequest => (S::BAD_REQUEST, C::InvalidRequest, "Invalid request"),
             Self::InvalidRepositoryUrl => (
                 S::BAD_REQUEST,
-                "invalid_repository_url",
+                C::InvalidRepositoryUrl,
                 "Invalid repository URL",
             ),
-            Self::UnsupportedHost => (S::BAD_REQUEST, "unsupported_host", "Unsupported host"),
+            Self::UnsupportedHost => (S::BAD_REQUEST, C::UnsupportedHost, "Unsupported host"),
             Self::RepositoryNotFound => {
-                (S::NOT_FOUND, "repository_not_found", "Repository not found")
+                (S::NOT_FOUND, C::RepositoryNotFound, "Repository not found")
             }
-            Self::NoWorkflows => (S::UNPROCESSABLE_ENTITY, "no_workflows", "No workflows"),
-            Self::RateLimited { .. } => (S::TOO_MANY_REQUESTS, "rate_limited", "Rate limited"),
-            Self::Internal => (S::INTERNAL_SERVER_ERROR, "internal_error", "Internal error"),
-            Self::ProviderError => (S::BAD_GATEWAY, "provider_error", "Provider error"),
+            Self::NoWorkflows => (S::UNPROCESSABLE_ENTITY, C::NoWorkflows, "No workflows"),
+            Self::RateLimited { .. } => (S::TOO_MANY_REQUESTS, C::RateLimited, "Rate limited"),
+            Self::Internal => (S::INTERNAL_SERVER_ERROR, C::InternalError, "Internal error"),
+            Self::ProviderError => (S::BAD_GATEWAY, C::ProviderError, "Provider error"),
             Self::ProviderAccessDenied => (
                 S::BAD_GATEWAY,
-                "provider_access_denied",
+                C::ProviderAccessDenied,
                 "Provider access denied",
             ),
             Self::ProviderQuotaExhausted { .. } => (
                 S::SERVICE_UNAVAILABLE,
-                "provider_quota_exhausted",
+                C::ProviderQuotaExhausted,
                 "Provider quota exhausted",
             ),
-            Self::Busy => (S::SERVICE_UNAVAILABLE, "busy", "Too many analyses running"),
-            Self::AnalysisTimeout => (S::GATEWAY_TIMEOUT, "analysis_timeout", "Analysis timed out"),
+            Self::Busy => (S::SERVICE_UNAVAILABLE, C::Busy, "Too many analyses running"),
+            Self::AnalysisTimeout => (S::GATEWAY_TIMEOUT, C::AnalysisTimeout, "Analysis timed out"),
         }
     }
 
@@ -99,11 +119,15 @@ fn quota_retry_after(reset_at: OffsetDateTime, now: OffsetDateTime) -> u64 {
         .max(MIN_QUOTA_RETRY_AFTER)
 }
 
-#[derive(Serialize)]
-struct Body {
+/// Erreur au format RFC 9457, complétée par `code`
+#[derive(Serialize, ToSchema)]
+#[schema(as = Problem)]
+pub(super) struct Body {
+    /// Diagnostic en anglais, fixe pour un `code` ; jamais affiché au visiteur
     title: &'static str,
     status: u16,
-    code: &'static str,
+    #[schema(inline)]
+    code: Code,
 }
 
 impl IntoResponse for Problem {

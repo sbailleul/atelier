@@ -1,0 +1,204 @@
+# Partage (issue #10, ADR 0009) : conçu, pas encore développé (ADR 0010).
+# Textes repris du contrat 0.8.0. Ni publié, ni testé, ni utilisé pour générer des types.
+# La PR qui développe une partie la retire d'ici.
+openapi: 3.1.0
+info:
+  title: atelier, à venir
+  version: 0.8.0
+  # À la suite de la description de ../openapi.yaml, sur ce que le front transmet au navigateur.
+  description: |
+    Il en va de même
+    pour les routes d'instantanés, `503 snapshot_unavailable` compris (ADR 0009).
+    L'adresse de contact pour un retrait est une configuration du front, absente
+    de cette API.
+paths:
+  /api/snapshots:
+    post:
+      summary: Créer le lien d'un instantané à partir d'une analyse
+      description: |
+        Le client ne fournit jamais le graphe : le back enregistre celui qu'il a
+        gardé pour cet `analysisId`, sans le champ `analysisId` (ADR 0009).
+
+        Redemander le lien d'une même analyse rend le même instantané (`200`),
+        sans consommer de jeton de débit ni changer son échéance. S'il a disparu
+        entre-temps, un nouveau est créé.
+
+        Ordre de traitement : validation, analyse en attente, lien déjà créé,
+        limite de débit, place disponible, écriture.
+
+        L'adresse à partager est `/s/<id>` sur l'origine du front ; l'API ne la
+        construit pas.
+      parameters:
+        - $ref: "../openapi.yaml#/paths/~1api~1analyses/post/parameters/0"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SnapshotRequest" }
+            example: { analysisId: "0f3a9c1e5b7d42688a0c4e2f9b1d6a37" }
+      responses:
+        "200":
+          description: Instantané déjà créé pour cette analyse
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SnapshotReference" }
+        "201":
+          description: Instantané créé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SnapshotReference" }
+        "400":
+          description: "`invalid_request` : corps illisible, trop grand (2 Kio) ou mauvais type, champ inconnu, `analysisId` mal formé"
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "404":
+          description: |
+            `analysis_expired` : le back n'a plus cette analyse (plus d'une heure,
+            évincée, redémarrage) ou ne l'a jamais eue. Il faut relancer l'analyse.
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "429":
+          description: |
+            `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
+            de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "500":
+          description: "`internal_error` : écriture impossible"
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "503":
+          description: |
+            `snapshot_storage_full` : volume total ou nombre maximal atteint. Sans
+            `Retry-After` : aucune échéance n'est connue. Les liens existants
+            restent lisibles.
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+  /api/snapshots/{snapshotId}:
+    get:
+      summary: Lire un instantané
+      description: |
+        Le document n'est rendu que si tous les dépôts constatés publics lors de
+        l'analyse le sont encore, d'après un constat de 15 minutes au plus ; sinon
+        le back interroge GitHub (20 s au plus : l'appelant accorde 30 s). La
+        lecture ne repousse pas l'échéance (ADR 0009).
+
+        Le front ne la demande que depuis le navigateur, une fois la page chargée,
+        à chaque ouverture, et ne garde la réponse dans aucun cache.
+      parameters:
+        - $ref: "../openapi.yaml#/paths/~1api~1analyses/post/parameters/0"
+        - name: snapshotId
+          in: path
+          required: true
+          description: |
+            Toute valeur d'une autre forme reçoit `snapshot_not_found`, sans accès
+            au stockage.
+          schema: { $ref: "../openapi.yaml#/components/schemas/OpaqueId" }
+      responses:
+        "200":
+          description: Le document enregistré, inchangé
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Snapshot" }
+        "404":
+          description: |
+            `snapshot_not_found` : lien inconnu, expiré, retiré, ou citant un dépôt
+            qui n'est plus public. Réponse identique dans tous les cas. Dans le
+            dernier, le lien peut réapparaître si le dépôt redevient public avant
+            l'échéance.
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "429":
+          description: |
+            `rate_limited` : trop de lectures de ce client ayant demandé une
+            vérification auprès de GitHub (30 par heure, rafale de 10)
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "500":
+          description: "`internal_error` : instantané illisible"
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+        "503":
+          description: |
+            `snapshot_unavailable` : impossible de vérifier pour l'instant que les
+            dépôts sont publics (quota ou panne de GitHub, budget de vérification,
+            délai, trop de vérifications en cours). Le lien existe toujours :
+            réessayer plus tard.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Problem" }
+components:
+  headers:
+    # La phrase `snapshot_unavailable` manque à celui de ../openapi.yaml.
+    RetryAfter:
+      description: |
+        Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+        `rate_limited` : délai avant le prochain jeton du client.
+        `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+        `busy` : 10.
+        `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain
+        jeton du budget de vérification, ou de 10 à 60.
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    SnapshotRequest:
+      type: object
+      required: [analysisId]
+      additionalProperties: false
+      properties:
+        analysisId: { $ref: "../openapi.yaml#/components/schemas/OpaqueId" }
+    SnapshotReference:
+      type: object
+      required: [id, createdAt, expiresAt]
+      properties:
+        id: { $ref: "../openapi.yaml#/components/schemas/OpaqueId" }
+        createdAt: { type: string, format: date-time }
+        expiresAt:
+          type: string
+          format: date-time
+          description: |
+            Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un
+            nouveau partage ne la repousse.
+    Snapshot:
+      type: object
+      required: [id, createdAt, expiresAt, graph]
+      properties:
+        id: { $ref: "../openapi.yaml#/components/schemas/OpaqueId" }
+        createdAt:
+          type: string
+          format: date-time
+          description: Création du lien ; la date de l'analyse est `graph.generatedAt`
+        expiresAt:
+          type: string
+          format: date-time
+          description: Comme dans `SnapshotReference`
+        graph:
+          allOf: [{ $ref: "../openapi.yaml#/components/schemas/Graph" }]
+          description: |
+            Le document tel qu'analysé, sans `analysisId`. Un instantané ancien
+            peut contenir des valeurs retirées depuis des listes ouvertes, ou ne pas
+            avoir les champs ajoutés depuis : un client le lit quand même.
+    # Codes à ajouter à `Problem.code`.
+    SnapshotProblemCode:
+      type: string
+      enum:
+        - analysis_expired
+        - snapshot_not_found
+        - snapshot_storage_full
+        - snapshot_unavailable
