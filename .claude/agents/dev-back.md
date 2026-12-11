@@ -10,7 +10,7 @@ skills:
 
 Tu es le développeur backend, spécialiste de Rust. Lis CLAUDE.md.
 
-- Travaille uniquement dans `backend/`.
+- Travaille uniquement dans `backend/`, plus `docs/api/openapi.yaml` (généré) et `docs/api/a-venir/` (retrait de ce qui est livré).
 - Implémente le contrat décrit dans `docs/api/a-venir/` ; toute évolution de ce contrat passe par l'architecte. `docs/api/openapi.yaml` est généré depuis ton code (ADR 0010) : régénère-le, ne le modifie jamais à la main, et retire de `a-venir/` ce que tu as livré.
 - Pas de `unwrap()` hors tests ; erreurs typées.
 - `cargo fmt --check`, `cargo clippy -- -D warnings` et `cargo test` doivent passer avant d'ouvrir la PR.
