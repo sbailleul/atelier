@@ -33,6 +33,12 @@ Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; p
 - Chaque limitation est signalée sur le nœud concerné, avec sa cause, et résumée sur le résultat (#49).
 - Utilisable au clavier, avec une vue en liste équivalente au graphe (WCAG 2.2 AA).
 
+## Lien partagé (V1)
+Décidé le 2026-12-10 (#10, [ADR 0009](../adr/0009-instantanes-partageables.md)) :
+- un lien est conservé 90 jours à partir de sa création, sans prolongation, puis supprimé ;
+- son créateur ne peut pas le supprimer ; un retrait se demande à une adresse de contact dédiée, affichée sur la page partagée (à fournir avant la mise en ligne) ;
+- un dépôt devenu privé n'est plus visible par les liens : la consultation vérifie qu'il est toujours public (délai d'au plus 15 minutes). Si GitHub ne peut pas être consulté, le lien est momentanément illisible.
+
 ## Langues de l'interface (V1)
 Décidé : les écrans, les messages d'erreur et les textes accessibles de l'application sont disponibles en français et en anglais. La langue est celle du choix manuel, sinon celle de la préférence du navigateur, sinon l'anglais. L'anglais est américain, formats de dates compris. Un sélecteur « English » / « Français » est toujours visible dans l'en-tête ; le choix est retenu un an par cookie. L'adresse ne porte aucune langue : un lien s'affiche dans la langue du visiteur, et seul l'anglais est indexable. La disposition du graphe peut différer d'une langue à l'autre. Le site de documentation, le README et GitHub ne sont pas traduits.
 
@@ -59,7 +65,7 @@ Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection 
 
 ## À prévoir malgré tout
 - Le modèle de graphe (nœuds, liens typés) ne doit pas être propre à GitHub.
-- Stockage des instantanés : durée de conservation et suppression à définir ; l'édition après la V1 ajoutera des modifications à conserver.
+- Stockage des instantanés : voir « Lien partagé (V1) » ; l'édition après la V1 ajoutera des modifications à conserver.
 - Service public : limitation de débit, bornes sur la taille et la profondeur d'analyse.
 - Quota de l'API GitHub.
 
@@ -107,7 +113,8 @@ Conséquences : « pas de compte » et « tout résultat est partageable » ne v
 
 ## Questions ouvertes
 - Nom du produit.
-- Combien de temps conserver un lien partagé, désormais modifiable après la V1 ?
+- Combien de temps conserver un lien devenu modifiable après la V1 (90 jours fixes en V1) ?
+- Quelle adresse de contact pour demander le retrait d'un lien (à fournir avant la mise en ligne) ?
 - Où héberger le service ? La résolution des limitations y ajoute la conservation de secrets d'utilisateurs.
 - Combien de temps conserver un résultat privé, et qui le supprime, quand (#50) ?
 - Après combien de temps sans accès au dépôt un résultat masqué est-il supprimé (#50) ?
