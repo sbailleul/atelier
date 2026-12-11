@@ -6,7 +6,7 @@ description: Règles d'architecture et diagrammes animés des cas d'usage. À ut
 # Architecture
 
 ## Règles à faire respecter
-- Contrat d'API (`docs/api/openapi.yaml`) écrit avant le code ; front et back s'y conforment.
+- Contrat des routes à venir écrit avant le code (`docs/api/a-venir/`) ; `docs/api/openapi.yaml` est généré depuis le code Rust (ADR 0010) et le front en tire ses types.
 - Logique métier dans le back, indépendante du framework HTTP ; handlers minces.
 - Dépendances dirigées vers le domaine ; pas d'abstraction sans second usage.
 - Validation des entrées aux frontières ; aucun secret dans le dépôt.

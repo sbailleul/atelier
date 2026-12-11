@@ -8,14 +8,14 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 | Agent | Rôle | Écrit dans |
 |---|---|---|
 | `chef-de-projet` | cadrage, priorités, revue des PRs | `docs/product/` |
-| `architecte` | choix techniques, contrat d'API | `docs/adr/`, `docs/api/`, `docs/diagrams/` |
+| `architecte` | choix techniques, contrat des routes à venir | `docs/adr/`, `docs/api/a-venir/`, `docs/diagrams/` |
 | `ux-designer` | parcours, maquettes, accessibilité | `docs/design/` |
 | `dev-front` | TanStack Start, TypeScript | `frontend/` |
-| `dev-back` | Rust | `backend/` |
+| `dev-back` | Rust | `backend/`, `docs/api/openapi.yaml` (généré) |
 
 ## Déroulé d'une feature
 1. `chef-de-projet` rédige l'issue GitHub avec ses critères d'acceptation.
-2. `ux-designer` et `architecte` produisent maquette et contrat d'API.
+2. `ux-designer` et `architecte` produisent maquette et contrat des routes à venir.
 3. `dev-front` et `dev-back` implémentent, avec tests, sur une branche `feat/<issue>-<slug>`.
 4. Une PR vers `main` est ouverte avec le modèle fourni.
 5. `chef-de-projet` publie son avis en commentaire de la PR.
@@ -26,7 +26,7 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 - Aucun agent ne merge ni n'approuve une PR.
 - Une PR par feature, la plus petite possible.
 - Les subagents qui codent en parallèle utilisent chacun un worktree (`isolation: "worktree"`).
-- Issues, PRs et docs en français ; code et identifiants en anglais.
+- Issues, PRs et docs en français ; code, identifiants et routes en anglais.
 - Dans une description de PR, chaque ADR cité est un lien vers son fichier, en URL absolue : `blob/main/…` s'il est sur `main`, sinon `blob/<sha du commit>/…`.
 
 ## Environnement
