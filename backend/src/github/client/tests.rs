@@ -62,7 +62,7 @@ fn redirect_to(location: impl Into<String>) -> Answer {
 
 fn repository(full_name: &str, private: bool, visibility: &str) -> Answer {
     ok(format!(
-        r#"{{"full_name":"{full_name}","private":{private},"visibility":"{visibility}","default_branch":"main"}}"#
+        r#"{{"id":1,"full_name":"{full_name}","private":{private},"visibility":"{visibility}","default_branch":"main"}}"#
     ))
 }
 
@@ -231,9 +231,10 @@ async fn only_public_repositories_are_readable() {
             "{private} {visibility}"
         );
     }
-    let without =
-        Server::start(|_| ok(r#"{"full_name":"o/r","private":false,"default_branch":"main"}"#))
-            .await;
+    let without = Server::start(|_| {
+        ok(r#"{"id":1,"full_name":"o/r","private":false,"default_branch":"main"}"#)
+    })
+    .await;
     assert_eq!(
         without.api().repository(&repo()).await.result,
         Err(ApiError::NotFound)
@@ -248,10 +249,12 @@ async fn only_public_repositories_are_readable() {
 #[tokio::test]
 async fn repository_answers_are_validated() {
     for body in [
-        r#"{"full_name":"o/../x","private":false,"visibility":"public","default_branch":"main"}"#,
-        r#"{"full_name":"o/r","private":false,"visibility":"public","default_branch":"a/../b"}"#,
-        r#"{"full_name":"o/r","private":false,"visibility":"public","default_branch":"a\nb"}"#,
-        r#"{"full_name":"o/r","private":false,"visibility":"public","default_branch":""}"#,
+        r#"{"id":1,"full_name":"o/../x","private":false,"visibility":"public","default_branch":"main"}"#,
+        r#"{"id":1,"full_name":"o/r","private":false,"visibility":"public","default_branch":"a/../b"}"#,
+        r#"{"id":1,"full_name":"o/r","private":false,"visibility":"public","default_branch":"a\nb"}"#,
+        r#"{"id":1,"full_name":"o/r","private":false,"visibility":"public","default_branch":""}"#,
+        r#"{"full_name":"o/r","private":false,"visibility":"public","default_branch":"main"}"#,
+        r#"{"id":-1,"full_name":"o/r","private":false,"visibility":"public","default_branch":"main"}"#,
         "not json",
     ] {
         let server = Server::start(move |_| ok(body)).await;

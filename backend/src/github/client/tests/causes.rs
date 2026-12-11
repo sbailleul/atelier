@@ -367,7 +367,7 @@ async fn private_internal_and_absent_repositories_get_the_same_answer() {
         // La visibilité est examinée avant le nom et la branche.
         || {
             ok(
-                r#"{"full_name":"o/../x","private":true,"visibility":"private","default_branch":""}"#,
+                r#"{"id":1,"full_name":"o/../x","private":true,"visibility":"private","default_branch":""}"#,
             )
         },
     ];

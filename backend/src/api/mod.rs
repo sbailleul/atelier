@@ -3,9 +3,15 @@
 //! Ordre de traitement : validation de la requête, cache, place d'analyse, limite de débit,
 //! analyse. L'analyse tourne dans une tâche détachée de la connexion : fermer celle-ci ne
 //! l'interrompt pas.
+//!
+//! Si le partage est disponible, le résultat est aussi gardé en réserve et la réponse porte un
+//! `analysisId` ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)).
 
 mod limit;
 mod problem;
+mod reserve;
+#[cfg(test)]
+mod tests;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -22,6 +28,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use self::limit::{ClientLimiter, client_key};
 use self::problem::Problem;
+use self::reserve::{AnalysisId, RESERVE_BYTES, Reserve, Ticket};
 use crate::github::{
     GithubApi, GithubClient, GithubSource, RepoName, Repository, UrlError, parse_repository_url,
 };
@@ -47,6 +54,11 @@ pub struct Config {
     pub results_ttl: Duration,
     /// Temps laissé au client pour envoyer le corps.
     pub body_timeout: Duration,
+    /// Partage disponible : les réponses portent un `analysisId`. Le binaire ne l'active pas
+    /// tant que la création d'instantané n'existe pas.
+    pub sharing: bool,
+    /// Durée d'une analyse en attente de partage, depuis sa fin.
+    pub reserve_ttl: Duration,
 }
 
 impl Default for Config {
@@ -57,6 +69,8 @@ impl Default for Config {
             backstop: Duration::from_secs(30),
             results_ttl: Duration::from_secs(5 * 60),
             body_timeout: Duration::from_secs(5),
+            sharing: false,
+            reserve_ttl: Duration::from_secs(60 * 60),
         }
     }
 }
@@ -83,7 +97,18 @@ pub(crate) struct Service<P> {
     running: Arc<Semaphore>,
     limiter: ClientLimiter,
     /// Graphes sérialisés par `owner/repo` en minuscules.
-    results: Cache<String, Bytes>,
+    results: Cache<String, Analyzed>,
+    /// Absente si le partage n'est pas disponible.
+    reserve: Option<Reserve>,
+}
+
+/// Résultat d'une analyse.
+#[derive(Clone)]
+struct Analyzed {
+    /// Document sérialisé, sans `analysisId`.
+    document: Bytes,
+    /// Présent si ce résultat peut être partagé.
+    ticket: Option<Ticket>,
 }
 
 impl<P> Service<P> {
@@ -95,11 +120,19 @@ impl<P> Service<P> {
             limiter: ClientLimiter::new(),
             results: Cache::builder()
                 .max_capacity(RESULTS_BYTES)
-                .weigher(|key: &String, body: &Bytes| {
-                    u32::try_from(key.len() + body.len()).unwrap_or(u32::MAX)
+                .weigher(|key: &String, analyzed: &Analyzed| {
+                    // Le poids d'un ticket comprend le document, qu'il partage avec lui.
+                    let retained = analyzed.ticket.as_ref().map_or_else(
+                        || u32::try_from(analyzed.document.len()).unwrap_or(u32::MAX),
+                        Ticket::weight,
+                    );
+                    retained.saturating_add(u32::try_from(key.len()).unwrap_or(u32::MAX))
                 })
                 .time_to_live(config.results_ttl)
                 .build(),
+            reserve: config
+                .sharing
+                .then(|| Reserve::new(RESERVE_BYTES, config.reserve_ttl)),
         }
     }
 }
@@ -147,7 +180,22 @@ async fn read_repository(
     })
 }
 
-fn graph_response(body: Bytes) -> Response {
+/// Le document gardé n'a pas d'`analysisId` : il est ajouté en tête de la réponse, sans
+/// relire ni resérialiser le graphe.
+fn with_analysis_id(document: Bytes, id: AnalysisId) -> Bytes {
+    // Un `Graph` sérialisé est un objet non vide : une virgule suit toujours le champ ajouté.
+    let Some(fields) = document.strip_prefix(b"{") else {
+        return document;
+    };
+    let head = format!(r#"{{"analysisId":"{}","#, id.to_hex());
+    Bytes::from([head.as_bytes(), fields].concat())
+}
+
+fn graph_response(analyzed: Analyzed) -> Response {
+    let body = match analyzed.ticket {
+        Some(ticket) => with_analysis_id(analyzed.document, ticket.id),
+        None => analyzed.document,
+    };
     ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
@@ -159,8 +207,13 @@ async fn handle<P: Provider>(
     let repo = read_repository(&parts.headers, body, service.config.body_timeout).await?;
     let key = repo.full().to_ascii_lowercase();
     // Une réponse en cache n'occupe pas de place et ne consomme pas de jeton.
-    if let Some(body) = service.results.get(&key) {
-        return Ok(graph_response(body));
+    if let Some(analyzed) = service.results.get(&key) {
+        // Son `analysisId` doit rester utilisable : sans cela, relancer après son éviction
+        // redonnerait le même identifiant mort.
+        if let (Some(reserve), Some(ticket)) = (&service.reserve, &analyzed.ticket) {
+            reserve.keep(ticket);
+        }
+        return Ok(graph_response(analyzed));
     }
     let permit = Arc::clone(&service.running)
         .try_acquire_owned()
@@ -177,11 +230,11 @@ async fn handle<P: Provider>(
 
     // Détachée : si la connexion se ferme, seule l'attente est abandonnée.
     let task = tokio::spawn(run(service, repo, key, permit));
-    let body = task.await.map_err(|error| {
+    let analyzed = task.await.map_err(|error| {
         eprintln!("analysis task failed: {error}");
         Problem::Internal
     })??;
-    Ok(graph_response(body))
+    Ok(graph_response(analyzed))
 }
 
 /// Une analyse coupée par le quota ou le délai n'est pas gardée : réessayer doit la relancer.
@@ -200,7 +253,7 @@ async fn run<P: Provider>(
     key: String,
     // Gardée jusqu'à la fin de l'analyse.
     _permit: OwnedSemaphorePermit,
-) -> Result<Bytes, Problem> {
+) -> Result<Analyzed, Problem> {
     let deadline = Instant::now() + service.config.deadline;
     let limits = Limits {
         deadline: Some(deadline),
@@ -212,12 +265,18 @@ async fn run<P: Provider>(
         .await
         .map_err(|_| Problem::AnalysisTimeout)?
         .map_err(|error| Problem::from_analysis(error, OffsetDateTime::now_utc()))?;
-    let body = Bytes::from(serde_json::to_vec(&graph).map_err(|error| {
+    let document = Bytes::from(serde_json::to_vec(&graph).map_err(|error| {
         eprintln!("cannot serialize a graph: {error}");
         Problem::Internal
     })?);
+    // La réserve garde aussi les graphes que le cache des résultats écarte.
+    let ticket = service
+        .reserve
+        .as_ref()
+        .and_then(|reserve| reserve.admit(&document, source.into_public_repositories()));
+    let analyzed = Analyzed { document, ticket };
     if is_cacheable(&graph) {
-        service.results.insert(key, body.clone());
+        service.results.insert(key, analyzed.clone());
     }
-    Ok(body)
+    Ok(analyzed)
 }

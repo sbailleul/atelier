@@ -43,9 +43,20 @@ pub enum ApiError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoInfo {
+    /// Identifiant numérique GitHub : il survit à un renommage, pas à une recréation.
+    pub id: u64,
     /// `full_name` rendu par GitHub : forme canonique, nouveau nom d'un dépôt renommé.
     pub name: RepoName,
     pub default_branch: String,
+}
+
+/// Dépôt que l'analyse a constaté public
+/// ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicRepository {
+    /// Nom canonique, celui qui sert aux lectures.
+    pub name: RepoName,
+    pub id: u64,
 }
 
 /// Réponse de [`Repository::repository`] : les redirections suivies comptent dans la borne
@@ -137,6 +148,8 @@ pub struct GithubSource<R> {
     visibility: HashMap<String, Result<RepoName, FailureReason>>,
     /// (dépôt, ref) déjà résolus pendant cette analyse.
     commits: HashMap<(String, String), Result<String, FailureReason>>,
+    /// Au plus un par requête `GET /repos`, donc borné par `max_requests`.
+    public: Vec<PublicRepository>,
 }
 
 impl<R: Repository> GithubSource<R> {
@@ -155,7 +168,15 @@ impl<R: Repository> GithubSource<R> {
             root_commit: String::new(),
             visibility: HashMap::new(),
             commits: HashMap::new(),
+            public: Vec::new(),
         }
+    }
+
+    /// Dépôts constatés publics, un par identifiant, dans l'ordre de découverte : le dépôt
+    /// analysé et les dépôts référencés, que la suite de leur lecture ait réussi ou non.
+    #[must_use]
+    pub fn into_public_repositories(self) -> Vec<PublicRepository> {
+        self.public
     }
 
     /// Réserve une requête ; fausse si la borne est atteinte.
@@ -171,6 +192,14 @@ impl<R: Repository> GithubSource<R> {
     async fn query_repository(&mut self, repo: &RepoName) -> Result<RepoInfo, ApiError> {
         let reply = self.api.repository(repo).await;
         self.requests = self.requests.saturating_add(u32::from(reply.redirects));
+        if let Ok(info) = &reply.result
+            && !self.public.iter().any(|known| known.id == info.id)
+        {
+            self.public.push(PublicRepository {
+                name: info.name.clone(),
+                id: info.id,
+            });
+        }
         reply.result
     }
 
