@@ -53,7 +53,7 @@ test("serves the notices of the version it serves", async ({ request }) => {
 
 test("serves the engine unmodified, in a file of its own", async ({ page, request }) => {
 	const engine = page.waitForRequest(/\/assets\/elk-worker/);
-	await openHydrated(page, `/analyse?repo=${repoFor("small")}`);
+	await openHydrated(page, `/analyze?repo=${repoFor("small")}`);
 	const served = await request.get((await engine).url());
 	expect((await served.body()).equals(read("node_modules/elkjs/lib/elk-worker.min.js"))).toBe(true);
 });
@@ -76,7 +76,7 @@ test("keeps the engine and the library out of the other bundles", () => {
 });
 
 test("links to them from every screen, translated, without losing the page", async ({ page }) => {
-	for (const path of ["/", "/nowhere", "/analyse", `/analyse?repo=${repoFor("missing")}`]) {
+	for (const path of ["/", "/nowhere", "/analyze", `/analyze?repo=${repoFor("missing")}`]) {
 		await openHydrated(page, path);
 		await expect(link(page)).toHaveAttribute("href", "/third-party-notices.txt");
 		await expect(link(page)).toHaveAttribute("hreflang", "en");
@@ -84,7 +84,7 @@ test("links to them from every screen, translated, without losing the page", asy
 		expect((await link(page).boundingBox())!.height).toBeGreaterThanOrEqual(24);
 	}
 	const repo = repoFor("small");
-	await openHydrated(page, `/analyse?repo=${repo}`);
+	await openHydrated(page, `/analyze?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
 	await expect(page.locator("button[data-node-id]").first()).toBeVisible();
 

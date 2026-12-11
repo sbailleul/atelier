@@ -16,15 +16,15 @@ import { useI18n } from "../i18n/context.tsx";
  * No loader: the analysis is asked by the browser once the page is shown (ADR 0005), so that
  * neither server rendering nor link preloading consumes anything.
  */
-export const Route = createFileRoute("/analyse")({
+export const Route = createFileRoute("/analyze")({
 	// A valid value is normalized (`.git`, trailing `/`), which the server turns into a redirect.
 	// Anything else is kept as is: the address stays and the page says it is invalid.
 	validateSearch: (search: Record<string, unknown>): { repo?: unknown } =>
 		"repo" in search ? { repo: parseRepoName(search.repo) ?? search.repo } : {},
-	component: Analyse,
+	component: Analyze,
 });
 
-function Analyse() {
+function Analyze() {
 	const repo = parseRepoName(Route.useSearch().repo);
 	return repo ? <Analysis key={repo} repo={repo} /> : <InvalidAddress />;
 }
@@ -36,7 +36,7 @@ function useSubmit(current?: string) {
 		visit.sent(url);
 		visit.refresh(repo);
 		// The same repository is analyzed again at the same address.
-		if (repo !== current) void navigate({ to: "/analyse", search: { repo } });
+		if (repo !== current) void navigate({ to: "/analyze", search: { repo } });
 	};
 }
 

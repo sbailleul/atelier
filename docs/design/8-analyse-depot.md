@@ -34,7 +34,7 @@ Ce qui change pour les issues :
 
 1. Sur `/`, saisie de l'URL complète, puis « Analyser » (ou Entrée).
 2. Format invalide : erreur sous le champ, sans appel à l'API, adresse inchangée.
-3. Format valide : navigation vers `/analyse?repo=<owner>/<repo>` (nouvelle entrée d'historique). C'est cette page qui lance l'analyse.
+3. Format valide : navigation vers `/analyze?repo=<owner>/<repo>` (nouvelle entrée d'historique). C'est cette page qui lance l'analyse.
 4. Analyse en cours : « Annuler » revient à la saisie, URL conservée. L'analyse se termine côté serveur ([ADR 0005](https://github.com/sbailleul/atelier/blob/main/docs/adr/0005-bornes-et-debit.md)) ; l'écran l'ignore.
 5. Issue, toujours sur la même adresse :
    - succès : graphe des workflows et de leurs dépendances (branche indiquée par `source.branch`), liste équivalente à un geste ;
@@ -46,14 +46,14 @@ Ce qui change pour les issues :
 | Adresse | Contenu |
 |---|---|
 | `/` | Saisie |
-| `/analyse?repo=<owner>/<repo>` | En cours, puis résultat ou erreur |
+| `/analyze?repo=<owner>/<repo>` | En cours, puis résultat ou erreur |
 
 - L'adresse désigne un dépôt, pas un instantané : le contenu peut changer d'une visite à l'autre. Le lien d'instantané relève de #10.
 - Ouverture directe et rechargement lancent l'analyse, servie par un cache serveur quand il a le résultat. La date affichée (`generatedAt`) dit de quand date l'analyse. Pas de bouton « forcer une nouvelle analyse » en V1.
 - L'analyse est lancée par la page une fois affichée dans le navigateur : ni pendant le rendu serveur, ni au préchargement d'un lien (survol compris), pour qu'un robot ou un aperçu de lien ne consomme pas le débit. Le rendu serveur affiche l'état « en cours » ; sans JavaScript, un `<noscript>` indique qu'il est nécessaire.
 - `repo` valide : `owner` en `[A-Za-z0-9-]{1,39}`, `repo` en `[A-Za-z0-9._-]{1,100}` hors `.` et `..`, exactement un `/`. Un suffixe `.git` ou un `/` final est retiré et l'adresse est remplacée (sans nouvelle entrée d'historique). Le `/` s'affiche tel quel ; sa forme encodée `%2F` est acceptée.
 - `repo` absent, répété ou invalide : écran « Adresse invalide » ([17](https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO?node-id=6-133)), **aucun appel**, champ vide.
-- Retour arrière depuis `/analyse` : retour à `/`, champ prérempli avec la dernière URL envoyée. Pendant le chargement, il vaut « Annuler » : attente abandonnée côté navigateur, réponse tardive ignorée, analyse terminée côté serveur.
+- Retour arrière depuis `/analyze` : retour à `/`, champ prérempli avec la dernière URL envoyée. Pendant le chargement, il vaut « Annuler » : attente abandonnée côté navigateur, réponse tardive ignorée, analyse terminée côté serveur.
 - Retour puis avant, dans la même visite : un résultat déjà reçu est réaffiché sans nouvel appel. Une erreur n'est pas relancée automatiquement.
 - « Annuler » : va à `/` en remplaçant l'entrée courante, champ prérempli (fonctionne aussi après une ouverture directe).
 - « Analyser un autre dépôt » : lien vers `/`, champ vide.
@@ -306,7 +306,7 @@ La solution technique relève de l'[ADR 0008](https://github.com/sbailleul/ateli
 - Anglais par défaut. Français si, parmi les langues préférées du navigateur prises dans l'ordre, la première prise en charge est le français (`fr`, `fr-CA`, etc.). Exemples : `de, fr, en` donne le français ; `en-GB, fr` donne l'anglais ; `de` seul donne l'anglais.
 - Un choix fait avec le sélecteur l'emporte sur le navigateur et est retenu sur l'appareil pour les visites suivantes (ADR 0008 : cookie d'un an, posé seulement quand le visiteur choisit).
 - Le premier rendu est déjà dans la bonne langue : pas d'affichage en anglais qui bascule ensuite.
-- L'adresse `/analyse?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (comme dans l'ADR 0008).
+- L'adresse `/analyze?repo=` ne porte pas la langue : un lien partagé s'affiche dans la langue de celui qui l'ouvre (comme dans l'ADR 0008).
 
 ### Sélecteur
 - Emplacement : à droite de l'en-tête, sur mobile comme sur desktop ; premier élément interactif après le nom du produit. Pas de menu : les deux options restent visibles.
@@ -532,7 +532,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 ## Scénarios de tests UI
 
 1. URL vide, mal formée ou d'un autre hébergeur : erreur sur le champ, aucun appel, adresse inchangée.
-2. Envoi par Entrée : adresse `/analyse?repo=owner/repo`, état « en cours », un seul appel.
+2. Envoi par Entrée : adresse `/analyze?repo=owner/repo`, état « en cours », un seul appel.
 3. Annuler : retour à la saisie, URL conservée, réponse tardive ignorée.
 4. Chaque ligne d'erreur du tableau « Textes » (avec et sans `retryAfter` quand il s'applique ; réponse `500` et absence de réponse distinguées) : bon texte, URL conservée, focus sur le titre, aucune relance automatique.
 5. Succès : un groupe par workflow, dépendances transitives imbriquées, `@ref` affiché.
@@ -541,7 +541,7 @@ Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) vi
 8. Image de conteneur : statut neutre, résultat non partiel. `unknown` et `kind` inconnu : rendu prévu au tableau des types.
 9. Compteurs : une dépendance partagée compte une fois ; `@v4` et `@v5` comptent deux fois ; un point d'entrée appelé n'est pas une dépendance.
 10. Ouverture directe et rechargement : un appel. Rendu serveur seul et préchargement : aucun appel.
-11. `/analyse` sans `repo` ou avec une valeur invalide : écran « Adresse invalide », aucun appel.
+11. `/analyze` sans `repo` ou avec une valeur invalide : écran « Adresse invalide », aucun appel.
 12. Retour arrière pendant et après l'analyse, puis avant : champ prérempli, pas de second appel pour un résultat reçu.
 13. Parcours complet au clavier, repli d'un groupe compris.
 14. Vue par défaut : Graphe à 1280 px et à 360 px ; bascule en un geste vers la Liste, choix conservé dans la visite, aucun repli automatique.

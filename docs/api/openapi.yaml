@@ -1,33 +1,33 @@
+# Fichier généré à partir du code du back : ne pas modifier.
+# Génération : voir le README.
 openapi: 3.1.0
 info:
   title: atelier
-  version: 0.8.0
-  description: |
+  description: |-
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
     et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`
-    et `503 busy`, ou l'absence de réponse du back (ADR 0005). Il en va de même
-    pour les routes d'instantanés, `503 snapshot_unavailable` compris (ADR 0009).
-    L'adresse de contact pour un retrait est une configuration du front, absente
-    de cette API.
+    et `503 busy`, ou l'absence de réponse du back (ADR 0005).
+  license:
+    name: MIT
+    identifier: MIT
+  version: 0.9.0
 paths:
   /api/health:
     get:
       summary: État de l'API
+      operationId: health
       responses:
-        "200":
+        '200':
           description: L'API répond
           content:
             application/json:
               schema:
-                type: object
-                required: [status]
-                properties:
-                  status: { type: string, const: ok }
+                $ref: '#/components/schemas/Health'
   /api/analyses:
     post:
       summary: Analyser les workflows d'un dépôt public
-      description: |
+      description: |-
         Réponse synchrone, 30 s au plus après réception de la requête ; l'envoi du
         corps pouvant prendre jusqu'à 5 s, l'appelant garde une marge au-delà de 35 s.
         Une référence illisible, un cycle
@@ -43,424 +43,335 @@ paths:
 
         La réponse porte un `analysisId` si ce résultat peut être partagé
         (ADR 0009). Une réponse venue du cache porte le même, encore utilisable.
+      operationId: create_analysis
       parameters:
-        - $ref: "#/components/parameters/ClientIp"
+      - name: X-Client-IP
+        in: header
+        description: |-
+          Adresse du visiteur, posée par le serveur du front et utilisée pour
+          la limite de débit. Ignorée sauf si le back est configuré pour s'y fier.
+        required: false
+        schema:
+          type: string
+          maxLength: 45
       requestBody:
-        required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/AnalysisRequest" }
-            example: { repositoryUrl: "https://github.com/example-org/example-repo" }
+            schema:
+              $ref: '#/components/schemas/AnalysisRequest'
+            example:
+              repositoryUrl: https://github.com/example-org/example-repo
+        required: true
       responses:
-        "200":
+        '200':
           description: Graphe complet, ou partiel si `truncated` est vrai ou `summary.missing` non nul
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Graph" }
-        "400":
-          description: "`invalid_request` (corps illisible, trop grand ou mauvais type), `unsupported_host` ou `invalid_repository_url`"
+              schema:
+                $ref: '#/components/schemas/AnalysisResponse'
+        '400':
+          description: '`invalid_request` (corps illisible, trop grand ou mauvais type), `unsupported_host` ou `invalid_repository_url`'
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "404":
-          description: |
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: |-
             `repository_not_found` : dépôt inaccessible. Un dépôt privé, interne ou
             inexistant reçoit exactement la même réponse (ADR 0004).
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "422":
-          description: "`no_workflows` : aucun fichier YAML dans `.github/workflows`"
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: '`no_workflows` : aucun fichier YAML dans `.github/workflows`'
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "429":
-          description: "`rate_limited` : limite du client atteinte"
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: '`rate_limited` : limite du client atteinte'
           headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: |-
+                Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                `rate_limited` : délai avant le prochain jeton du client.
+                `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                `busy` : 10.
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "500":
-          description: "`internal_error` : défaillance du service, sans détail interne"
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: '`internal_error` : défaillance du service, sans détail interne'
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "502":
-          description: |
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: |-
             `provider_access_denied` : GitHub refuse la lecture du dépôt analysé, de sa
             branche par défaut ou de sa liste de workflows (`403` hors quota).
             `provider_error` : réponse inattendue de GitHub, ou jeton du service refusé
             (`401`, qui ne dit rien du dépôt et interrompt l'analyse à tout moment).
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "503":
-          description: "`provider_quota_exhausted` (quota GitHub atteint avant tout workflow racine) ou `busy` (trop d'analyses en cours)"
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: '`provider_quota_exhausted` (quota GitHub atteint avant tout workflow racine) ou `busy` (trop d''analyses en cours)'
           headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: |-
+                Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                `rate_limited` : délai avant le prochain jeton du client.
+                `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                `busy` : 10.
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "504":
-          description: "`analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus"
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: '`analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus'
           content:
             application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-  /api/snapshots:
-    post:
-      summary: Créer le lien d'un instantané à partir d'une analyse
-      description: |
-        Le client ne fournit jamais le graphe : le back enregistre celui qu'il a
-        gardé pour cet `analysisId`, sans le champ `analysisId` (ADR 0009).
-
-        Redemander le lien d'une même analyse rend le même instantané (`200`),
-        sans consommer de jeton de débit ni changer son échéance. S'il a disparu
-        entre-temps, un nouveau est créé.
-
-        Ordre de traitement : validation, analyse en attente, lien déjà créé,
-        limite de débit, place disponible, écriture.
-
-        L'adresse à partager est `/s/<id>` sur l'origine du front ; l'API ne la
-        construit pas.
-      parameters:
-        - $ref: "#/components/parameters/ClientIp"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SnapshotRequest" }
-            example: { analysisId: "0f3a9c1e5b7d42688a0c4e2f9b1d6a37" }
-      responses:
-        "200":
-          description: Instantané déjà créé pour cette analyse
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SnapshotReference" }
-        "201":
-          description: Instantané créé
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/SnapshotReference" }
-        "400":
-          description: "`invalid_request` : corps illisible, trop grand (2 Kio) ou mauvais type, champ inconnu, `analysisId` mal formé"
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "404":
-          description: |
-            `analysis_expired` : le back n'a plus cette analyse (plus d'une heure,
-            évincée, redémarrage) ou ne l'a jamais eue. Il faut relancer l'analyse.
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "429":
-          description: |
-            `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
-            de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
-          headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "500":
-          description: "`internal_error` : écriture impossible"
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "503":
-          description: |
-            `snapshot_storage_full` : volume total ou nombre maximal atteint. Sans
-            `Retry-After` : aucune échéance n'est connue. Les liens existants
-            restent lisibles.
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-  /api/snapshots/{snapshotId}:
-    get:
-      summary: Lire un instantané
-      description: |
-        Le document n'est rendu que si tous les dépôts constatés publics lors de
-        l'analyse le sont encore, d'après un constat de 15 minutes au plus ; sinon
-        le back interroge GitHub (20 s au plus : l'appelant accorde 30 s). La
-        lecture ne repousse pas l'échéance (ADR 0009).
-
-        Le front ne la demande que depuis le navigateur, une fois la page chargée,
-        à chaque ouverture, et ne garde la réponse dans aucun cache.
-      parameters:
-        - $ref: "#/components/parameters/ClientIp"
-        - name: snapshotId
-          in: path
-          required: true
-          description: |
-            Toute valeur d'une autre forme reçoit `snapshot_not_found`, sans accès
-            au stockage.
-          schema: { $ref: "#/components/schemas/OpaqueId" }
-      responses:
-        "200":
-          description: Le document enregistré, inchangé
-          headers:
-            Cache-Control:
-              schema: { type: string, const: no-store }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Snapshot" }
-        "404":
-          description: |
-            `snapshot_not_found` : lien inconnu, expiré, retiré, ou citant un dépôt
-            qui n'est plus public. Réponse identique dans tous les cas. Dans le
-            dernier, le lien peut réapparaître si le dépôt redevient public avant
-            l'échéance.
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "429":
-          description: |
-            `rate_limited` : trop de lectures de ce client ayant demandé une
-            vérification auprès de GitHub (30 par heure, rafale de 10)
-          headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "500":
-          description: "`internal_error` : instantané illisible"
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "503":
-          description: |
-            `snapshot_unavailable` : impossible de vérifier pour l'instant que les
-            dépôts sont publics (quota ou panne de GitHub, budget de vérification,
-            délai, trop de vérifications en cours). Le lien existe toujours :
-            réessayer plus tard.
-          headers:
-            Retry-After: { $ref: "#/components/headers/RetryAfter" }
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
-  parameters:
-    ClientIp:
-      name: X-Client-IP
-      in: header
-      required: false
-      description: |
-        Adresse du visiteur, posée par le serveur du front et utilisée pour
-        la limite de débit. Ignorée sauf si le back est configuré pour s'y fier.
-      schema: { type: string, maxLength: 45 }
-  headers:
-    RetryAfter:
-      description: |
-        Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
-        `rate_limited` : délai avant le prochain jeton du client.
-        `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
-        `busy` : 10.
-        `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain
-        jeton du budget de vérification, ou de 10 à 60.
-      schema: { type: integer, minimum: 1 }
   schemas:
     AnalysisRequest:
       type: object
-      required: [repositoryUrl]
-      additionalProperties: false
+      required:
+      - repositoryUrl
       properties:
         repositoryUrl:
           type: string
-          maxLength: 200
-          pattern: '^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/?$'
-          description: |
+          description: |-
             Le suffixe `.git` est accepté. Les noms `.` et `..` sont refusés.
             Une URL `https` valide vers un autre hôte que `github.com` ou
             `www.github.com` reçoit `unsupported_host` ; toute autre valeur
             refusée reçoit `invalid_repository_url`.
+          maxLength: 200
+          pattern: ^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/?$
+      additionalProperties: false
+    AnalysisResponse:
+      allOf:
+      - $ref: '#/components/schemas/Graph'
+      - type: object
+        properties:
+          analysisId:
+            $ref: '#/components/schemas/OpaqueId'
+            description: |-
+              Dans une réponse de `POST /api/analyses` seulement : référence à donner
+              à `POST /api/snapshots`, valable une heure à partir de l'analyse.
+              Absent si ce résultat ne peut pas être partagé (partage non configuré,
+              ou document de plus de 2 Mio). Jamais présent dans le document d'un
+              instantané.
+    Edge:
+      type: object
+      required:
+      - id
+      - from
+      - to
+      - kind
+      - assumed
+      - occurrences
+      properties:
+        id:
+          type: string
+          description: Dérivé de (`from`, `to`, `kind`), stable comme `Node.id`
+        from:
+          type: string
+          description: '`id` d''un nœud de `nodes`, toujours présent'
+        to:
+          type: string
+          description: '`id` d''un nœud de `nodes`, toujours présent'
+        kind:
+          type: string
+          description: 'Liste ouverte. V1 : `calls`, `uses`'
+        assumed:
+          type: boolean
+          description: Cible déduite par hypothèse (ADR 0003)
+        occurrences:
+          type: array
+          items:
+            type: object
+            required:
+            - location
+            properties:
+              location:
+                type: string
+                examples:
+                - jobs.build.steps[2]
+          maxItems: 20
     Graph:
       type: object
-      required: [schemaVersion, source, generatedAt, truncated, truncationCauses, summary, nodes, edges, issues]
+      required:
+      - schemaVersion
+      - source
+      - generatedAt
+      - truncated
+      - truncationCauses
+      - summary
+      - nodes
+      - edges
+      - issues
       properties:
-        analysisId:
-          allOf: [{ $ref: "#/components/schemas/OpaqueId" }]
-          description: |
-            Dans une réponse de `POST /api/analyses` seulement : référence à donner
-            à `POST /api/snapshots`, valable une heure à partir de l'analyse.
-            Absent si ce résultat ne peut pas être partagé (partage non configuré,
-            ou document de plus de 2 Mio). Jamais présent dans le document d'un
-            instantané.
-        schemaVersion: { type: integer, const: 1 }
-        source: { $ref: "#/components/schemas/Source" }
-        generatedAt: { type: string, format: date-time }
+        schemaVersion:
+          type: integer
+          enum:
+          - 1
+        source:
+          $ref: '#/components/schemas/Source'
+        generatedAt:
+          type: string
+          format: date-time
         truncated:
           type: boolean
           description: Vrai si une borne, le délai ou le quota a interrompu le parcours
         truncationCauses:
           type: array
-          uniqueItems: true
-          description: |
+          items:
+            type: string
+          description: |-
             Causes de la coupure, vide si et seulement si `truncated` est faux.
             Plusieurs causes peuvent se cumuler. Liste ouverte : `quota_exhausted`,
             `timeout`, `depth_limit`, `node_limit`, `edge_limit`, `entrypoint_limit`,
             `request_limit`. Indépendant du plafond de `issues`. `issue_limit` n'en fait pas partie : ce plafond ne retire rien du graphe.
-          items: { type: string }
+          uniqueItems: true
         quotaResetAt:
           type: string
           format: date-time
-          description: |
+          description: |-
             Toujours présent si `truncationCauses` contient `quota_exhausted`
             (GitHub, ou 60 s à défaut d'échéance), absent sinon : date à partir
             de laquelle réessayer.
-        summary: { $ref: "#/components/schemas/Summary" }
+        summary:
+          $ref: '#/components/schemas/Summary'
         nodes:
           type: array
-          maxItems: 300
-          description: |
+          items:
+            $ref: '#/components/schemas/Node'
+          description: |-
             Ordre garanti : parcours en largeur depuis les points d'entrée. Les
             points d'entrée viennent d'abord, par `path` croissant ; les nœuds de
             chaque niveau suivent l'ordre de première découverte, les cibles d'un
             même nœud étant visitées par `namespace`, `path` puis `version.requested`
             croissants. Un nœud atteint par deux chemins garde sa première place.
-          items: { $ref: "#/components/schemas/Node" }
+          maxItems: 300
         edges:
           type: array
-          maxItems: 1000
-          description: |
+          items:
+            $ref: '#/components/schemas/Edge'
+          description: |-
             Aucun lien orphelin : `from` et `to` désignent toujours un nœud de `nodes`.
             Un lien dont une extrémité n'a pas de nœud (borne de nœuds) ou qui dépasse
             1 000 est omis, compté dans `summary.omitted.edges` et signalé sur son
             nœud d'origine (`Node.omittedEdges`). Trié par position
             de `from` puis de `to` dans `nodes`.
-          items: { $ref: "#/components/schemas/Edge" }
+          maxItems: 1000
         issues:
           type: array
-          maxItems: 100
-          description: |
+          items:
+            $ref: '#/components/schemas/Issue'
+          description: |-
             Détail des problèmes, plafonné : ne pas s'en servir pour compter ni
             pour déterminer le statut d'un nœud (`summary`, `Node.reason`).
-          items: { $ref: "#/components/schemas/Issue" }
-    OpaqueId:
-      type: string
-      pattern: '^[0-9a-f]{32}$'
-      description: 128 bits aléatoires en hexadécimal
-    SnapshotRequest:
+          maxItems: 100
+    Health:
       type: object
-      required: [analysisId]
-      additionalProperties: false
+      required:
+      - status
       properties:
-        analysisId: { $ref: "#/components/schemas/OpaqueId" }
-    SnapshotReference:
-      type: object
-      required: [id, createdAt, expiresAt]
-      properties:
-        id: { $ref: "#/components/schemas/OpaqueId" }
-        createdAt: { type: string, format: date-time }
-        expiresAt:
+        status:
           type: string
-          format: date-time
-          description: |
-            Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un
-            nouveau partage ne la repousse.
-    Snapshot:
+          enum:
+          - ok
+    Issue:
       type: object
-      required: [id, createdAt, expiresAt, graph]
+      description: Un code, sans texte lisible ; le front écrit les messages (ADR 0008)
+      required:
+      - code
       properties:
-        id: { $ref: "#/components/schemas/OpaqueId" }
-        createdAt:
+        code:
           type: string
-          format: date-time
-          description: Création du lien ; la date de l'analyse est `graph.generatedAt`
-        expiresAt:
+          description: |-
+            Liste ouverte : `invalid_reference`, `repository_not_found`, `ref_not_found`,
+            `file_not_found`, `access_denied`, `unreadable`, `parse_error`,
+            `file_too_large`, `depth_limit`, `node_limit`, `edge_limit`, `request_limit`,
+            `entrypoint_limit`, `issue_limit`, `timeout`, `quota_exhausted`.
+        nodeId:
           type: string
-          format: date-time
-          description: Comme dans `SnapshotReference`
-        graph:
-          allOf: [{ $ref: "#/components/schemas/Graph" }]
-          description: |
-            Le document tel qu'analysé, sans `analysisId`. Un instantané ancien
-            peut contenir des valeurs retirées depuis des listes ouvertes, ou ne pas
-            avoir les champs ajoutés depuis : un client le lit quand même.
-    Summary:
-      type: object
-      description: Compteurs calculés par le serveur, indépendants du plafond de `issues`
-      required: [workflows, dependencies, missing, omitted]
-      properties:
-        workflows:
-          type: integer
-          minimum: 0
-          description: Nœuds avec `entrypoint` vrai
-        dependencies:
-          type: integer
-          minimum: 0
-          description: |
-            Dépendances uniques : nœuds avec `entrypoint` faux. Un nœud appelé
-            plusieurs fois compte une fois ; `@v4` et `@v5` comptent pour deux ;
-            un workflow du dépôt appelé localement reste un point d'entrée et
-            n'est pas compté ici.
-        missing:
-          type: integer
-          minimum: 0
-          description: |
-            Éléments connus mais non analysés : nœuds `failed`, plus nœuds
-            `not_analyzed` dont `reason` n'est pas `not_followed`, plus
-            `omitted.entrypoints` et `omitted.dependencies`. Si `truncated` est
-            vrai, c'est un minimum : un fichier non lu peut cacher d'autres
-            références.
-        omitted:
-          type: object
-          description: Éléments détectés mais absents de `nodes` ou `edges` à cause d'une borne
-          required: [entrypoints, dependencies, edges]
-          properties:
-            entrypoints:
-              type: integer
-              minimum: 0
-              description: Workflows listés dans le dépôt, sans nœud
-            dependencies:
-              type: integer
-              minimum: 0
-              maximum: 1000
-              description: Dépendances uniques sans nœud ; 1000 signifie « 1000 ou plus »
-            edges:
-              type: integer
-              minimum: 0
-              maximum: 1000
-              description: Liens uniques absents, y compris ceux dont une extrémité n'a pas de nœud ; 1000 signifie « 1000 ou plus »
-    Source:
-      type: object
-      required: [provider, name, url, branch, revision]
-      properties:
-        provider: { type: string, description: "Valeur V1 : `github`" }
-        name: { type: string, examples: ["example-org/example-repo"] }
-        url: { type: string, format: uri }
-        branch:
-          type: string
-          description: Nom de la branche par défaut, texte non fiable
-          examples: ["main"]
-        revision: { type: string, description: Commit analysé de la branche par défaut }
+          description: Nœud concerné, s'il y en a un
     Node:
+      allOf:
+      - $ref: '#/components/schemas/NodeStatus'
+      - type: object
+        required:
+        - id
+        - kind
+        - name
+        - entrypoint
+        properties:
+          id:
+            type: string
+            description: |-
+              Opaque, unique dans le document. Dérivé de l'identité du nœud (ADR 0003),
+              donc identique d'une analyse à l'autre tant que ce nœud existe, y compris
+              si le commit a changé. Ne dépend ni de l'ordre ni de la présence d'autres nœuds.
+          kind:
+            type: string
+            description: 'Liste ouverte. V1 : `workflow`, `action`, `container-image`, `unknown`'
+          name:
+            type: string
+            description: |-
+              Libellé issu du dépôt analysé, texte non fiable. Pour un nœud `unknown`
+              (et une image), la déclaration telle qu'écrite.
+          namespace:
+            type: string
+            examples:
+            - example-org/shared
+          path:
+            type: string
+            examples:
+            - .github/workflows/build.yml
+          url:
+            type: string
+            format: uri
+          version:
+            $ref: '#/components/schemas/Version'
+          entrypoint:
+            type: boolean
+          omittedEdges:
+            type: integer
+            format: int32
+            description: |-
+              Liens sortants uniques de ce nœud absents de `edges`, à cause de la
+              borne de nœuds (la cible n'a pas de nœud) ou de liens. Présent seulement
+              s'il y en a, donc sur un nœud `analyzed` ; absent sinon. 1000 signifie
+              « 1000 ou plus ». Exact même quand `summary.omitted.edges` est plafonné.
+            maximum: 1000
+            minimum: 1
+    NodeStatus:
       type: object
-      required: [id, kind, name, entrypoint, status]
+      required:
+      - status
       properties:
-        id:
+        status:
           type: string
-          description: |
-            Opaque, unique dans le document. Dérivé de l'identité du nœud (ADR 0003),
-            donc identique d'une analyse à l'autre tant que ce nœud existe, y compris
-            si le commit a changé. Ne dépend ni de l'ordre ni de la présence d'autres nœuds.
-        kind:
-          type: string
-          description: "Liste ouverte. V1 : `workflow`, `action`, `container-image`, `unknown`"
-        name:
-          type: string
-          description: |
-            Libellé issu du dépôt analysé, texte non fiable. Pour un nœud `unknown`
-            (et une image), la déclaration telle qu'écrite.
-        namespace: { type: string, examples: ["example-org/shared"] }
-        path: { type: string, examples: [".github/workflows/build.yml"] }
-        url: { type: string, format: uri }
-        version: { $ref: "#/components/schemas/Version" }
-        entrypoint: { type: boolean }
-        status: { type: string, enum: [analyzed, not_analyzed, failed] }
+          enum:
+          - analyzed
+          - not_analyzed
+          - failed
         reason:
           type: string
-          description: |
+          description: |-
             Cause du statut. Toujours présent si `status` n'est pas `analyzed`,
             absent sinon. Liste ouverte : un client affiche une valeur inconnue avec
             un texte générique.
@@ -474,81 +385,135 @@ components:
             Avec `not_analyzed` : `depth_limit`, `request_limit`, `timeout`,
             `quota_exhausted`, `not_followed` (image de conteneur, jamais lue par
             conception : ce n'est pas un manque).
-        omittedEdges:
+    OpaqueId:
+      type: string
+      description: 128 bits aléatoires en hexadécimal
+      pattern: ^[0-9a-f]{32}$
+    Problem:
+      type: object
+      description: Erreur au format RFC 9457, complétée par `code`
+      required:
+      - title
+      - status
+      - code
+      properties:
+        title:
+          type: string
+          description: Diagnostic en anglais, fixe pour un `code` ; jamais affiché au visiteur
+        status:
           type: integer
-          minimum: 1
-          maximum: 1000
-          description: |
-            Liens sortants uniques de ce nœud absents de `edges`, à cause de la
-            borne de nœuds (la cible n'a pas de nœud) ou de liens. Présent seulement
-            s'il y en a, donc sur un nœud `analyzed` ; absent sinon. 1000 signifie
-            « 1000 ou plus ». Exact même quand `summary.omitted.edges` est plafonné.
+          format: int32
+          minimum: 0
+        code:
+          type: string
+          enum:
+          - invalid_request
+          - invalid_repository_url
+          - unsupported_host
+          - repository_not_found
+          - no_workflows
+          - rate_limited
+          - provider_error
+          - provider_access_denied
+          - provider_quota_exhausted
+          - busy
+          - analysis_timeout
+          - internal_error
+    Source:
+      type: object
+      required:
+      - provider
+      - name
+      - url
+      - branch
+      - revision
+      properties:
+        provider:
+          type: string
+          description: 'Valeur V1 : `github`'
+        name:
+          type: string
+          examples:
+          - example-org/example-repo
+        url:
+          type: string
+          format: uri
+        branch:
+          type: string
+          description: Nom de la branche par défaut, texte non fiable
+          examples:
+          - main
+        revision:
+          type: string
+          description: Commit analysé de la branche par défaut
+    Summary:
+      type: object
+      description: Compteurs calculés par le serveur, indépendants du plafond de `issues`
+      required:
+      - workflows
+      - dependencies
+      - missing
+      - omitted
+      properties:
+        workflows:
+          type: integer
+          format: int32
+          description: Nœuds avec `entrypoint` vrai
+          minimum: 0
+        dependencies:
+          type: integer
+          format: int32
+          description: |-
+            Dépendances uniques : nœuds avec `entrypoint` faux. Un nœud appelé
+            plusieurs fois compte une fois ; `@v4` et `@v5` comptent pour deux ;
+            un workflow du dépôt appelé localement reste un point d'entrée et
+            n'est pas compté ici.
+          minimum: 0
+        missing:
+          type: integer
+          format: int32
+          description: |-
+            Éléments connus mais non analysés : nœuds `failed`, plus nœuds
+            `not_analyzed` dont `reason` n'est pas `not_followed`, plus
+            `omitted.entrypoints` et `omitted.dependencies`. Si `truncated` est
+            vrai, c'est un minimum : un fichier non lu peut cacher d'autres
+            références.
+          minimum: 0
+        omitted:
+          type: object
+          description: Éléments détectés mais absents de `nodes` ou `edges` à cause d'une borne
+          required:
+          - entrypoints
+          - dependencies
+          - edges
+          properties:
+            entrypoints:
+              type: integer
+              format: int32
+              description: Workflows listés dans le dépôt, sans nœud
+              minimum: 0
+            dependencies:
+              type: integer
+              format: int32
+              description: Dépendances uniques sans nœud ; 1000 signifie « 1000 ou plus »
+              maximum: 1000
+              minimum: 0
+            edges:
+              type: integer
+              format: int32
+              description: Liens uniques absents, y compris ceux dont une extrémité n'a pas de nœud ; 1000 signifie « 1000 ou plus »
+              maximum: 1000
+              minimum: 0
     Version:
       type: object
       properties:
         requested:
           type: string
-          description: |
+          description: |-
             Le `@ref` déclaré. Pour une référence relative d'un fichier lu à un
             `@ref` (`./` d'un job, `$/`), le `@ref` de ce fichier, afin que `@v4`
             et `@v5` restent distincts. Absent pour un point d'entrée et ce qui
             s'y résout.
-        resolved: { type: string, description: SHA du commit lu ; absent si non résolu }
-    Edge:
-      type: object
-      required: [id, from, to, kind, assumed, occurrences]
-      properties:
-        id: { type: string, description: "Dérivé de (`from`, `to`, `kind`), stable comme `Node.id`" }
-        from: { type: string, description: "`id` d'un nœud de `nodes`, toujours présent" }
-        to: { type: string, description: "`id` d'un nœud de `nodes`, toujours présent" }
-        kind: { type: string, description: "Liste ouverte. V1 : `calls`, `uses`" }
-        assumed: { type: boolean, description: Cible déduite par hypothèse (ADR 0003) }
-        occurrences:
-          type: array
-          maxItems: 20
-          items:
-            type: object
-            required: [location]
-            properties:
-              location: { type: string, examples: ["jobs.build.steps[2]"] }
-    Issue:
-      type: object
-      description: Un code, sans texte lisible ; le front écrit les messages (ADR 0008)
-      required: [code]
-      properties:
-        code:
+        resolved:
           type: string
-          description: |
-            Liste ouverte : `invalid_reference`, `repository_not_found`, `ref_not_found`,
-            `file_not_found`, `access_denied`, `unreadable`, `parse_error`,
-            `file_too_large`, `depth_limit`, `node_limit`, `edge_limit`, `request_limit`,
-            `entrypoint_limit`, `issue_limit`, `timeout`, `quota_exhausted`.
-        nodeId: { type: string, description: Nœud concerné, s'il y en a un }
-    Problem:
-      type: object
-      description: Erreur au format RFC 9457, complétée par `code`
-      required: [title, status, code]
-      properties:
-        type: { type: string, format: uri-reference }
-        title: { type: string, description: "Diagnostic en anglais, fixe pour un `code` ; jamais affiché au visiteur" }
-        status: { type: integer }
-        detail: { type: string, description: "Non émis en V1 ; jamais affiché au visiteur" }
-        code:
-          type: string
-          enum:
-            - invalid_request
-            - invalid_repository_url
-            - unsupported_host
-            - repository_not_found
-            - no_workflows
-            - rate_limited
-            - provider_error
-            - provider_access_denied
-            - provider_quota_exhausted
-            - busy
-            - analysis_timeout
-            - internal_error
-            - analysis_expired
-            - snapshot_not_found
-            - snapshot_storage_full
-            - snapshot_unavailable
+          description: SHA du commit lu ; absent si non résolu

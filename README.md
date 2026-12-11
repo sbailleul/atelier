@@ -40,6 +40,15 @@ Tests de bout en bout (Playwright, Chromium inclus dans l'image : la reconstruir
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm test:e2e"
 ```
 
+### Contrat d'API
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml) est généré à partir du code du back : ne pas le modifier à la main. Après un changement de route, de type sérialisé ou de commentaire `///` publié, le régénérer et le commiter :
+
+```bash
+docker compose run --rm -e UPDATE_OPENAPI=1 dev sh -c "cd backend && cargo test --locked --test openapi"
+```
+
+Sans `UPDATE_OPENAPI`, le même test échoue si le fichier n'est pas à jour. Ce qui est conçu mais pas encore développé est dans `docs/api/a-venir/` ([ADR 0010](docs/adr/0010-contrat-genere-depuis-le-code.md)).
+
 ### Rapport de tests
 Un seul rapport [Allure](https://allurereport.org/) réunit les tests Rust, Vitest et Playwright. Celui de `main` est publié sur https://sbailleul.github.io/atelier/tests/, échecs compris. Une PR le produit aussi (artefact `allure-report` de son exécution CI) sans rien publier.
 

@@ -138,7 +138,7 @@ test("says the same in the graph and in the list, in both languages", async ({ p
 test("holds the longest texts in 320 px, in both languages", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	const repo = repoFor("limited");
-	await openHydrated(page, `/analyse?repo=${repo}`);
+	await openHydrated(page, `/analyze?repo=${repo}`);
 	await expect(heading(page)).toHaveText(repo);
 	await expect(graphNodes(page).first()).toBeAttached({ timeout: 60_000 });
 

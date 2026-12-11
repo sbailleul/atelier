@@ -22,9 +22,10 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use moka::sync::Cache;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use utoipa::ToSchema;
 
 use self::limit::{ClientLimiter, client_key};
 use self::problem::Problem;
@@ -137,12 +138,131 @@ impl<P> Service<P> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AnalysisRequest {
+    // Contraintes appliquées par `parse_repository_url`.
+    /// Le suffixe `.git` est accepté. Les noms `.` et `..` sont refusés.
+    /// Une URL `https` valide vers un autre hôte que `github.com` ou
+    /// `www.github.com` reçoit `unsupported_host` ; toute autre valeur
+    /// refusée reçoit `invalid_repository_url`.
+    #[schema(
+        max_length = 200,
+        pattern = r"^https://github\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/?$"
+    )]
     repository_url: String,
 }
 
+// Forme de la réponse, pour le contrat seulement : voir `with_analysis_id`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct AnalysisResponse {
+    #[serde(flatten)]
+    graph: Graph,
+    /// Dans une réponse de `POST /api/analyses` seulement : référence à donner
+    /// à `POST /api/snapshots`, valable une heure à partir de l'analyse.
+    /// Absent si ce résultat ne peut pas être partagé (partage non configuré,
+    /// ou document de plus de 2 Mio). Jamais présent dans le document d'un
+    /// instantané.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<AnalysisId>, nullable = false)]
+    analysis_id: Option<String>,
+}
+
+/// Analyser les workflows d'un dépôt public
+///
+/// Réponse synchrone, 30 s au plus après réception de la requête ; l'envoi du
+/// corps pouvant prendre jusqu'à 5 s, l'appelant garde une marge au-delà de 35 s.
+/// Une référence illisible, un cycle
+/// ou une borne atteinte ne font pas échouer l'analyse (ADR 0003 à 0005).
+///
+/// Une réponse peut venir du cache du serveur (5 minutes, ADR 0005) : elle
+/// ne compte ni dans la limite de débit ni dans le quota GitHub, et
+/// `generatedAt` donne la date de l'analyse d'origine.
+///
+/// Fermer la connexion n'interrompt pas l'analyse : elle va à son terme et
+/// reste comptée (ADR 0005). Une analyse admise consomme un jeton de débit,
+/// même si elle se termine par une erreur.
+///
+/// La réponse porte un `analysisId` si ce résultat peut être partagé
+/// (ADR 0009). Une réponse venue du cache porte le même, encore utilisable.
+#[utoipa::path(
+    post,
+    path = "/api/analyses",
+    params((
+        "X-Client-IP" = Option<String>,
+        Header,
+        nullable = false,
+        max_length = 45,
+        description = "Adresse du visiteur, posée par le serveur du front et utilisée pour\n\
+            la limite de débit. Ignorée sauf si le back est configuré pour s'y fier."
+    )),
+    request_body(
+        content = AnalysisRequest,
+        example = json!({ "repositoryUrl": "https://github.com/example-org/example-repo" })
+    ),
+    responses(
+        (
+            status = 200,
+            description = "Graphe complet, ou partiel si `truncated` est vrai ou `summary.missing` non nul",
+            body = AnalysisResponse
+        ),
+        (
+            status = 400,
+            description = "`invalid_request` (corps illisible, trop grand ou mauvais type), `unsupported_host` ou `invalid_repository_url`",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 404,
+            description = "`repository_not_found` : dépôt inaccessible. Un dépôt privé, interne ou\n\
+                inexistant reçoit exactement la même réponse (ADR 0004).",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 422,
+            description = "`no_workflows` : aucun fichier YAML dans `.github/workflows`",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 429,
+            description = "`rate_limited` : limite du client atteinte",
+            headers(("Retry-After")),
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 500,
+            description = "`internal_error` : défaillance du service, sans détail interne",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 502,
+            description = "`provider_access_denied` : GitHub refuse la lecture du dépôt analysé, de sa\n\
+                branche par défaut ou de sa liste de workflows (`403` hors quota).\n\
+                `provider_error` : réponse inattendue de GitHub, ou jeton du service refusé\n\
+                (`401`, qui ne dit rien du dépôt et interrompt l'analyse à tout moment).",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 503,
+            description = "`provider_quota_exhausted` (quota GitHub atteint avant tout workflow racine) ou `busy` (trop d'analyses en cours)",
+            headers(("Retry-After")),
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+        (
+            status = 504,
+            description = "`analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus",
+            body = problem::Body,
+            content_type = "application/problem+json"
+        ),
+    )
+)]
 pub(crate) async fn create_analysis<P: Provider>(
     State(service): State<Arc<Service<P>>>,
     request: Request,

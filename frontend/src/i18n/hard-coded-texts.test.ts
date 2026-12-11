@@ -142,7 +142,7 @@ const sources = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
 test("reads every source file, the graph included", () => {
 	expect(sources).toContain("graph/graph-panel.tsx");
 	expect(sources).toContain("graph/node-text.ts");
-	expect(sources).toContain("routes/analyse.tsx");
+	expect(sources).toContain("routes/analyze.tsx");
 });
 
 test("no source file writes a text of its own", () => {

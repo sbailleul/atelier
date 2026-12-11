@@ -27,7 +27,7 @@ Versions relevées le 2026-12-07 (voir `docs/veille/2026-12.md`).
 ## Décision
 **Option C : des dictionnaires TypeScript et les API `Intl`.**
 
-Raisons : deux langues, peu de textes, pas de traducteur externe ni de fichiers à échanger. Le seul point délicat, choisir la même langue au serveur et au navigateur, tient dans une fonction pure et une donnée du routeur. Le typage est celui de TypeScript, sans génération de code. Changer de langue ne recharge pas la page : un rechargement sur `/analyse` redemanderait l'analyse, et un résultat coupé par quota ou délai n'est pas en cache (ADR 0005), donc consommerait un jeton.
+Raisons : deux langues, peu de textes, pas de traducteur externe ni de fichiers à échanger. Le seul point délicat, choisir la même langue au serveur et au navigateur, tient dans une fonction pure et une donnée du routeur. Le typage est celui de TypeScript, sans génération de code. Changer de langue ne recharge pas la page : un rechargement sur `/analyze` redemanderait l'analyse, et un résultat coupé par quota ou délai n'est pas en cache (ADR 0005), donc consommerait un jeton.
 
 **Quand revoir** : une troisième langue, des textes confiés à des traducteurs, du texte riche, ou un catalogue qui devient pénible à relire (de l'ordre de 300 messages). Le successeur désigné est Paraglide, exemplifié par TanStack ; les messages étant des fonctions typées, la migration reste mécanique.
 
@@ -48,7 +48,7 @@ Ordre : **cookie du choix manuel**, puis **`Accept-Language`**, puis **`en`**.
 - Les pages HTML répondent `Vary: Accept-Language, Cookie`, pour qu'aucun cache ne serve la mauvaise langue.
 
 ### URL et document
-- **Aucune langue dans l'adresse** : ni préfixe, ni paramètre. `/analyse?repo=<owner>/<repo>` reste inchangée, et un lien partagé, dont celui de #10, s'affiche dans la langue de celui qui l'ouvre. Contrepartie : un moteur de recherche ne voit qu'une version par adresse (l'anglais), et on ne peut pas envoyer un lien « en français ».
+- **Aucune langue dans l'adresse** : ni préfixe, ni paramètre. `/analyze?repo=<owner>/<repo>` reste inchangée, et un lien partagé, dont celui de #10, s'affiche dans la langue de celui qui l'ouvre. Contrepartie : un moteur de recherche ne voit qu'une version par adresse (l'anglais), et on ne peut pas envoyer un lien « en français ».
 - `<html lang>` vaut la langue rendue, au serveur comme après un changement. Le titre du document suit la langue.
 - La disposition du graphe peut différer d'une langue à l'autre : la hauteur d'un nœud dépend de la longueur de ses textes. Elle reste reproductible pour une même langue et un même document (ADR 0007).
 
