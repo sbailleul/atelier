@@ -1,6 +1,6 @@
 # 0009 — Instantanés partageables
 
-Statut : accepté le 2026-12-10 pour les trois décisions de l'utilisateur : 90 jours fixes depuis la création ; aucune suppression par le créateur, retrait sur demande à une adresse de contact dédiée ; un dépôt devenu privé n'est plus visible. Les valeurs chiffrées qui en découlent (délai de 15 minutes, plafonds) sont des choix de l'architecte, listés dans « À confirmer ».
+Statut : accepté le 2026-12-10 pour les trois décisions de l'utilisateur : 90 jours fixes depuis la création ; aucune suppression par le créateur, retrait sur demande à une adresse de contact dédiée ; un dépôt devenu privé n'est plus visible. Les valeurs chiffrées qui en découlent (délai de 15 minutes, plafonds) sont des choix de l'architecte ; leur état est dans « À confirmer ».
 
 ## Contexte
 L'issue #10 demande un lien qui réaffiche le même document de graphe (mêmes `nodes` et `edges`), sans compte, non modifiable en V1, avec une durée de conservation et un retrait définis. L'[ADR 0006](0006-preparer-les-instantanes.md) fixe déjà : le client n'envoie jamais le graphe, identifiant aléatoire d'au moins 128 bits, ni liste ni énumération, lecture selon `schemaVersion`.
@@ -64,7 +64,7 @@ Un fichier JSON par instantané : `SNAPSHOT_DIR/<id>.json`.
 ### Versions du format
 Deux versions indépendantes : `formatVersion` (l'enveloppe) et `graph.schemaVersion` (le document).
 - Pendant 90 jours après un déploiement, les documents écrits par la version précédente doivent rester lisibles : un champ ajouté au graphe est facultatif à la lecture, une valeur retirée d'une liste ouverte reste affichable. Rompre l'un ou l'autre incrémente `schemaVersion` et impose de lire les deux versions pendant ce délai.
-- Un instantané de la version 1, figé dans le dépôt, est relu par les tests du back et du front.
+- Un instantané de la version 1, figé dans le dépôt (`snapshot-v1.json`), est relu par les tests du back (PR 3) et du front (sa propre PR).
 - Pour #20 : la couche de modifications sera un contenu distinct, le graphe analysé restant intact (ADR 0007). La réponse de lecture est déjà une enveloppe.
 
 ### Conservation : 90 jours fixes
@@ -77,7 +77,7 @@ Deux versions indépendantes : `formatVersion` (l'enveloppe) et `graph.schemaVer
 ### Dépôt devenu privé : vérification à la consultation
 
 #### Quels dépôts
-**Tous les dépôts dont l'analyse a constaté qu'ils étaient publics** : le dépôt analysé et chaque dépôt référencé pour lequel `GET /repos` a répondu « public », que la suite de sa lecture ait réussi ou non. Chacun est enregistré avec le nom utilisé et son identifiant numérique GitHub.
+**Tous les dépôts dont l'analyse a constaté qu'ils étaient publics** : le dépôt analysé et chaque dépôt référencé pour lequel `GET /repos` a répondu « public », que la suite de sa lecture ait réussi ou non. Chacun est enregistré avec son **nom canonique** (`full_name` de la réponse de `GET /repos`, tel que GitHub l'écrit, après redirection éventuelle) et son identifiant numérique GitHub, et non avec le nom écrit dans le fichier analysé. La revérification porte ainsi sur le dépôt réellement lu. Un ancien nom reste trouvé au retrait : il figure dans les mentions du graphe (`graph.nodes[].namespace`).
 
 Ne sont pas vérifiés les dépôts seulement **mentionnés** : référence jamais suivie (profondeur, quota, bornes), dépôt déjà « inexistant ou privé » à l'analyse, image de conteneur, déclaration invalide. Le document n'en contient que la référence écrite dans un fichier d'un autre dépôt, vérifié lui. Rien n'a été lu chez eux. Vérifier le dépôt déjà inaccessible rendrait illisible dès sa création tout instantané qui signale cette limitation.
 
@@ -133,18 +133,46 @@ Un retrait ne bloque pas les créations futures : un dépôt encore public peut 
 ### Limites contre l'abus à la création
 | Borne | Valeur | Dépassement |
 |---|---|---|
-| Taille d'un instantané (document JSON) | 2 Mio, **à confirmer par la mesure** | pas d'`analysisId` : non partageable |
+| Taille d'un instantané (document JSON) | 2 Mio, conservé après mesure (voir ci-dessous) | pas d'`analysisId` : non partageable |
 | Créations par client, court terme | 10 par heure, rafale de 3, compteur distinct des analyses | `429 rate_limited` |
 | Créations par client, sur 24 h | 20 liens **et** 5 Mio | `429 rate_limited` |
 | Volume total | 1 Gio (`SNAPSHOT_MAX_TOTAL_MIB`, défaut 1024) | `503 snapshot_storage_full` |
 | Nombre d'instantanés | 10 000 | `503 snapshot_storage_full` |
 | Corps de `POST /api/snapshots` | 2 Kio, JSON, champs inconnus refusés, lu en 5 s | `400 invalid_request` |
 
+**Taille : résultat de la mesure** (veille du 2026-12-11, #62). Pour des graphes de 300 nœuds et 1 000 liens produits par le parcours réel :
+- noms ordinaires : 0,30 Mio avec 1 emplacement par lien, 1,15 Mio avec 20 (la borne) ; ils tiennent dans 2 Mio ;
+- cas construit : un identifiant de job de 183 caractères, avec 20 emplacements par lien, donne 4,6 Mio (4 585 682 octets) ; il est refusé, donc non partageable. Avec des caractères de contrôle (6 octets chacun en JSON), la mesure atteint 22 Mio.
+
+Décision : **2 Mio par instantané et 5 Mio par client et par 24 h sont conservés.** Ils couvrent les graphes ordinaires, même aux bornes. **2 Mio n'est pas un maximum du document** : un document plus gros est valide, il n'est simplement pas partageable. 22 Mio n'est pas non plus un maximum prouvé. Le nom d'un fichier de workflow (`path` et `url`) n'est pas tronqué : l'ADR 0004 ne tronque que le libellé, et un chemin coupé casserait le lien. Ce cas n'a pas été mesuré ; au pire, le résultat n'est pas partageable. Non mesuré : la taille de documents de dépôts réels (à relever avant la mise en ligne).
+
 - Ordre : validation, réserve (`analysis_expired`), lien déjà créé (`200`, sans compter), débit, place, écriture.
 - Le client est identifié comme pour l'analyse (`X-Client-IP`, ADR 0005). Les plafonds sur 24 h sont des compteurs `governor` (le volume avec `check_n`, un jeton par Kio), en mémoire, oubliés après 24 h d'inactivité et au redémarrage.
 - Stockage plein : on **refuse** les nouveaux liens sans évincer les anciens, sinon un abus détruirait les liens des autres. `503` sans `Retry-After`.
 
 **Risque restant, tel qu'il est.** Un client seul ne peut occuper, sur 90 jours, qu'environ 455 Mio (44 %) et 1 800 liens (18 %). **Trois adresses suffisent à remplir le volume sur la durée, et environ 200 le remplissent d'un coup** ; une plage IPv6 en fournit bien davantage. Le stockage plein bloque alors les nouveaux liens de tout le monde jusqu'à 90 jours, ou jusqu'à un nettoyage par l'exploitant. Il n'y a pas d'alerte. Aller plus loin demande des comptes ou une protection devant le service.
+
+### Découpage et mise en service
+Le back est livré en cinq PR (la PR 1, la réserve, est livrée : #62) :
+
+| PR | Contenu | Émis ou servi |
+|---|---|---|
+| 2 | Réserve : les mineurs de #62 (ci-dessous) ; dépôts enregistrés avec nom canonique et identifiant | rien : aucune route, `sharing: false`, aucun `analysisId` |
+| 3 | Module de stockage, sans HTTP : fichiers atomiques, index, purge, `formatVersion` 1, fixture `snapshot-v1.json` relue par un test du back, commande `snapshots remove` et `remove-repository` | rien |
+| 4 | Création et lecture ensemble : `POST /api/snapshots` (limites, ordre des contrôles, compteurs), `GET /api/snapshots/{id}` **sans contrôle de visibilité**, `SNAPSHOT_DIR` absente par défaut, volume Compose, retrait de `a-venir/10-partage.yaml`, contrat et types du front régénérés | `analysisId`, les deux routes |
+| 5 | Vérification de visibilité (appels GitHub, cache, budgets, `429` et `503`) et avertissement de remplissage dans les journaux | condition de mise en ligne (#38) |
+
+- **`analysisId` n'est émis que par la PR qui sert `POST /api/snapshots` (PR 4).** Avant, le champ décrit par le contrat généré (ADR 0010) n'apparaît jamais et la route n'existe que dans `docs/api/a-venir/10-partage.yaml`. La lecture reste avec la création : sans elle, la création ne se teste pas de bout en bout. Si la PR 4 est trop grosse, c'est la seule à scinder, entre création et lecture.
+- **Mécanisme réel de « éteint en production ».** Entre la PR 4 et la PR 5, un lien se lit sans contrôle de visibilité. Le seul garde-fou est la configuration : `SNAPSHOT_DIR` absente par défaut, donc partage désactivé ; et la règle de déploiement de #38, **rien en production avant la PR 5**. Elle relève de l'exploitation, pas du code ; aucun autre verrou n'est ajouté (le plus simple). La PR 4 le rappelle dans sa description.
+- La PR 5 ajoute l'avertissement dans les journaux quand le stockage approche du plafond (condition posée par le chef de projet pour accepter le risque de remplissage).
+- **Instantané v1 figé** (`snapshot-v1.json`) : la PR 3 le crée et un test du back le relit ; le front lit le même fichier dans sa propre PR (front, après la PR 4, qui régénère ses types).
+
+### À régler dans la PR 2 (la réserve), avant d'activer le partage
+Mineurs relevés à la revue de #62 :
+1. **Mémoire réelle de la réserve.** La borne de 64 Mio compte `document.len()`, pas la capacité réservée : `serde_json::to_vec` puis `Bytes::from` peuvent garder le surplus du `Vec`, jusqu'à près du double. Réduire le tampon à sa taille (`shrink_to_fit` ou équivalent) avant de le garder, et mesurer la mémoire d'une réserve pleine. Compter aussi le coût fixe d'une entrée (clé, métadonnées, liste des dépôts), comme le cache GitHub compte 128 octets.
+2. **Recopie du document.** Chaque réponse porte le document sérialisé (jusqu'à 2 Mio), y compris depuis le cache des résultats, sans limite de places. Le partager sans le recopier (`Bytes`, compté par référence) ou borner le nombre de réponses simultanées ; consigner le choix.
+3. **`Debug` de `AnalysisId`** : masqué (`AnalysisId(..)`), pour qu'un futur `{:?}` ne journalise pas l'identifiant ; test à l'appui.
+4. **Tests** : le rafraîchissement LRU d'une entrée déjà présente (`keep`) est couvert ; le test d'expiration ne dépend plus d'une marge de 100 ms (horloge injectée ou temps suspendu).
 
 ### Configuration
 | Variable | Service | Rôle | Par défaut |
@@ -159,9 +187,12 @@ Pas de dossier par défaut : dans un conteneur sans volume, les liens disparaît
 `getrandom` 0.4.4 (MIT ou Apache-2.0), déjà dans `Cargo.lock` comme dépendance indirecte ; fonction `raw_value` de `serde_json` 1.0.157. Voir la [veille](../veille/2026-12.md).
 
 ## À confirmer
-1. Le délai d'exposition de 15 minutes. Plus court coûte plus de quota GitHub ; plus long en coûte moins.
-2. L'illisibilité des liens quand GitHub ne peut pas être consulté.
-3. La taille maximale et les plafonds sur 24 h, après mesure de la taille réelle des documents (première PR du back).
+Encore ouvert : le délai d'exposition de 15 minutes sera revu après usage (plus court coûte plus de quota GitHub ; plus long en coûte moins).
+
+Réglés le 2026-12-11 :
+- Délai de 15 minutes et illisibilité des liens pendant une panne de GitHub : conséquences acceptées par l'utilisateur le 2026-12-11 (#10) ; le chef de projet garde le délai de 15 minutes.
+- Taille maximale et plafonds sur 24 h : mesurés (#62), conservés à 2 Mio et 5 Mio, voir « Limites contre l'abus à la création ». Reste à relever la taille de documents de dépôts réels avant la mise en ligne.
+- Risque de remplissage : accepté pour la V1, à condition d'un avertissement dans les journaux (PR 5).
 
 ## Conséquences
 - Lire un lien dépend désormais de GitHub et consomme le quota du service. Le jeton limité au public (#38) devient plus important : s'il voyait du privé, la seule garde serait la vérification de `private` et `visibility`.

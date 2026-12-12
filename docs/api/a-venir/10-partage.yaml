@@ -1,5 +1,5 @@
 # Partage (issue #10, ADR 0009) : conçu, pas encore développé (ADR 0010).
-# Textes repris du contrat 0.8.0. Ni publié, ni testé, ni utilisé pour générer des types.
+# Textes repris du contrat 0.8.0 (le contrat publié est généré depuis le code, 0.9.0 : ADR 0010). Ni publié, ni testé, ni utilisé pour générer des types.
 # La PR qui développe une partie la retire d'ici.
 openapi: 3.1.0
 info:
@@ -11,6 +11,12 @@ info:
     pour les routes d'instantanés, `503 snapshot_unavailable` compris (ADR 0009).
     L'adresse de contact pour un retrait est une configuration du front, absente
     de cette API.
+
+    `analysisId`, décrit dans `../openapi.yaml` (`AnalysisResponse`), renvoie à
+    `POST /api/snapshots`, qui n'est pas encore servie : tant que la PR de création et
+    de lecture (PR 4, ADR 0009) n'est pas livrée, aucune réponse ne le porte (le partage est éteint). La route
+    n'existe que dans ce fichier. Cette PR la déplace dans le code, le
+    contrat est alors régénéré, et ce fichier perd ce qu'elle développe.
 paths:
   /api/snapshots:
     post:
