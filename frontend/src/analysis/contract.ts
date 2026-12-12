@@ -1,33 +1,16 @@
-/** Response of `POST /api/analyses` (docs/api/openapi.yaml), as relayed to the browser. */
-import type { GraphEdge, GraphNode } from "../graph/model.ts";
+/**
+ * Types of the API come from `api.gen.ts`, generated from docs/api/openapi.yaml (ADR 0010):
+ * `pnpm api:types`. The runtime check below stays written by hand.
+ */
+import type { components } from "./api.gen.ts";
 
-export type AnalysisNode = GraphNode & {
-	namespace?: string;
-	path?: string;
-	url?: string;
-	version?: { requested?: string; resolved?: string };
-	/** Outgoing links left out by a bound, on an analyzed node only. */
-	omittedEdges?: number;
-};
+type Schemas = components["schemas"];
 
-export type AnalysisEdge = GraphEdge & { assumed: boolean };
-
-export type Analysis = {
-	schemaVersion: 1;
-	source: { name: string; branch: string; revision: string; url: string };
-	generatedAt: string;
-	truncated: boolean;
-	truncationCauses: string[];
-	quotaResetAt?: string;
-	summary: {
-		workflows: number;
-		dependencies: number;
-		missing: number;
-		omitted: { entrypoints: number; dependencies: number; edges: number };
-	};
-	nodes: AnalysisNode[];
-	edges: AnalysisEdge[];
-};
+export type AnalysisRequest = Schemas["AnalysisRequest"];
+/** Response of `POST /api/analyses`, as relayed to the browser. */
+export type Analysis = Schemas["AnalysisResponse"];
+export type AnalysisNode = Schemas["Node"];
+export type AnalysisEdge = Schemas["Edge"];
 
 /** `status` and `code` are both absent when the back did not answer (ADR 0005). */
 export type AnalysisFailure = { status?: number; code?: string; retryAfter?: number };
@@ -52,50 +35,83 @@ const arrayOf =
 	(check: Check): Check =>
 	(value) =>
 		Array.isArray(value) && value.every(check);
+/**
+ * A shape names every key of its generated type, optional ones included: a field added to the
+ * contract does not compile until it is checked here. Other keys of a response are ignored, and
+ * open lists (`kind`, `reason`, causes, issue codes) accept any string.
+ */
 const object =
-	(shape: Record<string, Check>): Check =>
+	<T>(shape: Record<keyof T, Check>): Check =>
 	(value) =>
 		typeof value === "object" &&
 		value !== null &&
-		Object.entries(shape).every(([key, check]) => check((value as Record<string, unknown>)[key]));
+		Object.entries<Check>(shape).every(([key, check]) =>
+			check((value as Record<string, unknown>)[key]),
+		);
 
-const node = object({
+const source = object<Schemas["Source"]>({
+	provider: isString,
+	name: isString,
+	branch: isString,
+	revision: isString,
+	url: isString,
+});
+
+const version = object<Schemas["Version"]>({
+	requested: optional(isString),
+	resolved: optional(isString),
+});
+
+const node = object<AnalysisNode>({
 	id: isString,
 	kind: isString,
 	name: isString,
 	namespace: optional(isString),
 	path: optional(isString),
 	url: optional(isString),
-	version: optional(object({ requested: optional(isString), resolved: optional(isString) })),
+	version: optional(version),
 	entrypoint: isBoolean,
 	status: (value) => value === "analyzed" || value === "not_analyzed" || value === "failed",
 	reason: optional(isString),
 	omittedEdges: optional(isCount),
 });
 
-const edge = object({
+const occurrence = object<AnalysisEdge["occurrences"][number]>({ location: isString });
+
+const edge = object<AnalysisEdge>({
 	id: isString,
 	from: isString,
 	to: isString,
 	kind: isString,
 	assumed: isBoolean,
+	occurrences: arrayOf(occurrence),
 });
 
-const analysis = object({
+const summary = object<Schemas["Summary"]>({
+	workflows: isCount,
+	dependencies: isCount,
+	missing: isCount,
+	omitted: object<Schemas["Summary"]["omitted"]>({
+		entrypoints: isCount,
+		dependencies: isCount,
+		edges: isCount,
+	}),
+});
+
+const issue = object<Schemas["Issue"]>({ code: isString, nodeId: optional(isString) });
+
+const analysis = object<Analysis>({
+	analysisId: optional(isString),
 	schemaVersion: (value) => value === 1,
-	source: object({ name: isString, branch: isString, revision: isString, url: isString }),
+	source,
 	generatedAt: isDate,
 	truncated: isBoolean,
 	truncationCauses: arrayOf(isString),
 	quotaResetAt: optional(isDate),
-	summary: object({
-		workflows: isCount,
-		dependencies: isCount,
-		missing: isCount,
-		omitted: object({ entrypoints: isCount, dependencies: isCount, edges: isCount }),
-	}),
+	summary,
 	nodes: arrayOf(node),
 	edges: arrayOf(edge),
+	issues: arrayOf(issue),
 });
 
 export const isAnalysis = (value: unknown): value is Analysis => analysis(value);

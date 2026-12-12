@@ -1,7 +1,7 @@
 /** Call of the front server to the back (ADR 0005). Server only. */
 import { isIP } from "node:net";
 
-import { type AnalysisResult, isAnalysis } from "../analysis/contract.ts";
+import { type AnalysisRequest, type AnalysisResult, isAnalysis } from "../analysis/contract.ts";
 import { repositoryUrl } from "../analysis/repository.ts";
 
 /** The back answers within 35 s at worst: ADR 0005 advises 40. */
@@ -36,13 +36,14 @@ type Options = {
 export async function requestAnalysis(options: Options): Promise<AnalysisResult> {
 	const { baseUrl, repo, peer, timeoutMs = BACKEND_TIMEOUT_MS } = options;
 	const signal = AbortSignal.timeout(timeoutMs);
+	const request: AnalysisRequest = { repositoryUrl: repositoryUrl(repo) };
 	let response: Response;
 	let body: unknown;
 	try {
 		response = await fetch(`${baseUrl}/api/analyses`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", ...clientIpHeader(peer) },
-			body: JSON.stringify({ repositoryUrl: repositoryUrl(repo) }),
+			body: JSON.stringify(request),
 			redirect: "error",
 			signal,
 		});

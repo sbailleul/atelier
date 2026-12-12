@@ -80,7 +80,7 @@ test("writes the status and its cause, never the color alone", () => {
 
 test("a node that calls itself writes it", () => {
 	const looping = analysisOf("o/r", {
-		edges: [{ id: "self", from: "b", to: "b", kind: "uses", assumed: false }],
+		edges: [{ id: "self", from: "b", to: "b", kind: "uses", assumed: false, occurrences: [] }],
 	});
 	const text = nodeText(en, looping.nodes[1]!, "o/r", indexAnalysis(looping));
 	expect(text.cycle).toBe("Cycle: calls itself");

@@ -19,7 +19,9 @@
 		"bench:weight": "node scripts/weigh.mjs",
 		"format": "oxfmt",
 		"lint": "oxlint --deny-warnings",
-		"check": "oxlint --deny-warnings && oxfmt --check",
+		"check": "oxlint --deny-warnings && oxfmt --check && pnpm api:check",
+		"api:types": "openapi-typescript ../docs/api/openapi.yaml -o src/analysis/api.gen.ts",
+		"api:check": "openapi-typescript ../docs/api/openapi.yaml -o src/analysis/api.gen.ts --check",
 		"format:check": "oxfmt --check"
 	},
 	"dependencies": {
@@ -40,6 +42,7 @@
 		"allure": "3.33.0",
 		"allure-playwright": "3.16.0",
 		"allure-vitest": "3.16.0",
+		"openapi-typescript": "7.13.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"tailwindcss": "4.3.5",

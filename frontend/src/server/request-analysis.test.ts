@@ -49,14 +49,22 @@ test.each([undefined, "", "unknown", "203.0.113.7, 10.0.0.1", "203.0.113.7:443"]
 );
 
 test("relays status, code and retryAfter, never a text of the API", async () => {
-	const body = { title: "Too many", detail: "secret", status: 429, code: "rate_limited" };
+	const body = { title: "Too many", status: 429, code: "rate_limited" };
 	answer(() => problem(429, body, { "Retry-After": "360" }));
 	const result = await requestAnalysis(options);
 	expect(result).toStrictEqual({
 		ok: false,
 		failure: { status: 429, code: "rate_limited", retryAfter: 360 },
 	});
-	expect(JSON.stringify(result)).not.toMatch(/Too many|secret/);
+	expect(JSON.stringify(result)).not.toMatch(/Too many/);
+});
+
+test("relays a code it does not know, as it is", async () => {
+	answer(() => problem(500, { title: "x", status: 500, code: "brand_new_code" }));
+	expect(await requestAnalysis(options)).toMatchObject({
+		ok: false,
+		failure: { status: 500, code: "brand_new_code" },
+	});
 });
 
 test.each(["0", "soon", "-1", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"])(

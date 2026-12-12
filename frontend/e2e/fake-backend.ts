@@ -4,6 +4,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
+import type { components } from "../src/analysis/api.gen.ts";
 import {
 	analysisOf,
 	graphAnalysisOf,
@@ -21,10 +22,14 @@ const graphs: Partial<Record<string, typeof smallGraph>> = {
 	dense: () => denseGraph(),
 };
 
-/** Texts of the API: the tests check that none ever reaches the screen. */
-const API_TEXTS = { title: "Upstream title", detail: "upstream secret detail" };
+/** Text of the API: the tests check that it never reaches the screen. */
+const API_TITLE = "Upstream title";
 
-const problems: Record<string, [status: number, code: string, retryAfter?: number]> = {
+type Problem = components["schemas"]["Problem"];
+/** `brand_new_code` stands for a code this front does not know yet. */
+type Code = Problem["code"] | "brand_new_code";
+
+const problems: Record<string, [status: number, code: Code, retryAfter?: number]> = {
 	missing: [404, "repository_not_found"],
 	denied: [502, "provider_access_denied"],
 	empty: [422, "no_workflows"],
@@ -58,7 +63,8 @@ function analyze(repo: string, response: ServerResponse) {
 	} else if (problem) {
 		const [status, code, retryAfter] = problem;
 		const headers = retryAfter ? { "retry-after": String(retryAfter) } : {};
-		send(response, status, { ...API_TEXTS, status, code }, headers);
+		const body: Omit<Problem, "code"> & { code: Code } = { title: API_TITLE, status, code };
+		send(response, status, body, headers);
 	} else if (owner === "drop") {
 		response.socket?.destroy();
 	} else if (owner === "listed") {

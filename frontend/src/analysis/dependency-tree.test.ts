@@ -23,7 +23,7 @@ function graph(ids: string[], links: string[], entrypoints = 1) {
 	}));
 	const edges: AnalysisEdge[] = links.map((link) => {
 		const [from = "", to = ""] = link.split(">");
-		return { id: link, from, to, kind: "uses", assumed: false };
+		return { id: link, from, to, kind: "uses", assumed: false, occurrences: [] };
 	});
 	return { nodes, edges };
 }

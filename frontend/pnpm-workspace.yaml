@@ -3,3 +3,7 @@ overrides:
   "allure>glob": ^14.0.6
   "@allurereport/core>glob": ^14.0.6
   "@allurereport/ci>glob": ^14.0.6
+# openapi-typescript declares TypeScript 5 and works with 6, not with 7 (ADR 0010).
+peerDependencyRules:
+  allowedVersions:
+    "openapi-typescript>typescript": "6"
