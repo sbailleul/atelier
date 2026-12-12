@@ -6,6 +6,7 @@ mod contract;
 pub mod github;
 pub mod graph;
 mod server;
+pub mod snapshot;
 
 use std::sync::Arc;
 

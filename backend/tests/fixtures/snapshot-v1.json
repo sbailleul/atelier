@@ -1,0 +1,80 @@
+{
+  "formatVersion": 1,
+  "createdAt": "2026-12-10T14:00:00Z",
+  "expiresAt": "2027-03-10T14:00:00Z",
+  "repositories": [
+    { "name": "example-org/example-repo", "id": 1234 },
+    { "name": "example-org/shared", "id": 5678 }
+  ],
+  "graph": {
+    "schemaVersion": 1,
+    "source": {
+      "provider": "github",
+      "name": "example-org/example-repo",
+      "url": "https://github.com/example-org/example-repo",
+      "branch": "main",
+      "revision": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "generatedAt": "2026-12-10T13:59:30Z",
+    "truncated": false,
+    "truncationCauses": [],
+    "summary": {
+      "workflows": 1,
+      "dependencies": 2,
+      "missing": 0,
+      "omitted": { "entrypoints": 0, "dependencies": 0, "edges": 0 }
+    },
+    "nodes": [
+      {
+        "id": "n00000000000000000000000000000001",
+        "kind": "workflow",
+        "name": "CI",
+        "path": ".github/workflows/ci.yml",
+        "url": "https://github.com/example-org/example-repo/blob/0123456789abcdef0123456789abcdef01234567/.github/workflows/ci.yml",
+        "entrypoint": true,
+        "status": "analyzed"
+      },
+      {
+        "id": "n00000000000000000000000000000002",
+        "kind": "action",
+        "name": "build",
+        "namespace": "example-org/shared",
+        "path": "action.yml",
+        "url": "https://github.com/example-org/shared/blob/89abcdef0123456789abcdef0123456789abcdef/action.yml",
+        "version": {
+          "requested": "v1",
+          "resolved": "89abcdef0123456789abcdef0123456789abcdef"
+        },
+        "entrypoint": false,
+        "status": "analyzed"
+      },
+      {
+        "id": "n00000000000000000000000000000003",
+        "kind": "container-image",
+        "name": "docker://alpine:3.20",
+        "entrypoint": false,
+        "status": "not_analyzed",
+        "reason": "not_followed"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e00000000000000000000000000000001",
+        "from": "n00000000000000000000000000000001",
+        "to": "n00000000000000000000000000000002",
+        "kind": "uses",
+        "assumed": false,
+        "occurrences": [{ "location": "jobs.build.steps[0]" }]
+      },
+      {
+        "id": "e00000000000000000000000000000002",
+        "from": "n00000000000000000000000000000001",
+        "to": "n00000000000000000000000000000003",
+        "kind": "uses",
+        "assumed": false,
+        "occurrences": [{ "location": "jobs.build.steps[1]" }]
+      }
+    ],
+    "issues": []
+  }
+}
