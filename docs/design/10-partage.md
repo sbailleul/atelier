@@ -2,9 +2,9 @@
 
 Complète la [passation de l'analyse](8-analyse-depot.md), la [passation de la recherche](9-recherche.md) et la [passation des limitations](49-limitations.md). Fichier Figma : <https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO>
 
-Accordé avec le contrat `docs/api/openapi.yaml` 0.8.0 et l'ADR 0009 (instantanés partageables, accepté), livrés à part. Voir aussi l'[ADR 0006](../adr/0006-preparer-les-instantanes.md).
+Accordé avec le contrat (`docs/api/openapi.yaml`, généré, et `docs/api/a-venir/10-partage.yaml` pour les routes du partage) et l'ADR 0009 (instantanés partageables, accepté), livrés à part. Voir aussi l'[ADR 0006](../adr/0006-preparer-les-instantanes.md).
 
-## Correspondance avec le contrat 0.8.0
+## Correspondance avec le contrat
 
 | État de ce document | Contrat |
 |---|---|
