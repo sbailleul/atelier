@@ -17,6 +17,8 @@ struct Fake {
     calls: Arc<AtomicUsize>,
     /// Le quota est atteint avant la dépendance : graphe partiel, hors du cache.
     quota_on_dependency: bool,
+    /// GitHub redirige `example-org/dep` vers son nouveau nom.
+    dependency_renamed: bool,
 }
 
 impl Provider for Fake {
@@ -37,7 +39,11 @@ impl Repository for Fake {
         } else {
             Ok(RepoInfo {
                 id: if repo.repo() == "dep" { 2 } else { 1 },
-                name: repo.clone(),
+                name: if self.dependency_renamed && repo.repo() == "dep" {
+                    RepoName::new("example-org", "renamed-dep").unwrap()
+                } else {
+                    repo.clone()
+                },
                 default_branch: "main".to_owned(),
             })
         };
@@ -62,7 +68,7 @@ impl Repository for Fake {
         _: &str,
         _: usize,
     ) -> Result<Vec<u8>, ApiError> {
-        Ok(if repo.repo() == "dep" {
+        Ok(if repo.repo().ends_with("dep") {
             "runs:\n  using: node24\n".into()
         } else {
             "jobs:\n  a:\n    steps:\n      - uses: example-org/dep@v1\n".into()
@@ -158,4 +164,45 @@ async fn the_reserve_keeps_a_graph_that_the_results_cache_refuses() {
         repositories(&kept),
         [("example-org/example-repo".to_owned(), 1)]
     );
+}
+
+#[tokio::test]
+async fn the_reserve_records_the_canonical_name_and_the_numeric_id() {
+    let (app, service) = sharing(Fake {
+        dependency_renamed: true,
+        ..Fake::default()
+    });
+    let (id, _) = analyze_repository(&app).await;
+    let kept = pending(&service, id).unwrap();
+    assert_eq!(
+        repositories(&kept),
+        [
+            ("example-org/example-repo".to_owned(), 1),
+            ("example-org/renamed-dep".to_owned(), 2)
+        ],
+        "le nom renvoyé par GitHub, pas celui du fichier analysé"
+    );
+}
+
+#[tokio::test]
+async fn without_sharing_nothing_is_kept_and_no_id_is_issued() {
+    let service = Arc::new(Service::new(Fake::default(), Config::default()));
+    assert!(service.reserve.is_none());
+    let app = Router::new()
+        .route("/api/analyses", post(create_analysis::<Fake>))
+        .with_state(service);
+    let body = json!({ "repositoryUrl": "https://github.com/example-org/example-repo" });
+    for _ in 0..2 {
+        // La seconde réponse vient du cache des résultats.
+        let request = Request::post("/api/analyses")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), 200);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let document: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(document.get("analysisId").is_none());
+        assert!(!String::from_utf8_lossy(&bytes).contains("analysisId"));
+    }
 }

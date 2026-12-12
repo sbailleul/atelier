@@ -7,6 +7,7 @@
 //! Si le partage est disponible, le résultat est aussi gardé en réserve et la réponse porte un
 //! `analysisId` ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)).
 
+mod body;
 mod limit;
 mod problem;
 mod reserve;
@@ -17,7 +18,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::body::{Body, Bytes, to_bytes};
+use axum::body::{Body, to_bytes};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
@@ -29,7 +30,7 @@ use utoipa::ToSchema;
 
 use self::limit::{ClientLimiter, client_key};
 use self::problem::Problem;
-use self::reserve::{AnalysisId, RESERVE_BYTES, Reserve, Ticket};
+use self::reserve::{AnalysisId, Document, RESERVE_BYTES, Reserve, Ticket};
 use crate::github::{
     GithubApi, GithubClient, GithubSource, RepoName, Repository, UrlError, parse_repository_url,
 };
@@ -107,7 +108,7 @@ pub(crate) struct Service<P> {
 #[derive(Clone)]
 struct Analyzed {
     /// Document sérialisé, sans `analysisId`.
-    document: Bytes,
+    document: Document,
     /// Présent si ce résultat peut être partagé.
     ticket: Option<Ticket>,
 }
@@ -124,7 +125,7 @@ impl<P> Service<P> {
                 .weigher(|key: &String, analyzed: &Analyzed| {
                     // Le poids d'un ticket comprend le document, qu'il partage avec lui.
                     let retained = analyzed.ticket.as_ref().map_or_else(
-                        || u32::try_from(analyzed.document.len()).unwrap_or(u32::MAX),
+                        || u32::try_from(analyzed.document.retained()).unwrap_or(u32::MAX),
                         Ticket::weight,
                     );
                     retained.saturating_add(u32::try_from(key.len()).unwrap_or(u32::MAX))
@@ -300,21 +301,10 @@ async fn read_repository(
     })
 }
 
-/// Le document gardé n'a pas d'`analysisId` : il est ajouté en tête de la réponse, sans
-/// relire ni resérialiser le graphe.
-fn with_analysis_id(document: Bytes, id: AnalysisId) -> Bytes {
-    // Un `Graph` sérialisé est un objet non vide : une virgule suit toujours le champ ajouté.
-    let Some(fields) = document.strip_prefix(b"{") else {
-        return document;
-    };
-    let head = format!(r#"{{"analysisId":"{}","#, id.to_hex());
-    Bytes::from([head.as_bytes(), fields].concat())
-}
-
 fn graph_response(analyzed: Analyzed) -> Response {
     let body = match analyzed.ticket {
-        Some(ticket) => with_analysis_id(analyzed.document, ticket.id),
-        None => analyzed.document,
+        Some(ticket) => body::with_analysis_id(analyzed.document.bytes(), ticket.id),
+        None => Body::from(analyzed.document.bytes().clone()),
     };
     ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
@@ -385,7 +375,7 @@ async fn run<P: Provider>(
         .await
         .map_err(|_| Problem::AnalysisTimeout)?
         .map_err(|error| Problem::from_analysis(error, OffsetDateTime::now_utc()))?;
-    let document = Bytes::from(serde_json::to_vec(&graph).map_err(|error| {
+    let document = Document::new(serde_json::to_vec(&graph).map_err(|error| {
         eprintln!("cannot serialize a graph: {error}");
         Problem::Internal
     })?);
