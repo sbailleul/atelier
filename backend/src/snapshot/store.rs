@@ -138,9 +138,11 @@ struct Stored {
 
 struct Entry {
     size: u64,
-    /// Inconnue si le fichier n'est pas lisible : il compte dans le volume, la purge le laisse
-    /// et seul le retrait par l'exploitant l'enlève.
-    expires_at: Option<OffsetDateTime>,
+    expires_at: OffsetDateTime,
+    /// Le fichier n'est pas lisible (illisible, trop gros, format inconnu) : son échéance est
+    /// estimée à la date de modification du fichier plus [`RETENTION`], pour que ce qui
+    /// ne se relira jamais ne remplisse pas le volume indéfiniment.
+    estimated: bool,
 }
 
 #[derive(Default)]
@@ -150,6 +152,11 @@ struct State {
 }
 
 impl State {
+    /// Fichiers dont l'échéance est estimée.
+    fn estimated(&self) -> usize {
+        self.entries.values().filter(|e| e.estimated).count()
+    }
+
     fn insert(&mut self, id: SnapshotId, entry: Entry) {
         self.bytes = self.bytes.saturating_add(entry.size);
         if let Some(old) = self.entries.insert(id, entry) {
@@ -198,7 +205,8 @@ impl Store {
                 "snapshot directory is not a directory",
             )));
         }
-        let state = scan(&dir)?;
+        let state = scan(&dir, clock())?;
+        report_estimated(state.estimated());
         let store = Self {
             dir,
             limits,
@@ -290,7 +298,8 @@ impl Store {
             id,
             Entry {
                 size,
-                expires_at: Some(expires_at),
+                expires_at,
+                estimated: false,
             },
         );
         Ok(Created {
@@ -311,7 +320,7 @@ impl Store {
             let Some(entry) = state.entries.get(&id) else {
                 return Ok(None);
             };
-            if entry.expires_at.is_some_and(|at| at <= self.now()) {
+            if entry.expires_at <= self.now() {
                 self.delete(&mut state, id);
                 return Ok(None);
             }
@@ -338,7 +347,7 @@ impl Store {
         let now = self.now();
         let mut gone = Vec::new();
         for (&id, entry) in &state.entries {
-            let expired = entry.expires_at.is_some_and(|at| at <= now);
+            let expired = entry.expires_at <= now;
             let removed_by_hand = matches!(
                 fs::metadata(self.path(id)),
                 Err(error) if error.kind() == io::ErrorKind::NotFound
@@ -352,6 +361,7 @@ impl Store {
             .filter(|&id| self.delete(&mut state, id))
             .count();
         remove_temporary_files(&self.dir);
+        report_estimated(state.estimated());
         forgotten
     }
 
@@ -418,9 +428,20 @@ pub(super) fn id_of_file_name(name: &str) -> Option<SnapshotId> {
     SnapshotId::parse(name.strip_suffix(FILE_SUFFIX)?)
 }
 
+/// Journalise le nombre de fichiers illisibles, sans identifiant : l'exploitant les repère
+/// lui-même (voir `admin`).
+fn report_estimated(count: usize) {
+    if count > 0 {
+        eprintln!(
+            "{count} snapshot file(s) cannot be read; they expire 90 days after their last modification"
+        );
+    }
+}
+
 /// Construit l'index : taille du fichier, échéance lue dans l'enveloppe. Un fichier qui ne se
-/// lit pas est compté sans échéance.
-fn scan(dir: &Path) -> Result<State, StoreError> {
+/// lit pas reçoit l'échéance estimée de sa date de modification plus [`RETENTION`] (`now` à
+/// défaut de date).
+fn scan(dir: &Path, now: OffsetDateTime) -> Result<State, StoreError> {
     let mut state = State::default();
     for item in fs::read_dir(dir)? {
         let item = item?;
@@ -431,9 +452,22 @@ fn scan(dir: &Path) -> Result<State, StoreError> {
         let Some(id) = item.file_name().to_str().and_then(id_of_file_name) else {
             continue;
         };
-        let size = item.metadata()?.len();
-        let expires_at = read_expiry(&item.path());
-        state.insert(id, Entry { size, expires_at });
+        let metadata = item.metadata()?;
+        let (expires_at, estimated) = match read_expiry(&item.path()) {
+            Some(at) => (at, false),
+            None => {
+                let modified = metadata.modified().map_or(now, OffsetDateTime::from);
+                (modified + RETENTION, true)
+            }
+        };
+        state.insert(
+            id,
+            Entry {
+                size: metadata.len(),
+                expires_at,
+                estimated,
+            },
+        );
     }
     Ok(state)
 }

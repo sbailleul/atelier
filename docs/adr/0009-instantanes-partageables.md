@@ -126,7 +126,13 @@ backend snapshots remove <id>
 backend snapshots remove-repository <owner>/<repo> [--dry-run]
 ```
 
-La seconde retire **tous les instantanés qui citent le dépôt**, sans connaître de lien : dépôt analysé, dépendance vérifiée (`repositories`), ou simple mention (`graph.nodes[].namespace`, et le `name` d'une image ou d'une déclaration invalide qui le contient), sans distinction de casse. Elle compte ce qu'elle retire, sans afficher les identifiants. Pour un dépôt renommé, la lancer avec chaque nom. L'effet est immédiat ; les totaux suivent à la purge.
+La seconde retire **tous les instantanés qui citent le dépôt**, sans connaître de lien : dépôt analysé, dépendance vérifiée (`repositories`), ou simple mention (`graph.nodes[].namespace`, et le `name` d'une image ou d'une déclaration invalide qui le contient). Elle compte ce qu'elle retire, sans afficher les identifiants. Pour un dépôt renommé, la lancer avec chaque nom. L'effet est immédiat ; les totaux suivent à la purge.
+
+**Recherche : texte entier, borné, sans casse.** Elle porte sur le texte entier du fichier, pas sur ces seuls champs : elle ne dépend pas du format du document et couvre aussi un fichier d'un `formatVersion` que le code ne lit pas. Elle est donc **plus large que les champs listés** (une URL, un chemin ou un libellé qui cite le dépôt compte aussi). Une correspondance est bornée : le caractère qui précède et celui qui suit n'appartiennent pas à `[A-Za-z0-9._-]`. `example-org/target-tools` et `xexample-org/target` ne sont pas retirés pour `example-org/target`, `ghcr.io/example-org/target:1` l'est. Limite assumée : `example-org/target.git` ou `example-org/target.` en fin de phrase peut être manqué.
+
+**Codes de sortie** : 0 réussi ; 1 erreur d'entrée-sortie, fichiers non examinés ou non supprimés ; 2 arguments invalides ; 3 `remove` sans instantané à ce nom. Les comptes vont sur la sortie standard, les erreurs sur la sortie d'erreur. Une suppression qui échoue n'arrête pas `remove-repository` : elle est comptée, et la commande rend 1.
+
+**Fichiers non examinables** (trop gros ou illisibles) : la commande n'affiche aucun identifiant, c'est donc à l'exploitant de les repérer dans `SNAPSHOT_DIR` (plus de 2,25 Mio, ou qui ne sont pas du JSON) et de supprimer à la main ceux qui citent le dépôt. Sinon, le service les supprime 90 jours après leur dernière modification (échéance estimée, journalisée sans identifiant au démarrage et à la purge).
 
 Un retrait ne bloque pas les créations futures : un dépôt encore public peut être analysé et partagé de nouveau. Une liste d'exclusion attendra un besoin réel. Les sauvegardes gardent les fichiers jusqu'à leur propre expiration.
 

@@ -7,12 +7,16 @@
 //! ```
 //!
 //! Le dossier est `SNAPSHOT_DIR`. Rien n'écrit un identifiant : ni la sortie, ni les erreurs.
+//!
+//! Codes de sortie : 0 réussi, 1 erreur d'entrée-sortie ou fichiers non examinés ou non
+//! supprimés, 2 arguments invalides, 3 `remove` : instantané introuvable. Les comptes vont sur
+//! la sortie standard, les messages d'erreur sur la sortie d'erreur.
 
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::Path;
 
-use super::admin::{self, Removal};
+use super::admin;
 use super::id::SnapshotId;
 use crate::github::RepoName;
 
@@ -20,10 +24,14 @@ const USAGE: &str = "usage:\n  backend snapshots remove <id>\n  backend snapshot
 
 /// Code de sortie : succès.
 pub const EXIT_OK: u8 = 0;
-/// Code de sortie : l'opération a échoué, ou l'instantané n'existe pas.
+/// Code de sortie : erreur d'entrée-sortie, configuration absente, ou fichiers non examinés
+/// ou non supprimés par `remove-repository`.
 pub const EXIT_FAILURE: u8 = 1;
 /// Code de sortie : arguments invalides.
 pub const EXIT_USAGE: u8 = 2;
+/// Code de sortie : `remove` ne trouve pas l'instantané, distinct d'une erreur pour qu'un
+/// script sache qu'il n'y a plus rien à retirer.
+pub const EXIT_NOT_FOUND: u8 = 3;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
@@ -67,7 +75,7 @@ pub fn run<S: AsRef<str>>(
         let _ = writeln!(err, "SNAPSHOT_DIR is not set");
         return EXIT_FAILURE;
     };
-    match execute(&command, dir, out) {
+    match execute(&command, dir, out, err) {
         Ok(code) => code,
         Err(error) => {
             let _ = writeln!(err, "failed: {error}");
@@ -76,39 +84,56 @@ pub fn run<S: AsRef<str>>(
     }
 }
 
-fn execute(command: &Command, dir: &Path, out: &mut impl Write) -> std::io::Result<u8> {
+fn execute(
+    command: &Command,
+    dir: &Path,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> std::io::Result<u8> {
     match command {
         Command::Remove(id) => {
             if admin::remove(dir, *id)? {
                 writeln!(out, "removed")?;
                 Ok(EXIT_OK)
             } else {
-                writeln!(out, "no such snapshot")?;
-                Ok(EXIT_FAILURE)
+                writeln!(err, "no such snapshot")?;
+                Ok(EXIT_NOT_FOUND)
             }
         }
         Command::RemoveRepository {
             repository,
             dry_run,
         } => {
-            let Removal {
-                matched,
-                removed,
-                unexamined,
-            } = admin::remove_repository(dir, repository, *dry_run)?;
+            let report = admin::remove_repository(dir, repository, *dry_run)?;
             if *dry_run {
-                writeln!(out, "{matched} snapshot(s) would be removed")?;
+                writeln!(out, "{} snapshot(s) would be removed", report.matched)?;
             } else {
-                writeln!(out, "{removed} snapshot(s) removed")?;
+                writeln!(out, "{} snapshot(s) removed", report.removed)?;
             }
-            if unexamined > 0 {
+            if report.failed > 0 {
+                writeln!(out, "{} snapshot(s) could not be deleted", report.failed)?;
+                writeln!(
+                    err,
+                    "some files could not be deleted: run the command again"
+                )?;
+            }
+            if report.unexamined > 0 {
                 writeln!(
                     out,
-                    "{unexamined} file(s) could not be examined (too big or unreadable)"
+                    "{} file(s) could not be examined (too big or unreadable)",
+                    report.unexamined
                 )?;
-                return Ok(EXIT_FAILURE);
+                writeln!(
+                    err,
+                    "files not examined: no identifier is shown, look for them in SNAPSHOT_DIR \
+                     (over 2.25 MiB, or not JSON) and delete by hand those that cite the repository"
+                )?;
             }
-            Ok(EXIT_OK)
+            Ok(if report.is_complete() {
+                EXIT_OK
+            } else {
+                EXIT_FAILURE
+            })
         }
     }
 }
@@ -202,7 +227,38 @@ mod tests {
         assert!(!file.exists());
 
         let (code, out, err) = run_in(Some(dir.path()), &["remove", HEX]);
+        assert_eq!((code, out.as_str()), (EXIT_NOT_FOUND, ""));
+        assert_eq!(err, "no such snapshot\n");
+        assert!(!format!("{out}{err}").contains(HEX));
+    }
+
+    #[test]
+    fn the_exit_codes_are_distinct_and_documented() {
+        assert_eq!(
+            [EXIT_OK, EXIT_FAILURE, EXIT_USAGE, EXIT_NOT_FOUND],
+            [0, 1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_directory_is_an_io_failure_on_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("absent");
+        let (code, out, err) = run_in(Some(&missing), &["remove-repository", "a/b"]);
+        assert_eq!((code, out.as_str()), (EXIT_FAILURE, ""));
+        assert!(err.starts_with("failed:"), "{err}");
+    }
+
+    #[test]
+    fn unexamined_files_are_counted_on_stdout_explained_on_stderr_and_fail() {
+        let dir = tempfile::tempdir().unwrap();
+        let huge = dir.path().join(format!("{HEX}.json"));
+        std::fs::write(&huge, vec![b' '; 3 * 1024 * 1024]).unwrap();
+        let (code, out, err) = run_in(Some(dir.path()), &["remove-repository", "a/b"]);
         assert_eq!(code, EXIT_FAILURE);
+        assert!(out.contains("0 snapshot(s) removed\n"), "{out}");
+        assert!(out.contains("1 file(s) could not be examined"), "{out}");
+        assert!(err.contains("delete by hand"), "{err}");
         assert!(!format!("{out}{err}").contains(HEX));
     }
 

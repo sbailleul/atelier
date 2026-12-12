@@ -313,6 +313,7 @@ fn an_unknown_format_version_is_an_error_and_the_file_stays() {
         r#"{"formatVersion":2,"somethingNew":true}"#,
     )
     .unwrap();
+    set_mtime(&file(dir.path(), id), START);
 
     let store = open(dir.path(), &Manual::new(), Limits::default());
     assert!(matches!(
@@ -320,10 +321,64 @@ fn an_unknown_format_version_is_an_error_and_the_file_stays() {
         Err(StoreError::UnsupportedFormat(2))
     ));
     assert!(file(dir.path(), id).exists());
-    // Il compte dans le volume, et la purge ne le supprime pas.
+    // Il compte dans le volume, et la purge ne le supprime pas avant l'échéance estimée.
     assert_eq!(store.usage().snapshots, 1);
     assert_eq!(store.purge(), 0);
     assert!(file(dir.path(), id).exists());
+}
+
+fn set_mtime(path: &Path, at: OffsetDateTime) {
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(at.into())
+        .unwrap();
+}
+
+#[test]
+fn an_unreadable_file_expires_90_days_after_its_modification() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Manual::new();
+    let unreadable = SnapshotId::random().unwrap();
+    let future_format = SnapshotId::random().unwrap();
+    let huge = SnapshotId::random().unwrap();
+    fs::write(file(dir.path(), unreadable), "{ not json").unwrap();
+    fs::write(file(dir.path(), future_format), r#"{"formatVersion":2}"#).unwrap();
+    fs::write(file(dir.path(), huge), vec![b' '; 3 * 1024 * 1024]).unwrap();
+    for id in [unreadable, future_format, huge] {
+        set_mtime(&file(dir.path(), id), START);
+    }
+    let store = open(dir.path(), &clock, Limits::default());
+    assert_eq!(store.usage().snapshots, 3);
+
+    clock.advance(Duration::days(89));
+    assert_eq!(store.purge(), 0);
+    assert_eq!(store.usage().snapshots, 3);
+    clock.advance(Duration::days(1) + Duration::seconds(1));
+    assert_eq!(store.purge(), 3);
+    assert_eq!(
+        store.usage(),
+        Usage {
+            snapshots: 0,
+            bytes: 0
+        }
+    );
+    assert!(names(dir.path()).is_empty());
+}
+
+#[test]
+fn an_unreadable_file_older_than_90_days_is_purged_when_the_store_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = SnapshotId::random().unwrap();
+    fs::write(file(dir.path(), id), "garbage").unwrap();
+    set_mtime(&file(dir.path(), id), START);
+    let clock = Manual::new();
+    clock.advance(Duration::days(91));
+
+    let store = open(dir.path(), &clock, Limits::default());
+    assert_eq!(store.usage().snapshots, 0);
+    assert!(!file(dir.path(), id).exists());
 }
 
 #[test]

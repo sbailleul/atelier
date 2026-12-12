@@ -29,21 +29,40 @@ pub struct Removal {
     pub matched: usize,
     /// Parmi eux, ceux dont le fichier a été supprimé (0 en simulation).
     pub removed: usize,
+    /// Parmi eux, ceux dont la suppression a échoué : le retrait continue, l'exploitant relance.
+    pub failed: usize,
     /// Fichiers trop gros ou illisibles à la lecture : ils n'ont pas pu être examinés.
+    ///
+    /// Conduite à tenir : la commande n'affiche aucun identifiant, l'exploitant repère donc
+    /// lui-même ces fichiers dans `SNAPSHOT_DIR` (ceux de plus de 2,25 Mio, ou qui ne sont pas
+    /// du JSON) et supprime à la main ceux qui citent le dépôt. À défaut, le service les
+    /// supprime 90 jours après leur dernière modification.
     pub unexamined: usize,
+}
+
+impl Removal {
+    /// Vrai si rien n'est resté inexaminé ni en échec.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.unexamined == 0 && self.failed == 0
+    }
 }
 
 /// Retire tous les instantanés qui citent `repository`, sans distinction de casse : dépôt
 /// analysé, dépendance vérifiée, simple mention dans le graphe, image ou déclaration invalide
 /// qui le contient.
 ///
-/// La recherche porte sur le texte entier du fichier : ce qui contient `owner/repo` est retiré.
-/// Cela couvre tous ces cas sans dépendre du format du document, donc aussi un fichier d'un
-/// `formatVersion` que cette version ne lit pas. Le risque est de retirer un peu plus
-/// (`owner/repo-autre`, un libellé qui cite le dépôt), jamais un peu moins.
+/// La recherche porte sur le texte entier du fichier, pas sur des champs choisis : elle ne
+/// dépend pas du format du document, donc couvre aussi un fichier d'un `formatVersion` que
+/// cette version ne lit pas. Une correspondance est bornée : le caractère qui précède et celui
+/// qui suit n'appartiennent pas à `[A-Za-z0-9._-]`. `example-org/target-tools` et
+/// `xexample-org/target` ne sont donc pas retirés, `ghcr.io/example-org/target:1` l'est. La
+/// borne peut manquer un dépôt écrit `example-org/target.git` ou suivi d'un point final
+/// (`target.`).
 ///
 /// # Errors
-/// Dossier illisible, ou suppression impossible.
+/// Dossier illisible. Une suppression qui échoue n'arrête pas le parcours : elle est comptée
+/// dans [`Removal::failed`].
 pub fn remove_repository(dir: &Path, repository: &RepoName, dry_run: bool) -> io::Result<Removal> {
     let needle = repository.full().to_ascii_lowercase();
     let mut report = Removal::default();
@@ -67,7 +86,7 @@ pub fn remove_repository(dir: &Path, repository: &RepoName, dry_run: bool) -> io
                 continue;
             }
         };
-        if !text.contains(&needle) {
+        if !cites(&text, &needle) {
             continue;
         }
         report.matched += 1;
@@ -75,11 +94,23 @@ pub fn remove_repository(dir: &Path, repository: &RepoName, dry_run: bool) -> io
             match fs::remove_file(item.path()) {
                 Ok(()) => report.removed += 1,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
+                Err(_) => report.failed += 1,
             }
         }
     }
     Ok(report)
+}
+
+/// `needle` (en minuscules) apparaît dans `text` (en minuscules), borné de chaque côté par
+/// autre chose qu'un caractère de nom de dépôt.
+fn cites(text: &str, needle: &str) -> bool {
+    let is_name_byte = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    let bytes = text.as_bytes();
+    text.match_indices(needle).any(|(start, found)| {
+        let before = start.checked_sub(1).and_then(|i| bytes.get(i));
+        let after = bytes.get(start + found.len());
+        !before.is_some_and(|&b| is_name_byte(b)) && !after.is_some_and(|&b| is_name_byte(b))
+    })
 }
 
 #[cfg(test)]
@@ -154,6 +185,7 @@ mod tests {
             Removal {
                 matched: 3,
                 removed: 0,
+                failed: 0,
                 unexamined: 0
             }
         );
@@ -167,6 +199,7 @@ mod tests {
             Removal {
                 matched: 3,
                 removed: 3,
+                failed: 0,
                 unexamined: 0
             }
         );
@@ -205,10 +238,73 @@ mod tests {
             Removal {
                 matched: 1,
                 removed: 1,
+                failed: 0,
                 unexamined: 1
             }
         );
         assert!(dir.path().join("notes.json").exists());
         assert!(huge_path.exists());
+    }
+
+    #[test]
+    fn a_match_must_be_bounded_by_characters_that_cannot_belong_to_a_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), Limits::default()).unwrap();
+        let text = |value: &str| format!(r#"{{"name":"{value}"}}"#);
+        let longer = create(&store, &text("example-org/target-tools"), &[]);
+        let prefixed = create(&store, &text("xexample-org/target"), &[]);
+        let suffixed = create(&store, &text("example-org/target_x"), &[]);
+        let dotted = create(&store, &text("example-org/target.git"), &[]);
+        let image = create(&store, &text("ghcr.io/example-org/target:1"), &[]);
+        let url = create(
+            &store,
+            &text("https://github.com/Example-Org/Target/blob/main/a.yml"),
+            &[],
+        );
+        let alone = create(&store, &text("example-org/target"), &[]);
+        let second_chance = create(
+            &store,
+            &text("example-org/target-tools and example-org/target"),
+            &[],
+        );
+
+        let report = remove_repository(dir.path(), &repo("example-org/target"), false).unwrap();
+        assert_eq!((report.matched, report.removed), (4, 4));
+        for id in [image, url, alone, second_chance] {
+            assert!(!exists(dir.path(), id));
+        }
+        // Limite assumée : `target.git` et `target.` en fin de phrase ne sont pas retirés.
+        for id in [longer, prefixed, suffixed, dotted] {
+            assert!(exists(dir.path(), id));
+        }
+    }
+
+    #[test]
+    fn a_failed_deletion_does_not_stop_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), Limits::default()).unwrap();
+        for _ in 0..3 {
+            create(&store, r#"{"n":"example-org/target"}"#, &[]);
+        }
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
+        // Le superutilisateur supprime malgré tout : le test ne vaut que pour un utilisateur ordinaire.
+        let can_write = fs::File::create(dir.path().join("probe")).is_ok();
+        let report = remove_repository(dir.path(), &repo("example-org/target"), false).unwrap();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        if can_write {
+            assert_eq!(report.removed, 3);
+        } else {
+            assert_eq!(
+                report,
+                Removal {
+                    matched: 3,
+                    removed: 0,
+                    failed: 3,
+                    unexamined: 0
+                }
+            );
+            assert!(!report.is_complete());
+        }
     }
 }
