@@ -13,9 +13,9 @@ info:
     de cette API.
 
     `analysisId`, décrit dans `../openapi.yaml` (`AnalysisResponse`), renvoie à
-    `POST /api/snapshots`, qui n'est pas encore servie : tant que la PR de stockage
-    n'est pas livrée, aucune réponse ne le porte (le partage est éteint). La route
-    n'existe que dans ce fichier. La PR de stockage la déplace dans le code, le
+    `POST /api/snapshots`, qui n'est pas encore servie : tant que la PR de création et
+    de lecture (PR 4, ADR 0009) n'est pas livrée, aucune réponse ne le porte (le partage est éteint). La route
+    n'existe que dans ce fichier. Cette PR la déplace dans le code, le
     contrat est alors régénéré, et ce fichier perd ce qu'elle développe.
 paths:
   /api/snapshots:

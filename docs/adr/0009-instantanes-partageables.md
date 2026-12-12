@@ -64,7 +64,7 @@ Un fichier JSON par instantané : `SNAPSHOT_DIR/<id>.json`.
 ### Versions du format
 Deux versions indépendantes : `formatVersion` (l'enveloppe) et `graph.schemaVersion` (le document).
 - Pendant 90 jours après un déploiement, les documents écrits par la version précédente doivent rester lisibles : un champ ajouté au graphe est facultatif à la lecture, une valeur retirée d'une liste ouverte reste affichable. Rompre l'un ou l'autre incrémente `schemaVersion` et impose de lire les deux versions pendant ce délai.
-- Un instantané de la version 1, figé dans le dépôt, est relu par les tests du back et du front.
+- Un instantané de la version 1, figé dans le dépôt (`snapshot-v1.json`), est relu par les tests du back (PR 3) et du front (sa propre PR).
 - Pour #20 : la couche de modifications sera un contenu distinct, le graphe analysé restant intact (ADR 0007). La réponse de lecture est déjà une enveloppe.
 
 ### Conservation : 90 jours fixes
@@ -153,12 +153,21 @@ Décision : **2 Mio par instantané et 5 Mio par client et par 24 h sont conserv
 **Risque restant, tel qu'il est.** Un client seul ne peut occuper, sur 90 jours, qu'environ 455 Mio (44 %) et 1 800 liens (18 %). **Trois adresses suffisent à remplir le volume sur la durée, et environ 200 le remplissent d'un coup** ; une plage IPv6 en fournit bien davantage. Le stockage plein bloque alors les nouveaux liens de tout le monde jusqu'à 90 jours, ou jusqu'à un nettoyage par l'exploitant. Il n'y a pas d'alerte. Aller plus loin demande des comptes ou une protection devant le service.
 
 ### Découpage et mise en service
-Le back est livré en plusieurs PR : réserve en mémoire (PR back 1, #62), puis stockage, création et lecture, jusqu'à la vérification de visibilité (PR back 4).
-- **`analysisId` n'est émis qu'à partir de la PR de stockage** : la PR de la réserve laisse le partage éteint (`sharing: false`) et n'ajoute aucune route. Le contrat généré (ADR 0010) décrit déjà `analysisId` ; tant que la route n'est pas servie, le champ n'apparaît jamais et `POST /api/snapshots` n'existe que dans `docs/api/a-venir/10-partage.yaml`.
-- Entre la PR de stockage et la PR back 4, un lien se lit sans contrôle de visibilité. **Rien en production avant la PR back 4** (#38). La PR de stockage doit le rappeler, et garder le partage éteint par défaut (`SNAPSHOT_DIR` absente).
-- La PR back 4 ajoute aussi un avertissement dans les journaux quand le stockage approche du plafond (condition posée par le chef de projet pour accepter le risque de remplissage), avant la mise en ligne.
+Le back est livré en cinq PR (la PR 1, la réserve, est livrée : #62) :
 
-### À régler dans la PR de stockage, avant d'activer le partage
+| PR | Contenu | Émis ou servi |
+|---|---|---|
+| 2 | Réserve : les mineurs de #62 (ci-dessous) ; dépôts enregistrés avec nom canonique et identifiant | rien : aucune route, `sharing: false`, aucun `analysisId` |
+| 3 | Module de stockage, sans HTTP : fichiers atomiques, index, purge, `formatVersion` 1, fixture `snapshot-v1.json` relue par un test du back, commande `snapshots remove` et `remove-repository` | rien |
+| 4 | Création et lecture ensemble : `POST /api/snapshots` (limites, ordre des contrôles, compteurs), `GET /api/snapshots/{id}` **sans contrôle de visibilité**, `SNAPSHOT_DIR` absente par défaut, volume Compose, retrait de `a-venir/10-partage.yaml`, contrat et types du front régénérés | `analysisId`, les deux routes |
+| 5 | Vérification de visibilité (appels GitHub, cache, budgets, `429` et `503`) et avertissement de remplissage dans les journaux | condition de mise en ligne (#38) |
+
+- **`analysisId` n'est émis que par la PR qui sert `POST /api/snapshots` (PR 4).** Avant, le champ décrit par le contrat généré (ADR 0010) n'apparaît jamais et la route n'existe que dans `docs/api/a-venir/10-partage.yaml`. La lecture reste avec la création : sans elle, la création ne se teste pas de bout en bout. Si la PR 4 est trop grosse, c'est la seule à scinder, entre création et lecture.
+- **Mécanisme réel de « éteint en production ».** Entre la PR 4 et la PR 5, un lien se lit sans contrôle de visibilité. Le seul garde-fou est la configuration : `SNAPSHOT_DIR` absente par défaut, donc partage désactivé ; et la règle de déploiement de #38, **rien en production avant la PR 5**. Elle relève de l'exploitation, pas du code ; aucun autre verrou n'est ajouté (le plus simple). La PR 4 le rappelle dans sa description.
+- La PR 5 ajoute l'avertissement dans les journaux quand le stockage approche du plafond (condition posée par le chef de projet pour accepter le risque de remplissage).
+- **Instantané v1 figé** (`snapshot-v1.json`) : la PR 3 le crée et un test du back le relit ; le front lit le même fichier dans sa propre PR (front, après la PR 4, qui régénère ses types).
+
+### À régler dans la PR 2 (la réserve), avant d'activer le partage
 Mineurs relevés à la revue de #62 :
 1. **Mémoire réelle de la réserve.** La borne de 64 Mio compte `document.len()`, pas la capacité réservée : `serde_json::to_vec` puis `Bytes::from` peuvent garder le surplus du `Vec`, jusqu'à près du double. Réduire le tampon à sa taille (`shrink_to_fit` ou équivalent) avant de le garder, et mesurer la mémoire d'une réserve pleine. Compter aussi le coût fixe d'une entrée (clé, métadonnées, liste des dépôts), comme le cache GitHub compte 128 octets.
 2. **Recopie du document.** Chaque réponse porte le document sérialisé (jusqu'à 2 Mio), y compris depuis le cache des résultats, sans limite de places. Le partager sans le recopier (`Bytes`, compté par référence) ou borner le nombre de réponses simultanées ; consigner le choix.
@@ -183,7 +192,7 @@ Encore ouvert : le délai d'exposition de 15 minutes sera revu après usage (plu
 Réglés le 2026-12-11 :
 - Délai de 15 minutes et illisibilité des liens pendant une panne de GitHub : conséquences acceptées par l'utilisateur le 2026-12-11 (#10) ; le chef de projet garde le délai de 15 minutes.
 - Taille maximale et plafonds sur 24 h : mesurés (#62), conservés à 2 Mio et 5 Mio, voir « Limites contre l'abus à la création ». Reste à relever la taille de documents de dépôts réels avant la mise en ligne.
-- Risque de remplissage : accepté pour la V1, à condition d'un avertissement dans les journaux (PR back 4).
+- Risque de remplissage : accepté pour la V1, à condition d'un avertissement dans les journaux (PR 5).
 
 ## Conséquences
 - Lire un lien dépend désormais de GitHub et consomme le quota du service. Le jeton limité au public (#38) devient plus important : s'il voyait du privé, la seule garde serait la vérification de `private` et `visibility`.
