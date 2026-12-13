@@ -370,4 +370,45 @@ export const fr: Messages = {
 	},
 	announceSnapshot: (counts, partial) =>
 		`Instantané affiché : ${counts.join(", ")}.${partial ? " Résultat partiel." : ""}`,
+
+	shareToggle: "Partager",
+	shareConditions: (days) =>
+		`Toute personne qui a le lien pourra voir ce résultat, sans compte, pendant ${days} jours et tant que les dépôts lus restent publics. Vous ne pourrez pas le supprimer.`,
+	sharePartial: "Le lien montrera ce résultat partiel tel quel.",
+	shareCreate: "Créer le lien",
+	shareCreating: "Création du lien…",
+	shareFieldLabel: "Lien de partage",
+	shareCopy: "Copier le lien",
+	shareCopied: "Lien copié.",
+	shareCopyFailed: "Copie impossible. Le lien est sélectionné : copiez-le à la main.",
+	shareReminder: (expiry) =>
+		`Visible par toute personne qui a ce lien. Disponible jusqu'au ${expiry}, tant que les dépôts lus restent publics.`,
+	shareOpen: "Ouvrir l'instantané (nouvel onglet)",
+	shareErrors: {
+		error: {
+			title: "Le lien n'a pas été créé",
+			message: () => "Réessayez dans quelques instants. Le résultat reste affiché.",
+			action: tryAgain,
+		},
+		limited: {
+			title: "Limite de liens atteinte",
+			message: ({ time }) =>
+				time ? `Vous pourrez créer un lien après ${time} (heure locale).` : "Réessayez plus tard.",
+			action: tryAgain,
+		},
+		stale: {
+			title: "Ce résultat ne peut plus être partagé",
+			message: () =>
+				"Le service ne le garde qu'un temps limité. Relancez l'analyse, puis créez le lien : le résultat peut différer, et la relance compte dans la limite d'analyses.",
+			action: "Relancer l'analyse",
+		},
+		full: {
+			title: "Aucun nouveau lien pour le moment",
+			message: () =>
+				"Le service n'a plus de place pour de nouveaux liens. Les liens existants fonctionnent toujours.",
+			action: tryAgain,
+		},
+	},
+	announceSharing: "Création du lien en cours.",
+	announceShared: "Lien prêt.",
 };

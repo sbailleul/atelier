@@ -34,6 +34,8 @@ const SAMPLES: Record<string, unknown[][]> = {
 	],
 	announceFailed: [["title"]],
 	snapshotMessage: [["date", "time", "expiry"]],
+	shareConditions: [[90]],
+	shareReminder: [["Mar 10, 2027"]],
 	removalContact: [["a@example.test"]],
 	snapshotDocumentTitle: [["o/r"]],
 	snapshotPartialDocumentTitle: [["o/r"]],
