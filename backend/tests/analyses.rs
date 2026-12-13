@@ -760,6 +760,7 @@ async fn shutdown_does_not_wait_for_a_stuck_request_beyond_the_grace_period() {
             let _ = stopped.await;
         },
         Duration::from_millis(200),
+        backend::ConnectionLimits::default(),
     ));
 
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();

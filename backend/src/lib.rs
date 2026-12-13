@@ -22,7 +22,7 @@ pub use api::{
     Config, ConfigError, Provider, SnapshotConfig, VerificationConfig, snapshot_dir_from_env,
 };
 pub use contract::openapi;
-pub use server::serve;
+pub use server::{ConnectionLimits, serve};
 
 #[derive(Serialize, ToSchema)]
 struct Health {

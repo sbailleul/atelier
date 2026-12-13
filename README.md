@@ -23,6 +23,8 @@ Facultatives, à placer dans un fichier `.env` à la racine (ignoré par Git), d
 | `GITHUB_TOKEN` | Jeton GitHub limité à la lecture des dépôts publics. Sans lui, GitHub n'accorde que 60 requêtes par heure. Ne jamais le commiter. | absent |
 | `TRUST_CLIENT_IP_HEADER` | `true` : la limite de débit suit l'en-tête `X-Client-IP`. À n'activer que si seul le front peut joindre le back. | `false` |
 | `SNAPSHOT_DIR` | Dossier des instantanés partageables ([ADR 0009](docs/adr/0009-instantanes-partageables.md)). Absent : partage désactivé, avec un avertissement au démarrage. Un dossier inutilisable fait échouer le démarrage. Compose le fixe sur un volume nommé, sans rien à configurer. **Rien en production avant la vérification de visibilité (#38).** | absent |
+| `HEADER_TIMEOUT_SECS` | Secondes accordées à la réception des en-têtes d'une requête ; passé ce délai, la connexion est fermée ([ADR 0005](docs/adr/0005-bornes-et-debit.md)). Un entier strictement positif, sinon le démarrage échoue. | `10` |
+| `MAX_CONNECTIONS` | Connexions simultanées au plus ; au-delà, elles attendent une place libre. Un entier strictement positif, sinon le démarrage échoue. | `1024` |
 | `SNAPSHOT_MAX_TOTAL_MIB` | Volume total des instantanés, en Mio. Un entier strictement positif, sinon le démarrage échoue. | `1024` |
 
 ### Variables du front
