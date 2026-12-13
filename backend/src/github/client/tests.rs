@@ -2,6 +2,7 @@
 
 mod causes;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -583,6 +584,54 @@ async fn exhausted_quota_stops_all_calls_until_the_reset() {
         b"kept"
     );
     assert_eq!(server.count(), 2);
+}
+
+#[tokio::test]
+async fn the_visibility_check_neither_reads_nor_fills_the_analysis_cache() {
+    // Public à l'analyse, privé ensuite : la vérification doit le voir sans attendre les 5
+    // minutes du cache des analyses, et ne doit pas non plus le remplir.
+    let private = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&private);
+    let server = Server::start(move |target| match target {
+        "/repos/o/r" if flag.load(Ordering::SeqCst) => repository("o/r", true, "private"),
+        "/repos/o/r" => repository("o/r", false, "public"),
+        _ => ok("x"),
+    })
+    .await;
+    let client = server.client();
+    let analysis = client.for_analysis(None);
+    analysis.repository(&repo()).await.result.unwrap();
+    assert_eq!(server.count(), 1);
+    analysis.repository(&repo()).await.result.unwrap();
+    assert_eq!(server.count(), 1, "le cache des analyses répond");
+
+    private.store(true, Ordering::SeqCst);
+    let check = client.for_verification(None);
+    assert_eq!(
+        check.repository(&repo()).await.result.map(|_| ()),
+        Err(ApiError::NotFound),
+        "un dépôt devenu privé n'est pas caché par le constat des analyses"
+    );
+    assert_eq!(server.count(), 2);
+
+    // Dans l'autre sens : une vérification ne remplit rien pour les analyses.
+    private.store(false, Ordering::SeqCst);
+    let fresh = server.client();
+    let check = fresh.for_verification(None);
+    check.repository(&repo()).await.result.unwrap();
+    check.repository(&repo()).await.result.unwrap();
+    assert_eq!(server.count(), 4, "chaque vérification interroge GitHub");
+    fresh
+        .for_analysis(None)
+        .repository(&repo())
+        .await
+        .result
+        .unwrap();
+    assert_eq!(
+        server.count(),
+        5,
+        "l'analyse n'a rien trouvé dans son cache"
+    );
 }
 
 #[test]

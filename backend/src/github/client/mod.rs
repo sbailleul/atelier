@@ -140,6 +140,20 @@ impl GithubClient {
         GithubApi {
             inner: Arc::clone(&self.inner),
             deadline,
+            fresh: false,
+        }
+    }
+
+    /// Accès de la vérification de visibilité d'un instantané
+    /// ([ADR 0009](../../../../docs/adr/0009-instantanes-partageables.md)) : même quota et mêmes
+    /// pauses, mais `GET /repos` ne lit ni n'écrit le cache de visibilité des analyses (5
+    /// minutes). Sans cela, un constat de 15 minutes pourrait en cacher 5 de plus et le délai
+    /// annoncé ne serait pas tenu.
+    #[must_use]
+    pub fn for_verification(&self, deadline: Option<Instant>) -> GithubApi {
+        GithubApi {
+            fresh: true,
+            ..self.for_analysis(deadline)
         }
     }
 
@@ -291,6 +305,8 @@ fn is_sha(text: &str) -> bool {
 pub struct GithubApi {
     inner: Arc<Inner>,
     deadline: Option<Instant>,
+    /// Vérification de visibilité : ne s'appuie pas sur le cache de visibilité des analyses.
+    fresh: bool,
 }
 
 impl GithubApi {
@@ -468,7 +484,9 @@ impl GithubApi {
         repo: &RepoName,
         redirects: &mut u8,
     ) -> Result<RepoInfo, ApiError> {
-        if let Some(info) = self.inner.caches.repository(repo) {
+        if !self.fresh
+            && let Some(info) = self.inner.caches.repository(repo)
+        {
             return Ok(info);
         }
         let mut url = self.url(&Self::repo_path(repo)?)?;
@@ -477,7 +495,9 @@ impl GithubApi {
                 Reply::Body(body) => {
                     // La visibilité est lue sur la réponse d'arrivée.
                     let info = parse_repository(&body)?;
-                    self.inner.caches.insert_repository(repo, &info);
+                    if !self.fresh {
+                        self.inner.caches.insert_repository(repo, &info);
+                    }
                     return Ok(info);
                 }
                 Reply::Redirect(next) if *redirects < MAX_REDIRECTS && self.same_origin(&next) => {

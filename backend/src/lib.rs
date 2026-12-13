@@ -18,7 +18,9 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-pub use api::{Config, ConfigError, Provider, SnapshotConfig, snapshot_dir_from_env};
+pub use api::{
+    Config, ConfigError, Provider, SnapshotConfig, VerificationConfig, snapshot_dir_from_env,
+};
 pub use contract::openapi;
 pub use server::serve;
 

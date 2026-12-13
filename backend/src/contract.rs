@@ -14,12 +14,13 @@ use crate::github::GithubClient;
 #[derive(OpenApi)]
 #[openapi(info(
     title = "atelier",
-    version = "0.10.0",
+    version = "0.11.0",
     description = "API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).\n\
         La fonction serveur du front transmet au navigateur le statut, `Problem.code`\n\
         et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`\n\
         et `503 busy`, ou l'absence de réponse du back (ADR 0005). Il en va de même\n\
-        pour les routes d'instantanés, `503 snapshot_storage_full` compris (ADR 0009).\n\
+        pour les routes d'instantanés, `503 snapshot_storage_full` et\n\
+        `503 snapshot_unavailable` compris (ADR 0009).\n\
         L'adresse de contact pour un retrait est une configuration du front, absente\n\
         de cette API."
 ))]
@@ -29,7 +30,9 @@ const RETRY_AFTER: &str = "\
     Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.\n\
     `rate_limited` : délai avant le prochain jeton du client.\n\
     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.\n\
-    `busy` : 10.";
+    `busy` : 10.\n\
+    `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget\n\
+    de vérification, ou de 10 à 60.";
 
 /// Le document avant l'ajout des routes.
 pub(crate) fn base() -> openapi::OpenApi {

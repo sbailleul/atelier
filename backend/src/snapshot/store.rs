@@ -230,6 +230,12 @@ impl Store {
         (self.clock)()
     }
 
+    /// Plafonds de volume et de nombre.
+    #[must_use]
+    pub fn limits(&self) -> Limits {
+        self.limits
+    }
+
     #[must_use]
     pub fn usage(&self) -> Usage {
         let state = self.lock();

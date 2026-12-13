@@ -36,6 +36,7 @@ enum Code {
     AnalysisExpired,
     SnapshotNotFound,
     SnapshotStorageFull,
+    SnapshotUnavailable,
     InternalError,
 }
 
@@ -46,16 +47,24 @@ pub(super) enum Problem {
     UnsupportedHost,
     RepositoryNotFound,
     NoWorkflows,
-    RateLimited { retry_after: u64 },
+    RateLimited {
+        retry_after: u64,
+    },
     Internal,
     ProviderError,
     ProviderAccessDenied,
-    ProviderQuotaExhausted { retry_after: u64 },
+    ProviderQuotaExhausted {
+        retry_after: u64,
+    },
     Busy,
     AnalysisTimeout,
     AnalysisExpired,
     SnapshotNotFound,
     SnapshotStorageFull,
+    /// Impossible de vérifier que les dépôts sont toujours publics.
+    SnapshotUnavailable {
+        retry_after: u64,
+    },
 }
 
 impl Problem {
@@ -109,14 +118,19 @@ impl Problem {
                 C::SnapshotStorageFull,
                 "Snapshot storage full",
             ),
+            Self::SnapshotUnavailable { .. } => (
+                S::SERVICE_UNAVAILABLE,
+                C::SnapshotUnavailable,
+                "Snapshot unavailable",
+            ),
         }
     }
 
     const fn retry_after(self) -> Option<u64> {
         match self {
-            Self::RateLimited { retry_after } | Self::ProviderQuotaExhausted { retry_after } => {
-                Some(retry_after)
-            }
+            Self::RateLimited { retry_after }
+            | Self::ProviderQuotaExhausted { retry_after }
+            | Self::SnapshotUnavailable { retry_after } => Some(retry_after),
             Self::Busy => Some(BUSY_RETRY_AFTER),
             _ => None,
         }
@@ -124,7 +138,7 @@ impl Problem {
 }
 
 /// Secondes jusqu'à l'échéance du quota, arrondies au-dessus, 60 au moins.
-fn quota_retry_after(reset_at: OffsetDateTime, now: OffsetDateTime) -> u64 {
+pub(super) fn quota_retry_after(reset_at: OffsetDateTime, now: OffsetDateTime) -> u64 {
     let wait = reset_at - now;
     let seconds = wait.whole_seconds() + i64::from(wait.subsec_nanoseconds() > 0);
     u64::try_from(seconds)

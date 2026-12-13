@@ -23,32 +23,44 @@ const BURST: NonZeroU32 = match NonZeroU32::new(3) {
 };
 /// Clients suivis au plus ; au-delà, le moins récemment vu est oublié.
 const MAX_CLIENTS: u64 = 10_000;
-/// Après 18 minutes sans requête la rafale est reconstituée : oublier le client ne change rien.
-const FORGET_AFTER: Duration = Duration::from_secs(20 * 60);
+/// Marge ajoutée au temps de reconstitution de la rafale avant d'oublier un client.
+const FORGET_MARGIN: Duration = Duration::from_secs(2 * 60);
 const CLIENT_IP_HEADER: &str = "x-client-ip";
 /// `maxLength` de `X-Client-IP` au contrat.
 const MAX_HEADER_LEN: usize = 45;
 
+/// Un jeton par client sur un quota donné : les analyses (10 par heure, rafale de 3) et les
+/// lectures d'instantané qui demandent GitHub (30 par heure, rafale de 10), chacune avec son
+/// propre compteur.
 pub(super) struct ClientLimiter {
     clients: Cache<IpAddr, Arc<DefaultDirectRateLimiter>>,
+    quota: Quota,
 }
 
 impl ClientLimiter {
     pub(super) fn new() -> Self {
+        Self::with_quota(PER_HOUR, BURST)
+    }
+
+    /// `per_hour` jetons par heure, `burst` disponibles d'emblée.
+    pub(super) fn with_quota(per_hour: NonZeroU32, burst: NonZeroU32) -> Self {
+        // Une fois la rafale reconstituée, oublier le client ne change rien.
+        let refill = Duration::from_secs(3600) / per_hour.get() * burst.get();
         Self {
             clients: Cache::builder()
                 .max_capacity(MAX_CLIENTS)
                 // LRU : avec la politique par défaut, un nouveau client pourrait ne pas être
                 // retenu quand le cache est plein, et n'être jamais limité.
                 .eviction_policy(EvictionPolicy::lru())
-                .time_to_idle(FORGET_AFTER)
+                .time_to_idle(refill + FORGET_MARGIN)
                 .build(),
+            quota: Quota::per_hour(per_hour).allow_burst(burst),
         }
     }
 
     /// Consomme un jeton, ou rend le nombre de secondes avant le prochain.
     pub(super) fn check(&self, client: IpAddr) -> Result<(), u64> {
-        let quota = Quota::per_hour(PER_HOUR).allow_burst(BURST);
+        let quota = self.quota;
         let limiter = self
             .clients
             .get_with(client, || Arc::new(RateLimiter::direct(quota)));
@@ -114,8 +126,14 @@ impl CreationLimiter {
     }
 
     /// Consomme un lien et `bytes` octets (arrondis au Kio supérieur), ou rend le nombre de
-    /// secondes avant que le client puisse réessayer. Un compteur qui refuse ne consomme rien ;
-    /// ceux qui ont accepté avant lui gardent ce qu'ils ont pris.
+    /// secondes avant que le client puisse réessayer : **la plus longue** des attentes des
+    /// compteurs qui refusent, pour qu'un nouvel essai à l'échéance annoncée ne soit pas refusé
+    /// par un autre compteur.
+    ///
+    /// Les trois compteurs sont toujours interrogés : un compteur qui refuse ne consomme rien,
+    /// mais ceux qui acceptent gardent ce qu'ils ont pris, même si un autre refuse. Une demande
+    /// refusée est donc comptée contre les plafonds de 24 h du client qui insiste avant
+    /// l'échéance annoncée ; elle ne coûte rien aux autres clients.
     pub(super) fn check(&self, client: IpAddr, bytes: usize) -> Result<(), u64> {
         let counters = self.clients.get_with(client, || {
             Arc::new(Creations {
@@ -126,24 +144,29 @@ impl CreationLimiter {
         });
         let now = DefaultClock::default().now();
         let seconds = |wait: Duration| (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
-        counters
-            .short
-            .check()
-            .map_err(|not_until| seconds(not_until.wait_time_from(now)))?;
-        counters
-            .links
-            .check()
-            .map_err(|not_until| seconds(not_until.wait_time_from(now)))?;
         let tokens = u32::try_from(bytes.div_ceil(TOKEN_BYTES))
             .ok()
             .and_then(NonZeroU32::new)
             .unwrap_or(NonZeroU32::MIN);
-        match counters.bytes.check_n(tokens) {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(not_until)) => Err(seconds(not_until.wait_time_from(now))),
-            // Plus que le plafond d'une journée à lui seul : jamais admis.
-            Err(_) => Err(DAY.as_secs()),
-        }
+        let waits = [
+            counters
+                .short
+                .check()
+                .err()
+                .map(|not_until| seconds(not_until.wait_time_from(now))),
+            counters
+                .links
+                .check()
+                .err()
+                .map(|not_until| seconds(not_until.wait_time_from(now))),
+            match counters.bytes.check_n(tokens) {
+                Ok(Ok(())) => None,
+                Ok(Err(not_until)) => Some(seconds(not_until.wait_time_from(now))),
+                // Plus que le plafond d'une journée à lui seul : jamais admis.
+                Err(_) => Some(DAY.as_secs()),
+            },
+        ];
+        waits.into_iter().flatten().max().map_or(Ok(()), Err)
     }
 }
 
@@ -209,6 +232,19 @@ mod tests {
         assert_ne!(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"));
         assert_eq!(key("::ffff:192.0.2.1"), ip("192.0.2.1"));
         assert_ne!(key("::ffff:192.0.2.1"), key("::ffff:192.0.2.2"));
+    }
+
+    #[test]
+    fn reads_have_their_own_counter_of_ten_then_one_every_two_minutes() {
+        let limiter =
+            ClientLimiter::with_quota(NonZeroU32::new(30).unwrap(), NonZeroU32::new(10).unwrap());
+        let client = ip("192.0.2.1");
+        for _ in 0..10 {
+            assert_eq!(limiter.check(client), Ok(()));
+        }
+        let wait = limiter.check(client).unwrap_err();
+        assert!((115..=120).contains(&wait), "{wait}");
+        assert_eq!(limiter.check(ip("192.0.2.2")), Ok(()));
     }
 
     #[test]
@@ -281,6 +317,39 @@ mod tests {
             limiter.check(client, 0).is_err(),
             "vide : un jeton tout de même"
         );
+    }
+
+    #[test]
+    fn the_longest_wait_is_returned_when_several_counters_refuse() {
+        let client = ip("192.0.2.1");
+        let twenty = NonZeroU32::new(20).unwrap();
+        // Court terme vidé en même temps que les 20 liens du jour.
+        let drained = |short: Quota| {
+            let limiter = CreationLimiter::with_short(short);
+            for _ in 0..20 {
+                assert_eq!(limiter.check(client, KIB), Ok(()));
+            }
+            limiter
+        };
+
+        // Court terme : un jeton toutes les 6 minutes, les liens toutes les 72 minutes.
+        let limiter = drained(Quota::per_hour(PER_HOUR).allow_burst(twenty));
+        let wait = limiter.check(client, KIB).unwrap_err();
+        assert!((4_319..=4_320).contains(&wait), "les liens : {wait}");
+
+        // Court terme : un jeton toutes les deux heures, plus long que les liens.
+        let two_hours = Quota::with_period(Duration::from_secs(7_200)).unwrap();
+        let limiter = drained(two_hours.allow_burst(twenty));
+        let wait = limiter.check(client, KIB).unwrap_err();
+        assert!((7_199..=7_200).contains(&wait), "le court terme : {wait}");
+
+        // Seul le court terme refuse : son attente, et non plus.
+        let limiter = CreationLimiter::new();
+        for _ in 0..3 {
+            assert_eq!(limiter.check(client, KIB), Ok(()));
+        }
+        let wait = limiter.check(client, KIB).unwrap_err();
+        assert!((355..=360).contains(&wait), "{wait}");
     }
 
     #[test]
