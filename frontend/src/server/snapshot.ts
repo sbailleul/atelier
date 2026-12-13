@@ -1,5 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestIP } from "@tanstack/react-start/server";
 
 import { isAnalysisId } from "../analysis/share.ts";
 import { isSnapshotId } from "../analysis/snapshot.ts";
@@ -7,6 +6,7 @@ import { backendUrl } from "./backend-url.ts";
 import { requestCreateSnapshot } from "./request-create-snapshot.ts";
 import { requestSnapshot } from "./request-snapshot.ts";
 import { snapshotContactEmail } from "./snapshot-contact.ts";
+import { currentVisitorAddress } from "./visitor-address.ts";
 
 /**
  * Called by the browser once the snapshot page is shown, never by a loader: a robot without
@@ -22,7 +22,7 @@ export const readSnapshot = createServerFn({ method: "POST" })
 		requestSnapshot({
 			baseUrl: backendUrl(),
 			id: data,
-			peer: getRequestIP(),
+			peer: currentVisitorAddress(),
 			contactEmail: snapshotContactEmail(),
 		}),
 	);
@@ -38,5 +38,9 @@ export const createSnapshot = createServerFn({ method: "POST" })
 		return data;
 	})
 	.handler(({ data }) =>
-		requestCreateSnapshot({ baseUrl: backendUrl(), analysisId: data, peer: getRequestIP() }),
+		requestCreateSnapshot({
+			baseUrl: backendUrl(),
+			analysisId: data,
+			peer: currentVisitorAddress(),
+		}),
 	);

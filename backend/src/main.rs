@@ -44,6 +44,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     if !config.sharing() {
         eprintln!("warning: SNAPSHOT_DIR is not set, sharing is disabled");
     }
+    let limits = config.connections;
     let app = match backend::app(github, config) {
         Ok(app) => app,
         Err(error) => {
@@ -57,6 +58,6 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let shutdown = async move {
         terminate.recv().await;
     };
-    backend::serve(listener, app, shutdown, SHUTDOWN_GRACE).await?;
+    backend::serve(listener, app, shutdown, SHUTDOWN_GRACE, limits).await?;
     Ok(ExitCode::SUCCESS)
 }

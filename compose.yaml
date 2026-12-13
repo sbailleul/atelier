@@ -24,6 +24,8 @@ services:
       # Dossier du volume nommé `snapshots` : le partage est actif en développement.
       SNAPSHOT_DIR: /home/dev/snapshots
       SNAPSHOT_MAX_TOTAL_MIB: ${SNAPSHOT_MAX_TOTAL_MIB:-1024}
+      HEADER_TIMEOUT_SECS: ${HEADER_TIMEOUT_SECS:-10}
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-1024}
     ports:
       - "127.0.0.1:8081:8081"
     volumes:
@@ -48,6 +50,7 @@ services:
       BACKEND_URL: http://backend:8081
       # Voir .env.example
       SNAPSHOT_CONTACT_EMAIL: ${SNAPSHOT_CONTACT_EMAIL:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
     ports:
       - "127.0.0.1:5173:5173"
     volumes:
