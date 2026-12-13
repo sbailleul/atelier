@@ -50,6 +50,7 @@ services:
       BACKEND_URL: http://backend:8081
       # Voir .env.example
       SNAPSHOT_CONTACT_EMAIL: ${SNAPSHOT_CONTACT_EMAIL:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

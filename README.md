@@ -33,6 +33,7 @@ Dans le même fichier `.env`, lues par le serveur du front à chaque requête.
 | Variable | Rôle | Par défaut |
 |---|---|---|
 | `SNAPSHOT_CONTACT_EMAIL` | Adresse de contact dédiée où demander le retrait d'un instantané ([ADR 0009](docs/adr/0009-instantanes-partageables.md)), affichée en fin de page d'un instantané. Absente ou invalide : rien n'est affiché et le front avertit au démarrage. **À renseigner avant toute mise en ligne (#38).** Ne jamais la commiter. | absente |
+| `CLIENT_IP_HEADER` | Nom de l'en-tête d'où le front lit l'adresse du visiteur, pour la transmettre au back dans `X-Client-IP` ([ADR 0005](docs/adr/0005-bornes-et-debit.md)). Absent : adresse de la connexion, et aucun en-tête de la requête n'est lu. Derrière Caddy : `X-Forwarded-For` (Caddy écrase la valeur reçue du visiteur). Le front lit la **dernière** entrée d'une liste, celle que le mandataire a ajoutée. **À n'activer que si le mandataire écrase cet en-tête et que personne ne peut joindre le front sans lui** : sinon, le visiteur choisit son adresse et contourne la limite de débit. Un nom invalide est ignoré, avec un avertissement au démarrage. Valeur absente de la requête : adresse de la connexion. | absent |
 
 ### VS Code
 Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
