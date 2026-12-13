@@ -10,7 +10,7 @@
 		"dev": "vite dev --port 5173 --strictPort --host 0.0.0.0",
 		"build": "vite build",
 		"preview": "vite preview",
-		"start": "srvx --prod -s ../client dist/server/server.js",
+		"start": "node server.mjs",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
 		"test:e2e": "playwright test --project=chromium --project=proxied --project=dev",

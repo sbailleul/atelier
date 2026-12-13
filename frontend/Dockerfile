@@ -25,9 +25,10 @@ WORKDIR /app
 # Fichiers appartenant à root : lecture seule pour l'utilisateur d'exécution.
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY package.json server.mjs ./
 USER node
 EXPOSE 3000
-# Même commande que `pnpm start` : srvx importe dist/server/server.js, donc src/server.ts
-# (avertissements de démarrage), et sert dist/client.
-CMD ["node", "node_modules/srvx/bin/srvx.mjs", "--prod", "-s", "../client", "dist/server/server.js"]
+# Même commande que `pnpm start` : server.mjs importe dist/server/server.js, donc src/server.ts
+# (avertissements de démarrage), et sert dist/client. Pas le CLI de srvx : il journalise
+# chaque URL, y compris /s/<id> (ADR 0009).
+CMD ["node", "server.mjs"]
