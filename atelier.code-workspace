@@ -13,28 +13,71 @@
   "extensions": {
     "recommendations": ["ms-vscode-remote.remote-containers"]
   },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "atelier: démarrer (Docker)",
+        "type": "node-terminal",
+        "request": "launch",
+        "command": "docker compose up backend frontend",
+        "cwd": "${workspaceFolder:atelier}"
+      },
+      {
+        "name": "atelier: back seul (Docker)",
+        "type": "node-terminal",
+        "request": "launch",
+        "command": "docker compose up backend",
+        "cwd": "${workspaceFolder:atelier}"
+      },
+      {
+        "name": "atelier: front seul (Docker)",
+        "type": "node-terminal",
+        "request": "launch",
+        "command": "docker compose up frontend",
+        "cwd": "${workspaceFolder:atelier}"
+      },
+      {
+        "name": "atelier: ouvrir le front dans Chrome",
+        "type": "chrome",
+        "request": "launch",
+        "url": "http://localhost:5173",
+        "webRoot": "${workspaceFolder:frontend}"
+      }
+    ]
+  },
   "tasks": {
     "version": "2.0.0",
     "tasks": [
       {
+        "label": "dev",
+        "type": "shell",
+        "command": "docker compose up backend frontend",
+        "options": { "cwd": "${workspaceFolder:atelier}" },
+        "isBackground": true,
+        "problemMatcher": []
+      },
+      {
         "label": "backend: dev",
         "type": "shell",
-        "command": "watchexec --restart --watch src --watch Cargo.toml -- cargo run",
-        "options": { "cwd": "${workspaceFolder:backend}" },
+        "command": "docker compose up backend",
+        "options": { "cwd": "${workspaceFolder:atelier}" },
         "isBackground": true,
         "problemMatcher": []
       },
       {
         "label": "frontend: dev",
         "type": "shell",
-        "command": "pnpm dev",
-        "options": { "cwd": "${workspaceFolder:frontend}" },
+        "command": "docker compose up frontend",
+        "options": { "cwd": "${workspaceFolder:atelier}" },
         "isBackground": true,
         "problemMatcher": []
       },
       {
-        "label": "dev",
-        "dependsOn": ["backend: dev", "frontend: dev"],
+        "label": "dev: stop",
+        "type": "shell",
+        "command": "docker compose down",
+        "options": { "cwd": "${workspaceFolder:atelier}" },
         "problemMatcher": []
       }
     ]
