@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 
 import { type Analysis, type AnalysisNode, isPartial } from "../analysis/contract.ts";
 import { indexAnalysis } from "../analysis/dependency-tree.ts";
+import type { CreateLink } from "../analysis/share.ts";
 import { createStore, type Selection } from "../analysis/store.ts";
 import type { View } from "../analysis/visit-store.ts";
 import { type GraphActions, GraphPanel, type GraphStatus } from "../graph/graph-panel.tsx";
@@ -15,6 +16,7 @@ import { DependencyList, type ListActions } from "./dependency-list.tsx";
 import { selectionAnnouncement } from "./node-detail.tsx";
 import { NodeSearch } from "./node-search.tsx";
 import { PartialWarning } from "./partial-warning.tsx";
+import { ShareSection } from "./share-link.tsx";
 import { Alert, CONTAINER, Heading, Untranslated, WIDE_CONTAINER } from "./ui.tsx";
 import { panelId, tabId, ViewTabs } from "./view-tabs.tsx";
 
@@ -170,6 +172,11 @@ export type SnapshotParts = {
 type ResultPageProps = {
 	analysis: Analysis;
 	snapshot?: SnapshotParts;
+	/**
+	 * How to share this result. Only used when the document carries an `analysisId`, and never on a
+	 * snapshot: its address is the link.
+	 */
+	share?: { create: CreateLink; onRerun: () => void };
 	homeLink: ReactNode;
 	headingRef?: Ref<HTMLHeadingElement>;
 	/** The view picked earlier in the visit. */
@@ -185,7 +192,8 @@ function pageTitle(t: Messages, name: string, partial: boolean, snapshot: boolea
 
 /** A result: header, warning, graph and list. Holds a date: only rendered in the browser. */
 export function ResultPage(props: ResultPageProps) {
-	const { analysis, snapshot, homeLink, headingRef, initialView = "graph", onViewChange } = props;
+	const { analysis, snapshot, share, homeLink, headingRef } = props;
+	const { initialView = "graph", onViewChange } = props;
 	const { locale, t } = useI18n();
 	const { name, branch, revision } = analysis.source;
 	const generatedAt = new Date(analysis.generatedAt);
@@ -223,7 +231,14 @@ export function ResultPage(props: ResultPageProps) {
 						<p>{snapshot.analyzeNow}</p>
 					</>
 				) : null}
-				<p>{homeLink}</p>
+				<ShareSection
+					homeLink={homeLink}
+					share={
+						share && analysis.analysisId && !snapshot
+							? { ...share, analysisId: analysis.analysisId, partial }
+							: undefined
+					}
+				/>
 				{partial ? <PartialWarning analysis={analysis} resume={!snapshot} /> : null}
 			</div>
 			<Views analysis={analysis} initialView={initialView} onViewChange={onViewChange} />

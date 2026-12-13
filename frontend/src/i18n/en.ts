@@ -2,6 +2,7 @@ import type { Cause, NodeType, ShortStatus } from "../analysis/node-facts.ts";
 import type { UrlError } from "../analysis/repository.ts";
 import type { ErrorTexts } from "./errors.ts";
 import { pluralFor } from "./format.ts";
+import type { ShareFailureTexts } from "./share-errors.ts";
 import type { SnapshotFailureTexts } from "./snapshot-errors.ts";
 
 const { number, plural } = pluralFor("en");
@@ -135,6 +136,31 @@ const snapshotErrors: SnapshotFailureTexts = {
 		heading: "Could not display the snapshot",
 		message: () =>
 			"The service did not respond as expected. The link is unchanged: try again in a moment.",
+		action: tryAgain,
+	},
+};
+
+const shareErrors: ShareFailureTexts = {
+	error: {
+		title: "The link was not created",
+		message: () => "Try again in a moment. The result is still displayed.",
+		action: tryAgain,
+	},
+	limited: {
+		title: "Link limit reached",
+		message: ({ time }) =>
+			time ? `You can create a link after ${time} (local time).` : "Try again later.",
+		action: tryAgain,
+	},
+	stale: {
+		title: "This result can no longer be shared",
+		message: () =>
+			"The service only keeps it for a limited time. Run the analysis again, then create the link: the result may differ, and the new run counts toward the analysis limit.",
+		action: "Run analysis again",
+	},
+	full: {
+		title: "No new links for now",
+		message: () => "The service has no room for new links. Existing links still work.",
 		action: tryAgain,
 	},
 };
@@ -402,6 +428,24 @@ export const en = {
 	snapshotErrors,
 	announceSnapshot: (counts: string[], partial: boolean) =>
 		`Snapshot displayed: ${counts.join(", ")}.${partial ? " Partial result." : ""}`,
+
+	/* Sharing a result. */
+	shareToggle: "Share",
+	shareConditions: (days: number) =>
+		`Anyone with the link will be able to view this result, without an account, for ${days} days and as long as the repositories read remain public. You will not be able to delete it.`,
+	sharePartial: "The link will show this partial result as it is.",
+	shareCreate: "Create link",
+	shareCreating: "Creating link…",
+	shareFieldLabel: "Share link",
+	shareCopy: "Copy link",
+	shareCopied: "Link copied.",
+	shareCopyFailed: "Could not copy. The link is selected: copy it manually.",
+	shareReminder: (expiry: string) =>
+		`Anyone with this link can view it. Available until ${expiry}, as long as the repositories read remain public.`,
+	shareOpen: "Open snapshot (new tab)",
+	shareErrors,
+	announceSharing: "Creating the link.",
+	announceShared: "Link ready.",
 };
 
 export type Messages = typeof en;

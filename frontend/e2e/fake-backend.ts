@@ -13,6 +13,7 @@ import {
 	snapshotOf,
 } from "../src/analysis/fixtures.ts";
 import { denseGraph, layeredGraph, smallGraph } from "../src/graph/synthetic-graph.ts";
+import { analysisIdOf, snapshotIdOf } from "./share-scenarios.ts";
 
 export const FAKE_PORT = 4599;
 
@@ -59,7 +60,22 @@ function analyze(repo: string, response: ServerResponse) {
 	const [owner = ""] = repo.split("/");
 	const problem = problems[owner];
 	const graph = graphs[owner];
-	if (graph) {
+	const analysisId = analysisIdOf(repo);
+	if (analysisId && owner === "share-partial") {
+		const summary = {
+			workflows: 1,
+			dependencies: 1,
+			missing: 2,
+			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
+		};
+		send(
+			response,
+			200,
+			analysisOf(repo, { analysisId, truncated: true, truncationCauses: ["timeout"], summary }),
+		);
+	} else if (analysisId) {
+		send(response, 200, analysisOf(repo, { analysisId }));
+	} else if (graph) {
 		send(response, 200, graphAnalysisOf(repo, graph()));
 	} else if (problem) {
 		const [status, code, retryAfter] = problem;
@@ -163,6 +179,41 @@ function readSnapshot(id: string, response: ServerResponse) {
 	}
 }
 
+/** Answers of the creation of a link that are not a link: status, code and `Retry-After`. */
+const shareProblems: Record<string, [status: number, code: Code, retryAfter?: number]> = {
+	"0003": [404, "analysis_expired"],
+	"0004": [429, "rate_limited", 360],
+	"0005": [429, "rate_limited", 90_000],
+	"0006": [429, "rate_limited"],
+	"0007": [503, "snapshot_storage_full"],
+	"0008": [500, "internal_error"],
+	"000d": [500, "brand_new_code"],
+};
+
+function createSnapshot(analysisId: string, response: ServerResponse) {
+	const scenario = analysisId.slice(0, 4);
+	const attempts = (calls.get(analysisId) ?? []).length;
+	// A failure at the first attempt, then a link: "Try again" succeeds.
+	const flaky: [number, Code] | undefined =
+		scenario === "0009" && attempts === 1 ? [500, "internal_error"] : undefined;
+	const problem = shareProblems[scenario] ?? flaky;
+	if (problem) {
+		const [status, code, retryAfter] = problem;
+		const headers = retryAfter ? { "retry-after": String(retryAfter) } : {};
+		const body: Omit<Problem, "code"> & { code: Code } = { title: API_TITLE, status, code };
+		send(response, status, body, { "content-type": "application/problem+json", ...headers });
+	} else if (scenario === "000c") {
+		response.socket?.destroy();
+	} else {
+		const reference = {
+			id: snapshotIdOf(analysisId),
+			createdAt: "2026-12-10T14:00:00Z",
+			expiresAt: "2027-03-10T14:00:00Z",
+		};
+		send(response, scenario === "0002" ? 200 : 201, reference);
+	}
+}
+
 createServer(async (request, response) => {
 	const url = new URL(request.url ?? "/", "http://fake");
 	const wanted = url.searchParams.get("repo") ?? "";
@@ -183,6 +234,19 @@ createServer(async (request, response) => {
 			return;
 		}
 		return readSnapshot(id, response);
+	}
+	if (url.pathname === "/api/snapshots" && request.method === "POST") {
+		const { analysisId } = JSON.parse(await read(request)) as { analysisId: string };
+		calls.set(analysisId, [...(calls.get(analysisId) ?? []), request.headers]);
+		// Held until the test releases it: a link being created, without any fixed delay.
+		if (analysisId.startsWith("000a")) {
+			held.set(analysisId, [
+				...(held.get(analysisId) ?? []),
+				() => createSnapshot(analysisId, response),
+			]);
+			return;
+		}
+		return createSnapshot(analysisId, response);
 	}
 	if (url.pathname !== "/api/analyses" || request.method !== "POST") return send(response, 404, {});
 

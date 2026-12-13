@@ -3,6 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { isPartial } from "../analysis/contract.ts";
 import { parseRepoName } from "../analysis/repository.ts";
+import type { CreateLink } from "../analysis/share.ts";
 import { useVisit } from "../analysis/visit.tsx";
 import { AnotherRepositoryLink } from "../components/another-repository-link.tsx";
 import { errorKind, FailurePage } from "../components/failure-page.tsx";
@@ -11,6 +12,9 @@ import { announcedCounts, ResultPage } from "../components/result-page.tsx";
 import { BUTTON_LINK, LINK } from "../components/ui.tsx";
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
+import { createSnapshot } from "../server/snapshot.ts";
+
+const create: CreateLink = (analysisId, signal) => createSnapshot({ data: analysisId, signal });
 
 /**
  * No loader: the analysis is asked by the browser once the page is shown (ADR 0005), so that
@@ -101,6 +105,8 @@ function Analysis({ repo }: { repo: string }) {
 		return (
 			<ResultPage
 				analysis={result.analysis}
+				// The expired result is replaced by a new analysis of the same repository.
+				share={{ create, onRerun: () => visit.refresh(repo) }}
 				headingRef={heading}
 				homeLink={<AnotherRepositoryLink className={LINK} />}
 				initialView={visit.view()}
