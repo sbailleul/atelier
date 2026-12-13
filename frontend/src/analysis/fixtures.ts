@@ -1,6 +1,7 @@
 /** Made up answers of the back, for the unit and end-to-end tests. */
 import type { Graph } from "../graph/model.ts";
 import type { Analysis, AnalysisEdge, AnalysisNode } from "./contract.ts";
+import type { Snapshot } from "./snapshot.ts";
 
 /** Where a link is declared, in the made up files. */
 const occurrence = { location: "jobs.build.steps[0]" };
@@ -222,6 +223,21 @@ export function limitedAnalysisOf(name: string, overrides: Partial<Analysis> = {
 		],
 		...overrides,
 	});
+}
+
+/** A snapshot of `graph`, as `GET /api/snapshots/{id}` returns it. */
+export function snapshotOf(
+	id: string,
+	graph: Analysis,
+	overrides: Partial<Snapshot> = {},
+): Snapshot {
+	return {
+		id,
+		createdAt: "2026-12-10T14:00:00Z",
+		expiresAt: "2027-03-10T14:00:00Z",
+		graph,
+		...overrides,
+	};
 }
 
 /** The result for a synthetic graph, for the tests and measurements of the graph. */

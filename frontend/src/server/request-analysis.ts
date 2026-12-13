@@ -19,7 +19,7 @@ export function clientIpHeader(peer: string | undefined): Record<string, string>
 }
 
 /** `Retry-After` is a number of seconds in this contract. */
-function seconds(header: string | null): number | undefined {
+export function seconds(header: string | null): number | undefined {
 	const value = header && /^\d{1,9}$/.test(header) ? Number(header) : 0;
 	return value > 0 ? value : undefined;
 }

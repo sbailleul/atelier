@@ -8,6 +8,8 @@ const analyze = "Analyser";
 const analyzeAnother = "Analyser un autre dépôt";
 const failed = "Analyse impossible";
 const reload = "Recharger la page";
+const unavailable = "Instantané indisponible";
+const linkKept = "Le lien n'est pas perdu : ";
 
 export const fr: Messages = {
 	languageGroup: "Langue",
@@ -320,4 +322,52 @@ export const fr: Messages = {
 	announceComplete: (counts, partial) =>
 		`Analyse terminée : ${counts.join(", ")}.${partial ? " Résultat partiel." : ""}`,
 	announceFailed: (title) => `L'analyse a échoué : ${title}.`,
+
+	snapshotTitle: "Instantané",
+	snapshotMessage: (date, time, expiry) =>
+		`Analyse du ${date} à ${time}. Ce résultat est figé : le dépôt a pu changer depuis. Toute personne qui a ce lien peut le voir. Disponible jusqu'au ${expiry}.`,
+	analyzeNow: "Analyser l'état actuel de ce dépôt",
+	removalContact: (email) => `Demander le retrait : ${email}`,
+	removalSubject: "Demande de retrait d'un instantané",
+	snapshotDocumentTitle: (repo) => `${repo}, instantané`,
+	snapshotPartialDocumentTitle: (repo) => `${repo}, instantané partiel`,
+	snapshotLoadingTitle: "Chargement de l'instantané",
+	snapshotLoadingMessage: "Vérification de l'instantané… Cela peut prendre jusqu'à 30 secondes.",
+	snapshotNoScript: "JavaScript est nécessaire pour afficher un instantané.",
+	snapshotErrors: {
+		not_found: {
+			title: "Instantané introuvable",
+			heading: "Ce lien ne mène à aucun instantané",
+			message: () =>
+				"Aucun instantané n'est disponible à cette adresse. Vérifiez qu'elle est entière.",
+			action: "Analyser un dépôt",
+		},
+		unavailable: {
+			title: unavailable,
+			heading: "Impossible de vérifier l'instantané pour le moment",
+			message: ({ time }) =>
+				`Nous ne pouvons pas vérifier que les dépôts qu'il montre sont toujours publics. ${linkKept}${
+					time ? `réessayez après ${time} (heure locale).` : "réessayez plus tard."
+				}`,
+			action: tryAgain,
+		},
+		limited: {
+			title: "Limite de consultation atteinte",
+			heading: "Patientez avant d'ouvrir cet instantané",
+			message: ({ time }) =>
+				`Trop d'instantanés ont été consultés depuis votre connexion. ${linkKept}${
+					time ? `réessayez après ${time} (heure locale).` : "réessayez plus tard."
+				}`,
+			action: tryAgain,
+		},
+		failed: {
+			title: unavailable,
+			heading: "Impossible d'afficher l'instantané",
+			message: () =>
+				"Le service n'a pas répondu comme prévu. Le lien reste le même : réessayez dans quelques instants.",
+			action: tryAgain,
+		},
+	},
+	announceSnapshot: (counts, partial) =>
+		`Instantané affiché : ${counts.join(", ")}.${partial ? " Résultat partiel." : ""}`,
 };
