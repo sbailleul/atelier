@@ -1,0 +1,40 @@
+# Mandataire de production (ADR 0011). Le domaine vient de la variable DOMAIN.
+{
+	# Aucun journal d'accès : pas de directive `log` dans un site, donc les adresses /s/<id>
+	# n'apparaissent pas (ADR 0009). Le journal d'erreurs, lui, peut citer l'URI d'une requête :
+	# on la supprime et on se limite aux avertissements.
+	log {
+		level WARN
+		format filter {
+			wrap console
+			fields {
+				request>uri delete
+			}
+		}
+	}
+
+	servers {
+		timeouts {
+			read_header 10s
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# Une adresse /s/<id> ne doit pas fuir par l'en-tête Referer.
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	reverse_proxy frontend:3000 {
+		# Écrase toute valeur envoyée par le visiteur : le front s'y fie (CLIENT_IP_HEADER).
+		header_up X-Real-IP {remote_host}
+	}
+}
