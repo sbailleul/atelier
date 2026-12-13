@@ -87,7 +87,7 @@ Le service borne ce que `axum::serve` ne borne pas (issue #38). Valeurs par déf
 Sur `SIGTERM`, le back cesse d'accepter et laisse 35 s aux requêtes en cours. Docker coupe à 10 s par défaut : le déploiement devra porter ce délai (`stop_grace_period` avec Compose). Une analyse détachée dont le client est parti n'est pas attendue.
 
 ## Conséquences
-- Restes connus : une route inconnue et un `405` ne sont pas au format `Problem` ; un seul seau de débit tant que `CLIENT_IP_HEADER` n'est pas renseigné (c'est le cas en développement : tous les visiteurs du front partagent la même limite).
+- Restes connus : une route inconnue et un `405` ne sont pas au format `Problem` ; appels GitHub anonymes tant que `GITHUB_TOKEN` n'est pas défini dans l'environnement de `compose.yaml` ; un seul seau de débit tant que `CLIENT_IP_HEADER` n'est pas renseigné (c'est le cas en développement : tous les visiteurs du front partagent la même limite).
 - Pendant 5 minutes, recharger montre le même graphe, même si le dépôt a changé.
 - Les réponses en cache ne sont pas limitées en débit : leur coût est local (mémoire, sérialisation).
 - Une analyse annulée ou en erreur a consommé son jeton.

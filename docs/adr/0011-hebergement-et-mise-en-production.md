@@ -151,7 +151,7 @@ Retrait d'un lien : `ssh` puis `docker compose exec backend backend snapshots re
 - Compteurs de débit et analyses en cours sont perdus à chaque redémarrage ; un déploiement vide aussi les caches (ADR 0005).
 - Plus de contrôle, plus de travail : mises à jour du système, de Docker et de Caddy à notre charge (périodicité à décider : par exemple au moment des déploiements).
 - Changer de fournisseur plus tard se fait en déplaçant le Compose et le volume. Passer à plusieurs instances du back demanderait un autre ADR (ADR 0005).
-- L'ADR 0005 laisse écrit que `compose.yaml` ne transmet ni `GITHUB_TOKEN` ni `TRUST_CLIENT_IP_HEADER` : `compose.prod.yaml` le fera, `compose.yaml` reste celui du développement.
+- `compose.yaml` transmet déjà `GITHUB_TOKEN`, `TRUST_CLIENT_IP_HEADER` et `CLIENT_IP_HEADER`, vides ou à `false` par défaut ; `compose.prod.yaml` leur donne les valeurs de production, `compose.yaml` reste celui du développement.
 
 ## Sources (consultées le 2026-12-13)
 - Hébergement TanStack Start : https://tanstack.com/start/latest/docs/framework/react/guide/hosting
