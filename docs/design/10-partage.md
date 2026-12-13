@@ -2,7 +2,7 @@
 
 Complète la [passation de l'analyse](8-analyse-depot.md), la [passation de la recherche](9-recherche.md) et la [passation des limitations](49-limitations.md). Fichier Figma : <https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO>
 
-Accordé avec le contrat (`docs/api/openapi.yaml`, généré, et `docs/api/a-venir/10-partage.yaml` pour les routes du partage) et l'ADR 0009 (instantanés partageables, accepté), livrés à part. Voir aussi l'[ADR 0006](../adr/0006-preparer-les-instantanes.md).
+Accordé avec le contrat livré (`docs/api/openapi.yaml`, généré, qui couvre aussi les routes du partage) et l'ADR 0009 (instantanés partageables, accepté). Voir aussi l'[ADR 0006](../adr/0006-preparer-les-instantanes.md).
 
 ## Correspondance avec le contrat
 
@@ -213,8 +213,8 @@ Aucun nouveau jeton. `ShareToggle` : bord `--color-input`, fond `--color-card`, 
 
 ## Front en deux PR
 
-1. **Page d'un instantané** : route `/s/<id>`, lecture et ses états, `ResultPage` avec encadré et action, avertissement sans heure de reprise, contact de retrait, textes.
-2. **Partage** : `ShareToggle` et `ShareLink` dans `result-page.tsx`, création et ses états, textes.
+1. **Page d'un instantané** (mergée, #73) : route `/s/<id>`, lecture et ses états, `ResultPage` avec encadré et action, avertissement sans heure de reprise, contact de retrait, textes.
+2. **Partage** (à faire) : `ShareToggle` et `ShareLink` dans `result-page.tsx`, création et ses états, textes.
 
 ## Scénarios de tests UI
 
