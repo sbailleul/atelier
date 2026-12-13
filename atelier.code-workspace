@@ -1,48 +1,88 @@
 {
   "folders": [
-    { "name": "atelier", "path": "." },
-    { "name": "frontend", "path": "frontend" },
-    { "name": "backend", "path": "backend" }
+    {
+      "name": "atelier",
+      "path": "."
+    },
+    {
+      "name": "frontend",
+      "path": "frontend"
+    },
+    {
+      "name": "backend",
+      "path": "backend"
+    }
   ],
   "settings": {
     "editor.formatOnSave": true,
-    "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
-    "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
-    "[typescriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" }
+    "[rust]": {
+      "editor.defaultFormatter": "rust-lang.rust-analyzer"
+    },
+    "[typescript]": {
+      "editor.defaultFormatter": "oxc.oxc-vscode"
+    },
+    "[typescriptreact]": {
+      "editor.defaultFormatter": "oxc.oxc-vscode"
+    }
   },
   "extensions": {
-    "recommendations": ["ms-vscode-remote.remote-containers"]
+    "recommendations": [
+      "ms-vscode-remote.remote-containers"
+    ]
   },
   "launch": {
     "version": "0.2.0",
     "configurations": [
       {
-        "name": "atelier: démarrer (Docker)",
+        "name": "dev container: back",
+        "type": "node-terminal",
+        "request": "launch",
+        "command": "SNAPSHOT_DIR=/home/dev/snapshots watchexec --restart --watch src --watch Cargo.toml -- cargo run",
+        "cwd": "${workspaceFolder:backend}"
+      },
+      {
+        "name": "dev container: front",
+        "type": "node-terminal",
+        "request": "launch",
+        "command": "pnpm dev",
+        "cwd": "${workspaceFolder:frontend}"
+      },
+      {
+        "name": "hôte (Docker): tout",
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up backend frontend",
         "cwd": "${workspaceFolder:atelier}"
       },
       {
-        "name": "atelier: back seul (Docker)",
+        "name": "hôte (Docker): back",
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up backend",
         "cwd": "${workspaceFolder:atelier}"
       },
       {
-        "name": "atelier: front seul (Docker)",
+        "name": "hôte (Docker): front",
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up frontend",
         "cwd": "${workspaceFolder:atelier}"
       },
       {
-        "name": "atelier: ouvrir le front dans Chrome",
+        "name": "ouvrir le front dans Chrome",
         "type": "chrome",
         "request": "launch",
         "url": "http://localhost:5173",
         "webRoot": "${workspaceFolder:frontend}"
+      }
+    ],
+    "compounds": [
+      {
+        "name": "dev container: back + front",
+        "configurations": [
+          "dev container: back",
+          "dev container: front"
+        ]
       }
     ]
   },
@@ -50,34 +90,70 @@
     "version": "2.0.0",
     "tasks": [
       {
-        "label": "dev",
+        "label": "dev container: back",
+        "type": "shell",
+        "command": "SNAPSHOT_DIR=/home/dev/snapshots watchexec --restart --watch src --watch Cargo.toml -- cargo run",
+        "options": {
+          "cwd": "${workspaceFolder:backend}"
+        },
+        "isBackground": true,
+        "problemMatcher": []
+      },
+      {
+        "label": "dev container: front",
+        "type": "shell",
+        "command": "pnpm dev",
+        "options": {
+          "cwd": "${workspaceFolder:frontend}"
+        },
+        "isBackground": true,
+        "problemMatcher": []
+      },
+      {
+        "label": "dev container: tout",
+        "dependsOn": [
+          "dev container: back",
+          "dev container: front"
+        ],
+        "problemMatcher": []
+      },
+      {
+        "label": "hôte (Docker): tout",
         "type": "shell",
         "command": "docker compose up backend frontend",
-        "options": { "cwd": "${workspaceFolder:atelier}" },
+        "options": {
+          "cwd": "${workspaceFolder:atelier}"
+        },
         "isBackground": true,
         "problemMatcher": []
       },
       {
-        "label": "backend: dev",
+        "label": "hôte (Docker): back",
         "type": "shell",
         "command": "docker compose up backend",
-        "options": { "cwd": "${workspaceFolder:atelier}" },
+        "options": {
+          "cwd": "${workspaceFolder:atelier}"
+        },
         "isBackground": true,
         "problemMatcher": []
       },
       {
-        "label": "frontend: dev",
+        "label": "hôte (Docker): front",
         "type": "shell",
         "command": "docker compose up frontend",
-        "options": { "cwd": "${workspaceFolder:atelier}" },
+        "options": {
+          "cwd": "${workspaceFolder:atelier}"
+        },
         "isBackground": true,
         "problemMatcher": []
       },
       {
-        "label": "dev: stop",
+        "label": "hôte (Docker): arrêter",
         "type": "shell",
         "command": "docker compose down",
-        "options": { "cwd": "${workspaceFolder:atelier}" },
+        "options": {
+          "cwd": "${workspaceFolder:atelier}"
+        },
         "problemMatcher": []
       }
     ]
