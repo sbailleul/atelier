@@ -1,0 +1,13 @@
+# Rien de local ni de secret dans l'image.
+node_modules
+dist
+.output
+.env
+.env.*
+!.env.example
+allure-results
+allure-report
+playwright-report
+test-results
+Dockerfile
+.dockerignore
