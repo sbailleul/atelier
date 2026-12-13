@@ -6,6 +6,16 @@ const FAKE = "http://127.0.0.1:4599";
 /** A repository of its own for each test: `<scenario>/<random>`. */
 export const repoFor = (scenario: string) => `${scenario}/${crypto.randomUUID().slice(0, 8)}`;
 
+/**
+ * An identifier of a snapshot of its own for each test: the fake back reads the scenario in its
+ * first four characters (see `fake-backend.ts`).
+ */
+export const snapshotIdFor = (scenario: string) =>
+	`${scenario}${crypto.randomUUID().replaceAll("-", "").slice(0, 28)}`;
+
+/** The repository the snapshot of `snapshotIdFor` shows. */
+export const snapshotRepo = (id: string) => `snapshot-${id.slice(4, 12)}/example-repo`;
+
 export const urlOf = (repo: string) => `https://github.com/${repo}`;
 
 /** What the back received for `repo`: the headers of each call. */

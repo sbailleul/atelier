@@ -31,7 +31,8 @@ export default defineConfig({
 		{
 			command: "pnpm build && pnpm preview --port 4173 --strictPort",
 			url: PRODUCTION,
-			env: { BACKEND_URL: BACKEND },
+			// A made up address: the page of a snapshot shows it. The development server has none.
+			env: { BACKEND_URL: BACKEND, SNAPSHOT_CONTACT_EMAIL: "removal@example.test" },
 			reuseExistingServer: !CI,
 			timeout: 120_000,
 		},

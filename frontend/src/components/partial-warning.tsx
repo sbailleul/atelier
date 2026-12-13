@@ -55,7 +55,13 @@ function limitationLines(t: Messages, { truncationCauses, summary, nodes }: Anal
 }
 
 /** What the warning says, in the order it is read. */
-export function partialContent(t: Messages, locale: Locale, analysis: Analysis) {
+export function partialContent(
+	t: Messages,
+	locale: Locale,
+	analysis: Analysis,
+	/** False on a snapshot: nobody can start a new analysis from it at a given time. */
+	resume = true,
+) {
 	const { truncated, truncationCauses, quotaResetAt, generatedAt, summary } = analysis;
 	const { missing } = summary;
 	let count: string | undefined;
@@ -65,7 +71,7 @@ export function partialContent(t: Messages, locale: Locale, analysis: Analysis) 
 		count = t.referencesMayBeMissing;
 	}
 	let retry: string | undefined;
-	if (truncationCauses.includes("quota_exhausted") && quotaResetAt !== undefined) {
+	if (resume && truncationCauses.includes("quota_exhausted") && quotaResetAt !== undefined) {
 		const time = formatResumeTime(locale, Date.parse(generatedAt), Date.parse(quotaResetAt));
 		retry = t.newAnalysisAfter(time);
 	}
@@ -73,9 +79,9 @@ export function partialContent(t: Messages, locale: Locale, analysis: Analysis) 
 }
 
 /** Holds a time: only rendered in the browser. */
-export function PartialWarning({ analysis }: { analysis: Analysis }) {
+export function PartialWarning({ analysis, resume }: { analysis: Analysis; resume?: boolean }) {
 	const { locale, t } = useI18n();
-	const { count, lines, retry } = partialContent(t, locale, analysis);
+	const { count, lines, retry } = partialContent(t, locale, analysis, resume);
 	return (
 		<Alert tone="warning" title={t.partialTitle}>
 			{count ? <p>{count}</p> : null}

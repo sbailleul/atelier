@@ -16,6 +16,9 @@ export const BUTTON_LINK = `${BUTTON} inline-flex items-center justify-center`;
 export const SECONDARY_BUTTON =
 	"min-h-12 w-full rounded-md border border-input px-6 font-semibold hover:bg-muted sm:w-auto";
 
+/** A link with the look of a secondary button. */
+export const SECONDARY_BUTTON_LINK = `${SECONDARY_BUTTON} inline-flex items-center justify-center`;
+
 export const LINK = "inline-block py-1 text-primary underline underline-offset-4";
 
 /** The mark of what unfolds: it turns with the `aria-expanded` of its button. */

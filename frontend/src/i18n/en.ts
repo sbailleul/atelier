@@ -2,6 +2,7 @@ import type { Cause, NodeType, ShortStatus } from "../analysis/node-facts.ts";
 import type { UrlError } from "../analysis/repository.ts";
 import type { ErrorTexts } from "./errors.ts";
 import { pluralFor } from "./format.ts";
+import type { SnapshotFailureTexts } from "./snapshot-errors.ts";
 
 const { number, plural } = pluralFor("en");
 
@@ -96,6 +97,44 @@ const errors: ErrorTexts = {
 		title: failed,
 		heading: () => "The service is not responding",
 		message: () => "The service did not respond. Your input has been kept.",
+		action: tryAgain,
+	},
+};
+
+const unavailable = "Snapshot unavailable";
+const linkKept = "The link is not lost: ";
+
+const snapshotErrors: SnapshotFailureTexts = {
+	not_found: {
+		title: "Snapshot not found",
+		heading: "This link does not lead to a snapshot",
+		message: () =>
+			"No snapshot is available at this address. Check that you have the whole address.",
+		action: "Analyze a repository",
+	},
+	unavailable: {
+		title: unavailable,
+		heading: "The snapshot cannot be checked right now",
+		message: ({ time }) =>
+			`We cannot check that the repositories it shows are still public. ${linkKept}${
+				time ? `try again after ${time} (local time).` : "try again later."
+			}`,
+		action: tryAgain,
+	},
+	limited: {
+		title: "Viewing limit reached",
+		heading: "Wait before opening this snapshot",
+		message: ({ time }) =>
+			`Too many snapshots were viewed from your connection. ${linkKept}${
+				time ? `try again after ${time} (local time).` : "try again later."
+			}`,
+		action: tryAgain,
+	},
+	failed: {
+		title: unavailable,
+		heading: "Could not display the snapshot",
+		message: () =>
+			"The service did not respond as expected. The link is unchanged: try again in a moment.",
 		action: tryAgain,
 	},
 };
@@ -347,6 +386,22 @@ export const en = {
 	announceComplete: (counts: string[], partial: boolean) =>
 		`Analysis complete: ${counts.join(", ")}.${partial ? " Partial result." : ""}`,
 	announceFailed: (title: string) => `Analysis failed: ${title}.`,
+
+	/* Page of a snapshot. */
+	snapshotTitle: "Snapshot",
+	snapshotMessage: (date: string, time: string, expiry: string) =>
+		`Analyzed on ${date} at ${time}. This result is frozen: the repository may have changed since. Anyone with this link can view it. Available until ${expiry}.`,
+	analyzeNow: "Analyze this repository now",
+	removalContact: (email: string) => `Request removal: ${email}`,
+	removalSubject: "Snapshot removal request",
+	snapshotDocumentTitle: (repo: string) => `${repo}, snapshot`,
+	snapshotPartialDocumentTitle: (repo: string) => `${repo}, partial snapshot`,
+	snapshotLoadingTitle: "Loading snapshot",
+	snapshotLoadingMessage: "Checking the snapshot… This may take up to 30 seconds.",
+	snapshotNoScript: "JavaScript is required to display a snapshot.",
+	snapshotErrors,
+	announceSnapshot: (counts: string[], partial: boolean) =>
+		`Snapshot displayed: ${counts.join(", ")}.${partial ? " Partial result." : ""}`,
 };
 
 export type Messages = typeof en;

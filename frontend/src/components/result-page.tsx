@@ -15,7 +15,7 @@ import { DependencyList, type ListActions } from "./dependency-list.tsx";
 import { selectionAnnouncement } from "./node-detail.tsx";
 import { NodeSearch } from "./node-search.tsx";
 import { PartialWarning } from "./partial-warning.tsx";
-import { CONTAINER, Heading, Untranslated, WIDE_CONTAINER } from "./ui.tsx";
+import { Alert, CONTAINER, Heading, Untranslated, WIDE_CONTAINER } from "./ui.tsx";
 import { panelId, tabId, ViewTabs } from "./view-tabs.tsx";
 
 // The numbers come from `summary`: nothing is counted here.
@@ -157,8 +157,19 @@ function Views({
 	);
 }
 
+/** What turns a result into a snapshot (ADR 0009): the frozen banner, an action and a contact. */
+export type SnapshotParts = {
+	/** `expiresAt` of the snapshot. */
+	expiresAt: string;
+	/** Under the banner: a new analysis of the repository. */
+	analyzeNow: ReactNode;
+	/** End of the page; absent when no contact is configured. */
+	removal?: ReactNode;
+};
+
 type ResultPageProps = {
 	analysis: Analysis;
+	snapshot?: SnapshotParts;
 	homeLink: ReactNode;
 	headingRef?: Ref<HTMLHeadingElement>;
 	/** The view picked earlier in the visit. */
@@ -166,16 +177,22 @@ type ResultPageProps = {
 	onViewChange?: (view: View) => void;
 };
 
+function pageTitle(t: Messages, name: string, partial: boolean, snapshot: boolean) {
+	if (snapshot)
+		return partial ? t.snapshotPartialDocumentTitle(name) : t.snapshotDocumentTitle(name);
+	return partial ? t.partialDocumentTitle(name) : name;
+}
+
 /** A result: header, warning, graph and list. Holds a date: only rendered in the browser. */
 export function ResultPage(props: ResultPageProps) {
-	const { analysis, homeLink, headingRef, initialView = "graph", onViewChange } = props;
+	const { analysis, snapshot, homeLink, headingRef, initialView = "graph", onViewChange } = props;
 	const { locale, t } = useI18n();
 	const { name, branch, revision } = analysis.source;
 	const generatedAt = new Date(analysis.generatedAt);
 	const partial = isPartial(analysis);
 	return (
 		<main className="space-y-6 py-8">
-			<title>{documentTitle(partial ? t.partialDocumentTitle(name) : name)}</title>
+			<title>{documentTitle(pageTitle(t, name, partial, snapshot !== undefined))}</title>
 			<div className={`${CONTAINER} space-y-6`}>
 				<Heading ref={headingRef}>
 					<span translate="no">{name}</span>
@@ -188,12 +205,29 @@ export function ResultPage(props: ResultPageProps) {
 						/>
 					</p>
 					<p className="text-base text-foreground">{headerCounts(t, analysis).join(" · ")}</p>
-					<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
+					{snapshot ? null : (
+						<p>{t.analyzedOn(formatDate(locale, generatedAt), formatTime(locale, generatedAt))}</p>
+					)}
 				</div>
+				{snapshot ? (
+					<>
+						<Alert tone="information" title={t.snapshotTitle}>
+							<p>
+								{t.snapshotMessage(
+									formatDate(locale, generatedAt),
+									formatTime(locale, generatedAt),
+									formatDate(locale, new Date(snapshot.expiresAt)),
+								)}
+							</p>
+						</Alert>
+						<p>{snapshot.analyzeNow}</p>
+					</>
+				) : null}
 				<p>{homeLink}</p>
-				{partial ? <PartialWarning analysis={analysis} /> : null}
+				{partial ? <PartialWarning analysis={analysis} resume={!snapshot} /> : null}
 			</div>
 			<Views analysis={analysis} initialView={initialView} onViewChange={onViewChange} />
+			{snapshot?.removal ? <div className={CONTAINER}>{snapshot.removal}</div> : null}
 		</main>
 	);
 }

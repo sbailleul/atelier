@@ -10,6 +10,7 @@ import {
 	graphAnalysisOf,
 	limitedAnalysisOf,
 	listedAnalysisOf,
+	snapshotOf,
 } from "../src/analysis/fixtures.ts";
 import { denseGraph, layeredGraph, smallGraph } from "../src/graph/synthetic-graph.ts";
 
@@ -108,6 +109,60 @@ async function read(request: IncomingMessage) {
 	return body;
 }
 
+/** The first four characters of a snapshot identifier pick the scenario (`snapshotIdFor`). */
+/** The repository a snapshot shows, of its own for each test. */
+const snapshotRepo = (id: string) => `snapshot-${id.slice(4, 12)}/example-repo`;
+
+/** Answers of the snapshots that are not a document: status, code and `Retry-After`. */
+const snapshotProblems: Record<string, [status: number, code: Code, retryAfter?: number]> = {
+	"0004": [404, "snapshot_not_found"],
+	"0005": [503, "snapshot_unavailable", 3600],
+	"0006": [429, "rate_limited", 360],
+	"0007": [500, "internal_error"],
+	"000b": [503, "snapshot_unavailable", 90_000],
+	"000c": [503, "snapshot_unavailable"],
+	"000d": [429, "rate_limited", 90_000],
+	"000e": [429, "rate_limited"],
+};
+
+function snapshotDocument(id: string, scenario: string) {
+	if (scenario === "0002") {
+		// Cut by the quota: the time to resume must not be shown on a snapshot.
+		const summary = {
+			workflows: 1,
+			dependencies: 1,
+			missing: 2,
+			omitted: { entrypoints: 0, dependencies: 0, edges: 0 },
+		};
+		const graph = analysisOf(snapshotRepo(id), {
+			truncated: true,
+			truncationCauses: ["quota_exhausted"],
+			quotaResetAt: "2026-12-05T15:30:20Z",
+			summary,
+		});
+		return snapshotOf(id, graph);
+	}
+	// A document with values and kinds that did not exist when the front was written.
+	if (scenario === "0003") return snapshotOf(id, listedAnalysisOf(snapshotRepo(id)));
+	return snapshotOf(id, analysisOf(snapshotRepo(id)));
+}
+
+function readSnapshot(id: string, response: ServerResponse) {
+	const scenario = id.slice(0, 4);
+	const problem = snapshotProblems[scenario];
+	const failures = (calls.get(id) ?? []).length;
+	if (problem || (scenario === "000a" && failures === 1)) {
+		const [status, code, retryAfter] = problem ?? [503, "snapshot_unavailable", 10];
+		const headers = retryAfter ? { "retry-after": String(retryAfter) } : {};
+		const body: Omit<Problem, "code"> & { code: Code } = { title: API_TITLE, status, code };
+		send(response, status, body, { "content-type": "application/problem+json", ...headers });
+	} else if (scenario === "0008") {
+		response.socket?.destroy();
+	} else {
+		send(response, 200, snapshotDocument(id, scenario), { "cache-control": "no-store" });
+	}
+}
+
 createServer(async (request, response) => {
 	const url = new URL(request.url ?? "/", "http://fake");
 	const wanted = url.searchParams.get("repo") ?? "";
@@ -117,6 +172,17 @@ createServer(async (request, response) => {
 		for (const release of held.get(wanted) ?? []) release();
 		held.delete(wanted);
 		return send(response, 200, {});
+	}
+	const snapshot = /^\/api\/snapshots\/([0-9a-f]{32})$/.exec(url.pathname);
+	if (snapshot && request.method === "GET") {
+		const id = snapshot[1]!;
+		calls.set(id, [...(calls.get(id) ?? []), request.headers]);
+		// Held until the test releases it: a snapshot being checked, without any fixed delay.
+		if (id.startsWith("0009")) {
+			held.set(id, [...(held.get(id) ?? []), () => readSnapshot(id, response)]);
+			return;
+		}
+		return readSnapshot(id, response);
 	}
 	if (url.pathname !== "/api/analyses" || request.method !== "POST") return send(response, 404, {});
 

@@ -25,6 +25,13 @@ Facultatives, à placer dans un fichier `.env` à la racine (ignoré par Git), d
 | `SNAPSHOT_DIR` | Dossier des instantanés partageables ([ADR 0009](docs/adr/0009-instantanes-partageables.md)). Absent : partage désactivé, avec un avertissement au démarrage. Un dossier inutilisable fait échouer le démarrage. Compose le fixe sur un volume nommé, sans rien à configurer. **Rien en production avant la vérification de visibilité (#38).** | absent |
 | `SNAPSHOT_MAX_TOTAL_MIB` | Volume total des instantanés, en Mio. Un entier strictement positif, sinon le démarrage échoue. | `1024` |
 
+### Variables du front
+Dans le même fichier `.env`, lues par le serveur du front à chaque requête.
+
+| Variable | Rôle | Par défaut |
+|---|---|---|
+| `SNAPSHOT_CONTACT_EMAIL` | Adresse de contact dédiée où demander le retrait d'un instantané ([ADR 0009](docs/adr/0009-instantanes-partageables.md)), affichée en fin de page d'un instantané. Absente ou invalide : rien n'est affiché et le front avertit au démarrage. **À renseigner avant toute mise en ligne (#38).** Ne jamais la commiter. | absente |
+
 ### VS Code
 Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
 
