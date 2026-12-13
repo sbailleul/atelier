@@ -15,9 +15,8 @@ use moka::sync::Cache;
 use utoipa::ToSchema;
 
 use crate::github::PublicRepository;
+use crate::snapshot::MAX_DOCUMENT_BYTES;
 
-/// Document JSON le plus gros qu'un instantané accepte ; au-delà, pas d'`analysisId`.
-const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 /// Taille de la réserve.
 pub(super) const RESERVE_BYTES: u64 = 64 * 1024 * 1024;
 /// Coût fixe d'une entrée, en plus du document et des dépôts : clé, métadonnées, comptes de
