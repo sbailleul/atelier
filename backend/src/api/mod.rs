@@ -5,17 +5,20 @@
 //! l'interrompt pas.
 //!
 //! Si le partage est disponible, le résultat est aussi gardé en réserve et la réponse porte un
-//! `analysisId` ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)).
+//! `analysisId` ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)). Les routes
+//! d'instantanés sont dans [`snapshots`].
 
 mod body;
+mod config;
 mod limit;
 mod problem;
 mod reserve;
+pub(crate) mod snapshots;
 #[cfg(test)]
 mod tests;
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, to_bytes};
@@ -28,13 +31,15 @@ use time::OffsetDateTime;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use utoipa::ToSchema;
 
-use self::limit::{ClientLimiter, client_key};
+pub use self::config::{Config, ConfigError, SnapshotConfig, snapshot_dir_from_env};
+use self::limit::{ClientLimiter, CreationLimiter, client_key};
 use self::problem::Problem;
 use self::reserve::{AnalysisId, Document, RESERVE_BYTES, Reserve, Ticket};
 use crate::github::{
     GithubApi, GithubClient, GithubSource, RepoName, Repository, UrlError, parse_repository_url,
 };
 use crate::graph::{Graph, Limits, TruncationCause, analyze};
+use crate::snapshot::{Limits as StoreLimits, Store, StoreError};
 
 /// Analyses simultanées ; la suivante reçoit `busy`, sans file d'attente.
 const MAX_RUNNING: usize = 4;
@@ -42,40 +47,6 @@ const MAX_RUNNING: usize = 4;
 const MAX_BODY_BYTES: usize = 2 * 1024;
 /// Taille du cache des graphes sérialisés.
 const RESULTS_BYTES: u64 = 32 * 1024 * 1024;
-
-/// Réglages de la route. Les valeurs par défaut sont celles de l'ADR 0005.
-#[derive(Clone, Copy, Debug)]
-pub struct Config {
-    /// Se fier à `X-Client-IP` : suppose le back injoignable depuis Internet.
-    pub trust_client_ip: bool,
-    /// Échéance du parcours et du client : un graphe partiel est rendu proprement.
-    pub deadline: Duration,
-    /// Délai de secours, au-delà duquel la réponse est `analysis_timeout` sans graphe.
-    pub backstop: Duration,
-    /// Durée d'un résultat en cache, depuis la fin de l'analyse.
-    pub results_ttl: Duration,
-    /// Temps laissé au client pour envoyer le corps.
-    pub body_timeout: Duration,
-    /// Partage disponible : les réponses portent un `analysisId`. Le binaire ne l'active pas
-    /// tant que la création d'instantané n'existe pas.
-    pub sharing: bool,
-    /// Durée d'une analyse en attente de partage, depuis sa fin.
-    pub reserve_ttl: Duration,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            trust_client_ip: false,
-            deadline: Duration::from_secs(29),
-            backstop: Duration::from_secs(30),
-            results_ttl: Duration::from_secs(5 * 60),
-            body_timeout: Duration::from_secs(5),
-            sharing: false,
-            reserve_ttl: Duration::from_secs(60 * 60),
-        }
-    }
-}
 
 /// Fournit l'accès au dépôt d'une analyse ; remplacé dans les tests.
 pub trait Provider: Send + Sync + 'static {
@@ -102,6 +73,10 @@ pub(crate) struct Service<P> {
     results: Cache<String, Analyzed>,
     /// Absente si le partage n'est pas disponible.
     reserve: Option<Reserve>,
+    /// Absent si le partage n'est pas disponible.
+    store: Option<Arc<Store>>,
+    /// Plafonds de création d'un lien, par client.
+    creations: CreationLimiter,
 }
 
 /// Résultat d'une analyse.
@@ -114,10 +89,32 @@ struct Analyzed {
 }
 
 impl<P> Service<P> {
-    pub(crate) fn new(provider: P, config: Config) -> Self {
-        Self {
+    /// Ouvre le dossier des instantanés s'il est configuré : l'appel est bloquant (il parcourt
+    /// le dossier) et se fait au démarrage.
+    ///
+    /// # Errors
+    /// Dossier inutilisable.
+    pub(crate) fn new(provider: P, config: Config) -> Result<Self, StoreError> {
+        let store = config
+            .snapshots
+            .as_ref()
+            .map(|snapshots| {
+                Store::open(
+                    &snapshots.dir,
+                    StoreLimits::with_total_mib(snapshots.max_total_mib),
+                )
+                .map(Arc::new)
+            })
+            .transpose()?;
+        let reserve = store
+            .is_some()
+            .then(|| Reserve::new(RESERVE_BYTES, config.reserve_ttl));
+        let results_ttl = config.results_ttl;
+        Ok(Self {
             provider,
             config,
+            store,
+            creations: CreationLimiter::new(),
             running: Arc::new(Semaphore::new(MAX_RUNNING)),
             limiter: ClientLimiter::new(),
             results: Cache::builder()
@@ -130,11 +127,30 @@ impl<P> Service<P> {
                     );
                     retained.saturating_add(u32::try_from(key.len()).unwrap_or(u32::MAX))
                 })
-                .time_to_live(config.results_ttl)
+                .time_to_live(results_ttl)
                 .build(),
-            reserve: config
-                .sharing
-                .then(|| Reserve::new(RESERVE_BYTES, config.reserve_ttl)),
+            reserve,
+        })
+    }
+
+    /// Lance la purge des instantanés échus : à intervalle régulier, hors de l'exécuteur. La
+    /// première a eu lieu à l'ouverture du dossier. La tâche s'arrête avec le service.
+    pub(crate) fn spawn_purge(&self) -> Option<tokio::task::JoinHandle<()>> {
+        let store = Arc::downgrade(self.store.as_ref()?);
+        Some(tokio::spawn(purge_every(store, self.config.purge_period)))
+    }
+}
+
+async fn purge_every(store: Weak<Store>, period: Duration) {
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        let Some(store) = store.upgrade() else { return };
+        match tokio::task::spawn_blocking(move || store.purge()).await {
+            Ok(0) => {}
+            Ok(count) => println!("{count} expired snapshot(s) removed"),
+            Err(error) => eprintln!("snapshot purge failed: {error}"),
         }
     }
 }
@@ -281,11 +297,13 @@ fn is_json(headers: &HeaderMap) -> bool {
         .is_some_and(|essence| essence.trim().eq_ignore_ascii_case("application/json"))
 }
 
-async fn read_repository(
+/// Corps JSON d'au plus [`MAX_BODY_BYTES`], reçu en `timeout` au plus ; commun aux routes qui
+/// reçoivent un corps.
+async fn read_json<T: serde::de::DeserializeOwned>(
     headers: &HeaderMap,
     body: Body,
     timeout: Duration,
-) -> Result<RepoName, Problem> {
+) -> Result<T, Problem> {
     if !is_json(headers) {
         return Err(Problem::InvalidRequest);
     }
@@ -293,12 +311,28 @@ async fn read_repository(
         .await
         .map_err(|_| Problem::InvalidRequest)?
         .map_err(|_| Problem::InvalidRequest)?;
-    let request: AnalysisRequest =
-        serde_json::from_slice(&bytes).map_err(|_| Problem::InvalidRequest)?;
+    serde_json::from_slice(&bytes).map_err(|_| Problem::InvalidRequest)
+}
+
+async fn read_repository(
+    headers: &HeaderMap,
+    body: Body,
+    timeout: Duration,
+) -> Result<RepoName, Problem> {
+    let request: AnalysisRequest = read_json(headers, body, timeout).await?;
     parse_repository_url(&request.repository_url).map_err(|error| match error {
         UrlError::UnsupportedHost => Problem::UnsupportedHost,
         UrlError::Invalid => Problem::InvalidRepositoryUrl,
     })
+}
+
+/// Le client qui porte les limites de débit (ADR 0005).
+fn client_of(config: &Config, parts: &axum::http::request::Parts) -> std::net::IpAddr {
+    let peer = parts
+        .extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip());
+    client_key(config.trust_client_ip, &parts.headers, peer)
 }
 
 fn graph_response(analyzed: Analyzed) -> Response {
@@ -328,11 +362,7 @@ async fn handle<P: Provider>(
     let permit = Arc::clone(&service.running)
         .try_acquire_owned()
         .map_err(|_| Problem::Busy)?;
-    let peer = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
-    let client = client_key(service.config.trust_client_ip, &parts.headers, peer);
+    let client = client_of(&service.config, &parts);
     service
         .limiter
         .check(client)

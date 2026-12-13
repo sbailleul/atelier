@@ -19,7 +19,7 @@ RUN pnpm dlx playwright@1.65.2 install --with-deps --only-shell chromium
 ARG UID=1000
 ARG GID=1000
 RUN groupadd -o -g "$GID" dev && useradd -o -m -u "$UID" -g "$GID" -s /bin/bash dev \
- && mkdir -p /home/dev/target /home/dev/pnpm-store \
+ && mkdir -p /home/dev/target /home/dev/pnpm-store /home/dev/snapshots \
  && chown -R dev:dev /home/dev /usr/local/cargo
 ENV CARGO_TARGET_DIR=/home/dev/target
 ENV pnpm_config_store_dir=/home/dev/pnpm-store

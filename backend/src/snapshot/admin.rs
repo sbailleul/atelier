@@ -56,9 +56,10 @@ impl Removal {
 /// dépend pas du format du document, donc couvre aussi un fichier d'un `formatVersion` que
 /// cette version ne lit pas. Une correspondance est bornée : le caractère qui précède et celui
 /// qui suit n'appartiennent pas à `[A-Za-z0-9._-]`. `example-org/target-tools` et
-/// `xexample-org/target` ne sont donc pas retirés, `ghcr.io/example-org/target:1` l'est. La
-/// borne peut manquer un dépôt écrit `example-org/target.git` ou suivi d'un point final
-/// (`target.`).
+/// `xexample-org/target` ne sont donc pas retirés, `ghcr.io/example-org/target:1` l'est. Un
+/// point qui suit est une borne s'il termine le nom (`target.` en fin de phrase) ou s'il
+/// ouvre le suffixe `.git` (`target.git`, `target.git.`) ; `target.github` et `target.x` ne
+/// sont pas retirés.
 ///
 /// # Errors
 /// Dossier illisible. Une suppression qui échoue n'arrête pas le parcours : elle est comptée
@@ -101,15 +102,38 @@ pub fn remove_repository(dir: &Path, repository: &RepoName, dry_run: bool) -> io
     Ok(report)
 }
 
-/// `needle` (en minuscules) apparaît dans `text` (en minuscules), borné de chaque côté par
-/// autre chose qu'un caractère de nom de dépôt.
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-')
+}
+
+/// Rien ne suit, ou ce qui suit n'est pas un caractère de nom.
+fn closes(rest: &[u8]) -> bool {
+    rest.first().is_none_or(|&b| !is_name_byte(b))
+}
+
+/// `rest` suit un nom de dépôt : il le termine. Un point final de phrase (`target.`) et le
+/// suffixe `.git`, lui-même suivi ou non d'un point final, le terminent aussi.
+fn ends_name(rest: &[u8]) -> bool {
+    if closes(rest) {
+        return true;
+    }
+    let Some(after_dot) = rest.strip_prefix(b".") else {
+        return false;
+    };
+    closes(after_dot)
+        || after_dot.strip_prefix(b"git").is_some_and(|after_git| {
+            closes(after_git) || after_git.strip_prefix(b".").is_some_and(closes)
+        })
+}
+
+/// `needle` (en minuscules) apparaît dans `text` (en minuscules), précédé d'autre chose qu'un
+/// caractère de nom de dépôt et suivi de la fin d'un nom (voir [`ends_name`]).
 fn cites(text: &str, needle: &str) -> bool {
-    let is_name_byte = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
     let bytes = text.as_bytes();
     text.match_indices(needle).any(|(start, found)| {
         let before = start.checked_sub(1).and_then(|i| bytes.get(i));
-        let after = bytes.get(start + found.len());
-        !before.is_some_and(|&b| is_name_byte(b)) && !after.is_some_and(|&b| is_name_byte(b))
+        let after = bytes.get(start + found.len()..).unwrap_or_default();
+        !before.is_some_and(|&b| is_name_byte(b)) && ends_name(after)
     })
 }
 
@@ -254,7 +278,19 @@ mod tests {
         let longer = create(&store, &text("example-org/target-tools"), &[]);
         let prefixed = create(&store, &text("xexample-org/target"), &[]);
         let suffixed = create(&store, &text("example-org/target_x"), &[]);
-        let dotted = create(&store, &text("example-org/target.git"), &[]);
+        let dotted = create(&store, &text("example-org/target.x"), &[]);
+        let github = create(&store, &text("example-org/target.github"), &[]);
+        let git_name = create(&store, &text("example-org/target.gitx"), &[]);
+        let git_dot_name = create(&store, &text("example-org/target.git.x"), &[]);
+        let git_url = create(
+            &store,
+            &text("https://github.com/example-org/target.git"),
+            &[],
+        );
+        let sentence = create(&store, &text("clone example-org/target. Then build"), &[]);
+        let git_sentence = create(&store, &text("clone example-org/target.git. Then"), &[]);
+        let ending = create(&store, &text("see example-org/target."), &[]);
+        let git_ending = create(&store, &text("see example-org/target.git"), &[]);
         let image = create(&store, &text("ghcr.io/example-org/target:1"), &[]);
         let url = create(
             &store,
@@ -269,12 +305,30 @@ mod tests {
         );
 
         let report = remove_repository(dir.path(), &repo("example-org/target"), false).unwrap();
-        assert_eq!((report.matched, report.removed), (4, 4));
-        for id in [image, url, alone, second_chance] {
+        assert_eq!((report.matched, report.removed), (9, 9));
+        // `target.git` et `target.`, seuls ou en fin de phrase, sont retirés.
+        for id in [
+            image,
+            url,
+            alone,
+            second_chance,
+            git_url,
+            sentence,
+            git_sentence,
+            ending,
+            git_ending,
+        ] {
             assert!(!exists(dir.path(), id));
         }
-        // Limite assumée : `target.git` et `target.` en fin de phrase ne sont pas retirés.
-        for id in [longer, prefixed, suffixed, dotted] {
+        for id in [
+            longer,
+            prefixed,
+            suffixed,
+            dotted,
+            github,
+            git_name,
+            git_dot_name,
+        ] {
             assert!(exists(dir.path(), id));
         }
     }

@@ -55,6 +55,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Créer le lien d'un instantané à partir d'une analyse
+         * @description Le client ne fournit jamais le graphe : le back enregistre celui qu'il a gardé pour cet
+         *     `analysisId`, sans le champ `analysisId` (ADR 0009).
+         *
+         *     Redemander le lien d'une même analyse rend le même instantané (`200`), sans consommer de
+         *     jeton de débit ni changer son échéance. S'il a disparu entre-temps, un nouveau est créé.
+         *
+         *     Ordre de traitement : validation, analyse en attente, lien déjà créé, limite de débit,
+         *     place disponible, écriture.
+         *
+         *     L'adresse à partager est `/s/<id>` sur l'origine du front ; l'API ne la construit pas.
+         */
+        post: operations["create_snapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/snapshots/{snapshotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lire un instantané
+         * @description La lecture ne repousse pas l'échéance (ADR 0009). Le front ne la demande que depuis le
+         *     navigateur, une fois la page chargée, à chaque ouverture, et ne garde la réponse dans aucun
+         *     cache.
+         */
+        get: operations["read_snapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -215,7 +266,43 @@ export interface components {
             /** Format: int32 */
             status: number;
             /** @enum {string} */
-            code: "invalid_request" | "invalid_repository_url" | "unsupported_host" | "repository_not_found" | "no_workflows" | "rate_limited" | "provider_error" | "provider_access_denied" | "provider_quota_exhausted" | "busy" | "analysis_timeout" | "internal_error";
+            code: "invalid_request" | "invalid_repository_url" | "unsupported_host" | "repository_not_found" | "no_workflows" | "rate_limited" | "provider_error" | "provider_access_denied" | "provider_quota_exhausted" | "busy" | "analysis_timeout" | "analysis_expired" | "snapshot_not_found" | "snapshot_storage_full" | "internal_error";
+        };
+        /** @description Un instantané relu : l'enveloppe, et le document tel qu'il a été écrit. */
+        Snapshot: {
+            id: components["schemas"]["OpaqueId"];
+            /**
+             * Format: date-time
+             * @description Création du lien ; la date de l'analyse est `graph.generatedAt`
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un nouveau partage ne
+             *     la repousse.
+             */
+            expiresAt: string;
+            /**
+             * @description Le document tel qu'analysé, sans `analysisId`. Un instantané ancien peut contenir des
+             *     valeurs retirées depuis des listes ouvertes, ou ne pas avoir les champs ajoutés depuis :
+             *     un client le lit quand même.
+             */
+            graph: components["schemas"]["Graph"];
+        };
+        SnapshotReference: {
+            id: components["schemas"]["OpaqueId"];
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un nouveau partage ne
+             *     la repousse.
+             */
+            expiresAt: string;
+        };
+        SnapshotRequest: {
+            /** @description Référence reçue de `POST /api/analyses`, valable une heure à partir de l'analyse. */
+            analysisId: components["schemas"]["OpaqueId"];
         };
         Source: {
             /** @description Valeur V1 : `github` */
@@ -435,6 +522,161 @@ export interface operations {
             };
             /** @description `analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_snapshot: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Adresse du visiteur, posée par le serveur du front et utilisée pour
+                 *     la limite de débit. Ignorée sauf si le back est configuré pour s'y fier.
+                 */
+                "X-Client-IP"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "analysisId": "0f3a9c1e5b7d42688a0c4e2f9b1d6a37"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Instantané déjà créé pour cette analyse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotReference"];
+                };
+            };
+            /** @description Instantané créé */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotReference"];
+                };
+            };
+            /** @description `invalid_request` : corps illisible, trop grand (2 Kio) ou mauvais type, champ inconnu, `analysisId` mal formé */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `analysis_expired` : le back n'a plus cette analyse (plus d'une heure,
+             *     évincée, redémarrage), ne l'a jamais eue, ou le partage n'est pas configuré.
+             *     Il faut relancer l'analyse.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
+             *     de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
+             */
+            429: {
+                headers: {
+                    /**
+                     * @description Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                     *     `rate_limited` : délai avant le prochain jeton du client.
+                     *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                     *     `busy` : 10.
+                     */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `internal_error` : écriture impossible */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `snapshot_storage_full` : volume total ou nombre maximal atteint. Sans
+             *     `Retry-After` : aucune échéance n'est connue. Les liens existants restent lisibles.
+             */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_snapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Toute valeur d'une autre forme reçoit `snapshot_not_found`, sans accès
+                 *     au stockage.
+                 */
+                snapshotId: components["schemas"]["OpaqueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Le document enregistré, inchangé. `Cache-Control: no-store`. */
+            200: {
+                headers: {
+                    /** @description Toujours `no-store` */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /**
+             * @description `snapshot_not_found` : lien inconnu, expiré ou retiré, ou partage non
+             *     configuré. Réponse identique dans tous les cas.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `internal_error` : instantané illisible */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

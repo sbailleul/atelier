@@ -309,6 +309,18 @@ impl Store {
         })
     }
 
+    /// Vrai si l'instantané existe encore : connu de l'index, non échu, fichier présent. Ne lit
+    /// pas le fichier et ne le supprime pas.
+    #[must_use]
+    pub fn contains(&self, id: SnapshotId) -> bool {
+        let live = self
+            .lock()
+            .entries
+            .get(&id)
+            .is_some_and(|entry| entry.expires_at > self.now());
+        live && self.path(id).is_file()
+    }
+
     /// Relit un instantané. `None` : inconnu, expiré (le fichier est alors supprimé) ou retiré
     /// depuis le démarrage. Un identifiant inconnu ne touche pas le disque.
     ///

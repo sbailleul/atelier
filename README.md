@@ -22,6 +22,8 @@ Facultatives, à placer dans un fichier `.env` à la racine (ignoré par Git), d
 |---|---|---|
 | `GITHUB_TOKEN` | Jeton GitHub limité à la lecture des dépôts publics. Sans lui, GitHub n'accorde que 60 requêtes par heure. Ne jamais le commiter. | absent |
 | `TRUST_CLIENT_IP_HEADER` | `true` : la limite de débit suit l'en-tête `X-Client-IP`. À n'activer que si seul le front peut joindre le back. | `false` |
+| `SNAPSHOT_DIR` | Dossier des instantanés partageables ([ADR 0009](docs/adr/0009-instantanes-partageables.md)). Absent : partage désactivé, avec un avertissement au démarrage. Un dossier inutilisable fait échouer le démarrage. Compose le fixe sur un volume nommé, sans rien à configurer. **Rien en production avant la vérification de visibilité (#38).** | absent |
+| `SNAPSHOT_MAX_TOTAL_MIB` | Volume total des instantanés, en Mio. Un entier strictement positif, sinon le démarrage échoue. | `1024` |
 
 ### VS Code
 Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).

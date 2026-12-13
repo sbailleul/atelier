@@ -159,7 +159,7 @@ fn requests_to(server: &Server, prefix: &str) -> Vec<String> {
 
 /// Réponse de `POST /api/analyses` pour `o/r` : statut, en-têtes, corps.
 async fn post(client: &GithubClient) -> (u16, HeaderMap, Value) {
-    let app = crate::app(client.clone(), crate::Config::default());
+    let app = crate::app(client.clone(), crate::Config::default()).unwrap();
     let request = Request::post("/api/analyses")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(r#"{"repositoryUrl":"https://github.com/o/r"}"#))
