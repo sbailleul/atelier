@@ -16,6 +16,7 @@ mod reserve;
 pub(crate) mod snapshots;
 #[cfg(test)]
 mod tests;
+mod visibility;
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Weak};
@@ -31,10 +32,13 @@ use time::OffsetDateTime;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use utoipa::ToSchema;
 
-pub use self::config::{Config, ConfigError, SnapshotConfig, snapshot_dir_from_env};
+pub use self::config::{
+    Config, ConfigError, SnapshotConfig, VerificationConfig, snapshot_dir_from_env,
+};
 use self::limit::{ClientLimiter, CreationLimiter, client_key};
 use self::problem::Problem;
 use self::reserve::{AnalysisId, Document, RESERVE_BYTES, Reserve, Ticket};
+use self::visibility::Verifier;
 use crate::github::{
     GithubApi, GithubClient, GithubSource, RepoName, Repository, UrlError, parse_repository_url,
 };
@@ -54,6 +58,13 @@ pub trait Provider: Send + Sync + 'static {
 
     /// `deadline` est la même que celle du parcours.
     fn for_analysis(&self, deadline: Instant) -> Self::Api;
+
+    /// Accès de la vérification de visibilité d'un instantané. Il ne doit pas s'appuyer sur le
+    /// cache de visibilité des analyses : le constat de 15 minutes s'ajouterait à celui de 5.
+    /// Par défaut, celui d'une analyse.
+    fn for_verification(&self, deadline: Instant) -> Self::Api {
+        self.for_analysis(deadline)
+    }
 }
 
 impl Provider for GithubClient {
@@ -61,6 +72,10 @@ impl Provider for GithubClient {
 
     fn for_analysis(&self, deadline: Instant) -> GithubApi {
         GithubClient::for_analysis(self, Some(deadline))
+    }
+
+    fn for_verification(&self, deadline: Instant) -> GithubApi {
+        GithubClient::for_verification(self, Some(deadline))
     }
 }
 
@@ -77,6 +92,10 @@ pub(crate) struct Service<P> {
     store: Option<Arc<Store>>,
     /// Plafonds de création d'un lien, par client.
     creations: CreationLimiter,
+    /// Constats de visibilité à la lecture d'un instantané.
+    verifier: Verifier,
+    /// Espace l'avertissement de remplissage du stockage.
+    fill_alert: Arc<snapshots::FillAlert>,
 }
 
 /// Résultat d'une analyse.
@@ -106,15 +125,23 @@ impl<P> Service<P> {
                 .map(Arc::new)
             })
             .transpose()?;
+        if let Some(store) = &store
+            && let Some(warning) = snapshots::fill_warning(store.usage(), store.limits(), false)
+        {
+            eprintln!("{warning}");
+        }
         let reserve = store
             .is_some()
             .then(|| Reserve::new(RESERVE_BYTES, config.reserve_ttl));
         let results_ttl = config.results_ttl;
+        let verifier = Verifier::new(&config.verification);
         Ok(Self {
             provider,
             config,
             store,
             creations: CreationLimiter::new(),
+            verifier,
+            fill_alert: Arc::new(snapshots::FillAlert::default()),
             running: Arc::new(Semaphore::new(MAX_RUNNING)),
             limiter: ClientLimiter::new(),
             results: Cache::builder()
@@ -147,9 +174,24 @@ async fn purge_every(store: Weak<Store>, period: Duration) {
     loop {
         ticks.tick().await;
         let Some(store) = store.upgrade() else { return };
-        match tokio::task::spawn_blocking(move || store.purge()).await {
-            Ok(0) => {}
-            Ok(count) => println!("{count} expired snapshot(s) removed"),
+        let purged = tokio::task::spawn_blocking(move || {
+            let count = store.purge();
+            (
+                count,
+                snapshots::fill_warning(store.usage(), store.limits(), false),
+            )
+        })
+        .await;
+        match purged {
+            Ok((count, warning)) => {
+                if count > 0 {
+                    println!("{count} expired snapshot(s) removed");
+                }
+                // Toutes les heures, à la suite de la purge : la place qu'elle rend est comptée.
+                if let Some(warning) = warning {
+                    eprintln!("{warning}");
+                }
+            }
             Err(error) => eprintln!("snapshot purge failed: {error}"),
         }
     }

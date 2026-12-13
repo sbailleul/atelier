@@ -73,7 +73,10 @@ export interface paths {
          *     jeton de débit ni changer son échéance. S'il a disparu entre-temps, un nouveau est créé.
          *
          *     Ordre de traitement : validation, analyse en attente, lien déjà créé, limite de débit,
-         *     place disponible, écriture.
+         *     place disponible, écriture. **Le débit est donc consommé même si le stockage est plein** :
+         *     un `503 snapshot_storage_full` coûte au client un jeton de chaque compteur (court terme,
+         *     liens et volume sur 24 h), et réessayer plus tôt que prévu l'épuise sans rien créer.
+         *     Quand plusieurs compteurs refusent, `Retry-After` donne la plus longue de leurs attentes.
          *
          *     L'adresse à partager est `/s/<id>` sur l'origine du front ; l'API ne la construit pas.
          */
@@ -96,6 +99,22 @@ export interface paths {
          * @description La lecture ne repousse pas l'échéance (ADR 0009). Le front ne la demande que depuis le
          *     navigateur, une fois la page chargée, à chaque ouverture, et ne garde la réponse dans aucun
          *     cache.
+         *
+         *     Le document n'est rendu que si tous les dépôts que l'analyse a constatés publics le sont
+         *     encore, avec le même identifiant numérique GitHub, d'après un constat de 15 minutes au plus ;
+         *     sinon le back interroge GitHub (20 s au plus : l'appelant accorde 30 s). Un dépôt devenu
+         *     privé, supprimé ou recréé masque le lien entier : `404 snapshot_not_found`, identique à celui
+         *     d'un lien inconnu. Le lien reste sur le disque et réapparaît au plus 15 minutes après que le
+         *     même dépôt redevient public, avant son échéance.
+         *
+         *     Quand GitHub ne permet pas de conclure (quota, panne, délai, budget de vérification épuisé,
+         *     trop de vérifications en cours), le document n'est pas rendu : `503 snapshot_unavailable`.
+         *     Pendant une panne de GitHub, les liens non vérifiés depuis 15 minutes sont donc illisibles ;
+         *     leur échéance court. Un « non public » déjà constaté l'emporte sur le `503`.
+         *
+         *     Ordre de traitement : forme de l'identifiant, fichier et échéance, constats en cache, débit
+         *     du client, place, appels à GitHub. Une lecture entièrement servie par les constats en cache
+         *     ne compte pas dans le débit du client ; un identifiant inconnu ne coûte aucun appel à GitHub.
          */
         get: operations["read_snapshot"];
         put?: never;
@@ -266,7 +285,7 @@ export interface components {
             /** Format: int32 */
             status: number;
             /** @enum {string} */
-            code: "invalid_request" | "invalid_repository_url" | "unsupported_host" | "repository_not_found" | "no_workflows" | "rate_limited" | "provider_error" | "provider_access_denied" | "provider_quota_exhausted" | "busy" | "analysis_timeout" | "analysis_expired" | "snapshot_not_found" | "snapshot_storage_full" | "internal_error";
+            code: "invalid_request" | "invalid_repository_url" | "unsupported_host" | "repository_not_found" | "no_workflows" | "rate_limited" | "provider_error" | "provider_access_denied" | "provider_quota_exhausted" | "busy" | "analysis_timeout" | "analysis_expired" | "snapshot_not_found" | "snapshot_storage_full" | "snapshot_unavailable" | "internal_error";
         };
         /** @description Un instantané relu : l'enveloppe, et le document tel qu'il a été écrit. */
         Snapshot: {
@@ -473,6 +492,8 @@ export interface operations {
                      *     `rate_limited` : délai avant le prochain jeton du client.
                      *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
                      *     `busy` : 10.
+                     *     `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget
+                     *     de vérification, ou de 10 à 60.
                      */
                     "Retry-After"?: number;
                     [name: string]: unknown;
@@ -512,6 +533,8 @@ export interface operations {
                      *     `rate_limited` : délai avant le prochain jeton du client.
                      *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
                      *     `busy` : 10.
+                     *     `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget
+                     *     de vérification, ou de 10 à 60.
                      */
                     "Retry-After"?: number;
                     [name: string]: unknown;
@@ -597,7 +620,8 @@ export interface operations {
             };
             /**
              * @description `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
-             *     de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
+             *     de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After`, qui peut valoir des heures, est la
+             *     plus longue des attentes des compteurs qui refusent.
              */
             429: {
                 headers: {
@@ -606,6 +630,8 @@ export interface operations {
                      *     `rate_limited` : délai avant le prochain jeton du client.
                      *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
                      *     `busy` : 10.
+                     *     `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget
+                     *     de vérification, ou de 10 à 60.
                      */
                     "Retry-After"?: number;
                     [name: string]: unknown;
@@ -626,6 +652,7 @@ export interface operations {
             /**
              * @description `snapshot_storage_full` : volume total ou nombre maximal atteint. Sans
              *     `Retry-After` : aucune échéance n'est connue. Les liens existants restent lisibles.
+             *     Les jetons de débit du client sont déjà consommés.
              */
             503: {
                 headers: {
@@ -640,7 +667,14 @@ export interface operations {
     read_snapshot: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Adresse du visiteur, posée par le serveur du front et utilisée pour
+                 *     la limite des lectures qui demandent une vérification à GitHub. Ignorée sauf si
+                 *     le back est configuré pour s'y fier.
+                 */
+                "X-Client-IP"?: string;
+            };
             path: {
                 /**
                  * @description Toute valeur d'une autre forme reçoit `snapshot_not_found`, sans accès
@@ -664,8 +698,9 @@ export interface operations {
                 };
             };
             /**
-             * @description `snapshot_not_found` : lien inconnu, expiré ou retiré, ou partage non
-             *     configuré. Réponse identique dans tous les cas.
+             * @description `snapshot_not_found` : lien inconnu, expiré ou retiré, partage non
+             *     configuré, ou dépôt qui n'est plus public. Réponse identique dans tous les cas ;
+             *     le lien peut réapparaître si le dépôt redevient public avant l'échéance.
              */
             404: {
                 headers: {
@@ -675,9 +710,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /**
+             * @description `rate_limited` : trop de lectures de ce client ayant demandé une
+             *     vérification auprès de GitHub (30 par heure, rafale de 10)
+             */
+            429: {
+                headers: {
+                    /**
+                     * @description Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                     *     `rate_limited` : délai avant le prochain jeton du client.
+                     *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                     *     `busy` : 10.
+                     *     `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget
+                     *     de vérification, ou de 10 à 60.
+                     */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description `internal_error` : instantané illisible */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description `snapshot_unavailable` : impossible de vérifier pour l'instant que les
+             *     dépôts sont publics (quota ou panne de GitHub, budget de vérification, délai, trop
+             *     de vérifications en cours). Le lien existe toujours : réessayer plus tard.
+             */
+            503: {
+                headers: {
+                    /**
+                     * @description Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                     *     `rate_limited` : délai avant le prochain jeton du client.
+                     *     `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                     *     `busy` : 10.
+                     *     `snapshot_unavailable` : échéance du quota GitHub (60 au moins), prochain jeton du budget
+                     *     de vérification, ou de 10 à 60.
+                     */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

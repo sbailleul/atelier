@@ -38,7 +38,13 @@ impl Repository for Fake {
         RepositoryReply {
             redirects: 0,
             result: Ok(RepoInfo {
-                id: u64::try_from(repo.repo().len()).unwrap(),
+                // Les dépôts de la fixture figée gardent leurs identifiants : la lecture les
+                // revérifie.
+                id: match repo.full().as_str() {
+                    "example-org/example-repo" => 1234,
+                    "example-org/shared" => 5678,
+                    _ => u64::try_from(repo.repo().len()).unwrap(),
+                },
                 name: repo.clone(),
                 default_branch: "main".to_owned(),
             }),
@@ -561,7 +567,8 @@ async fn reading_does_not_move_the_expiry_and_needs_no_client_address() {
     let analysis = analyze(&app, "repo", OWNER).await;
     let created = create(&app, &analysis, OWNER).await;
     for _ in 0..12 {
-        // Ni limite de débit ni adresse : la lecture ne coûte rien avant la PR de vérification.
+        // Sans adresse, au-delà de la rafale de dix : seule la première lecture a demandé GitHub,
+        // les suivantes sont servies par les constats et ne comptent pas.
         let reply = read(&app, &id_of(&created)).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.json()["expiresAt"], created.json()["expiresAt"]);

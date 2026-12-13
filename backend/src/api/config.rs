@@ -31,6 +31,41 @@ impl SnapshotConfig {
     }
 }
 
+/// Vérification que les dépôts d'un instantané sont toujours publics, à la lecture
+/// ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md)). Les valeurs par défaut sont
+/// celles de l'ADR ; elles ne se règlent pas par l'environnement.
+#[derive(Clone, Debug)]
+pub struct VerificationConfig {
+    /// Durée d'un constat par dépôt : le délai d'exposition annoncé.
+    pub ttl: Duration,
+    /// Lectures par client et par heure qui exigent GitHub.
+    pub reads_per_hour: u32,
+    /// Rafale de ces lectures.
+    pub reads_burst: u32,
+    /// Appels de vérification par heure, tous clients.
+    pub calls_per_hour: u32,
+    /// Rafale de ces appels.
+    pub calls_burst: u32,
+    /// Vérifications simultanées.
+    pub concurrent: usize,
+    /// Durée d'une vérification.
+    pub timeout: Duration,
+}
+
+impl Default for VerificationConfig {
+    fn default() -> Self {
+        Self {
+            ttl: Duration::from_secs(15 * 60),
+            reads_per_hour: 30,
+            reads_burst: 10,
+            calls_per_hour: 1_000,
+            calls_burst: 200,
+            concurrent: 4,
+            timeout: Duration::from_secs(20),
+        }
+    }
+}
+
 /// Réglages de la route. Les valeurs par défaut sont celles de l'ADR 0005.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -51,6 +86,8 @@ pub struct Config {
     pub reserve_ttl: Duration,
     /// Intervalle de la purge des instantanés échus (ADR 0009 : toutes les heures).
     pub purge_period: Duration,
+    /// Vérification de visibilité à la lecture d'un instantané.
+    pub verification: VerificationConfig,
 }
 
 impl Default for Config {
@@ -64,6 +101,7 @@ impl Default for Config {
             snapshots: None,
             reserve_ttl: Duration::from_secs(60 * 60),
             purge_period: Duration::from_secs(60 * 60),
+            verification: VerificationConfig::default(),
         }
     }
 }
