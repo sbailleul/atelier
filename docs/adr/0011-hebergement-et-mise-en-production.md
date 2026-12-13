@@ -1,6 +1,6 @@
 # 0011 — Hébergement et mise en production
 
-Statut : proposé le 2026-12-13 (issue #38). Rien n'est décidé tant que l'utilisateur n'a pas tranché les points de « Ce que seul l'utilisateur décide ou fait ». Prix et limites relevés le 2026-12-13 sur les pages des fournisseurs (sources en fin de document) ; ils changent, à revérifier avant de commander.
+Statut : accepté le 2026-12-13 sur décision de l'utilisateur : option A (un serveur virtuel, Docker Compose, Caddy) chez **Scaleway**, à Paris, sans solution de repli. Le gabarit exact de l'instance reste à fixer après les essais sous charge de #38 (voir « Gabarit de l'instance »). Prix et limites relevés le 2026-12-13 (sources en fin de document) ; ils changent, à revérifier avant de commander.
 
 ## Contexte
 L'issue #38 demande de choisir l'hébergement (question ouverte du [cadrage](../product/cadrage.md)) et de décrire la mise en production. Projet personnel, coût faible, sans domaine acquis. Les ADR [0005](0005-bornes-et-debit.md) et [0009](0009-instantanes-partageables.md) posent déjà des exigences d'exploitation, reprises ici.
@@ -23,49 +23,52 @@ L'issue #38 demande de choisir l'hébergement (question ouverte du [cadrage](../
 Constat sur le code : le front lit aujourd'hui l'adresse de la **connexion TCP** (`getRequestIP()` sans `xForwardedFor`, `frontend/src/server/analyze.ts` et `snapshot.ts`). Derrière un mandataire, il verrait l'adresse du mandataire pour tous les visiteurs, et le back appliquerait un seul seau de débit à tout le service. C5 n'est donc pas tenue par le code : voir « Conséquences ».
 
 ## Options comparées
-Tarifs hors taxes, relevés le 2026-12-13.
+Tarifs hors taxes. Les options B à D sont gardées comme trace de la décision ; aucune n'est un repli.
 
-| | A. VPS + Docker Compose + Caddy | B. Fly.io | C. Railway | D. Render |
+| | A. Serveur virtuel + Docker Compose + Caddy (retenue) | B. Fly.io | C. Railway | D. Render |
 |---|---|---|---|---|
-| Coût mensuel estimé (front + back + 1 Gio de disque) | environ 5 à 7 € (Hetzner CX23 5,99 € ; OVHcloud VPS-1 environ 4,5 à 6,2 $) | environ 6 $ : 256 Mo 2,19 $ + 512 Mo 3,69 $ + volume 0,15 $/Gio, plus sortie 0,02 $/Gio | 5 $ d'abonnement Hobby, usage compris dedans puis RAM 10 $/Gio, CPU 20 $/vCPU ; probablement 8 à 12 $ | environ 14 $ : 2 services payants à 7 $ + disque 0,25 $/Gio |
-| C1 deux processus | oui (Compose) | oui (deux applications) | oui (deux services) | oui (service web + service privé) |
-| C2 back privé | réseau Compose interne, aucun port publié | réseau privé `.internal`, aucun service public déclaré pour le back | `.railway.internal`, sans domaine public | service privé |
-| C3 disque durable, une instance | volume Docker sur le disque du VPS | un volume par machine, une machine | volume (5 Gio max en Hobby) | disque persistant ; interdit plusieurs instances, désactive les déploiements sans coupure |
-| C5 adresse du visiteur | en-tête posé par Caddy, que nous contrôlons | `Fly-Client-IP` | `X-Real-IP` (le bord l'écrase ; confirmé seulement par des échanges de forum, pas par la documentation) | non vérifié |
-| C6 `/s/<id>` hors des journaux | nous maîtrisons tout : Caddy ne journalise pas ces adresses | journaux de l'application seulement ; le journal du mandataire est à vérifier à l'essai | **non tenue** : le bord journalise chaque requête d'un domaine public, aucun moyen de l'éteindre trouvé | non vérifié |
-| C7 arrêt de 35 s | `stop_grace_period` | `kill_timeout`, 300 s au plus | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (bornes non documentées) | `maxShutdownDelaySeconds` 300 s au plus, mais un message de forum dit qu'un service avec disque ne peut pas le régler (non vérifié) |
-| C10 accès pour retirer un lien | SSH puis `docker compose exec` | `fly ssh console` | shell distant de la plateforme | shell du tableau de bord |
-| C11 domaine non acquis | **non tenue** : le certificat public exige un nom de domaine | tenue : `*.fly.dev` avec TLS | tenue : `*.up.railway.app` | tenue : `*.onrender.com` |
-| Sauvegardes | à faire par nous (voir plus bas) | instantanés quotidiens du volume, durée de conservation à confirmer | non vérifié | instantanés du disque, non vérifié |
-| Dépendance au fournisseur | faible : même Compose qu'en développement | moyenne (`fly.toml`, `flyctl`) | forte | moyenne |
+| Coût mensuel estimé | voir « Gabarit de l'instance » : environ 12 à 25 € | environ 6 $ | 5 $ d'abonnement puis usage ; probablement 8 à 12 $ | environ 14 $ |
+| C3 disque durable, une instance | volume de bloc séparé, monté sur le serveur | un volume lié à une machine | volume (5 Gio au plus en Hobby) | disque persistant ; désactive les déploiements sans coupure |
+| C6 `/s/<id>` hors des journaux | nous maîtrisons tout : Caddy ne journalise pas ces adresses | journal du mandataire non documenté | **non tenue** : le bord journalise chaque requête d'un domaine public, aucun moyen de l'éteindre trouvé | non vérifié |
+| C7 arrêt de 35 s | `stop_grace_period` | réglable | bornes non documentées | réglable, mais un message de forum dit qu'un service avec disque ne peut pas le régler (non vérifié) |
+| C10 retirer un lien | SSH puis `docker compose exec` | outil du fournisseur | shell distant | shell du tableau de bord |
+| C11 domaine non acquis | **non tenue** : le certificat public exige un nom de domaine | tenue | tenue | tenue |
+| Dépendance au fournisseur | faible : même Compose qu'en développement | moyenne | forte | moyenne |
 
-### A. VPS + Docker Compose + Caddy
-Un serveur Linux, le même Compose qu'en développement, Caddy devant le front (TLS automatique, `log` maîtrisé).
-- Pour : seul à tenir C6, C7 et C10 sans réserve, parce que nous maîtrisons chaque couche ; coût le plus bas ; peu de dépendance.
+### A. Serveur virtuel + Docker Compose + Caddy : retenue
+Un serveur Linux, le même Compose qu'en développement, Caddy devant le front (TLS automatique, journaux maîtrisés).
+- Pour : seule à tenir C6, C7 et C10 sans réserve, parce que nous maîtrisons chaque couche ; peu de dépendance au fournisseur.
 - Contre : nous administrons le système (mises à jour, pare-feu, sauvegardes) ; C11 : un domaine est nécessaire pour le certificat ; une seule machine, donc une panne coupe le service (acceptable pour un projet personnel).
-- Disponibilité : au 2026-12-13, la page Hetzner marque **toutes** les offres économiques « actuellement indisponibles » et une source signale une hausse de prix le 15 juin 2026. OVHcloud propose une offre équivalente (2 vCores, 4 Go). Le choix du fournisseur est donc ouvert ; l'architecture ne dépend pas de lui.
+- Fournisseur : **Scaleway**, région de Paris. Hetzner, envisagé d'abord, marque toutes ses offres économiques « indisponibles » à la commande au 2026-12-13.
 
-### B. Fly.io
-Deux applications, un volume, TLS sur `*.fly.dev`.
-- Pour : fonctionne sans domaine ; coût proche d'un VPS ; réseau privé natif ; arrêt gracieux réglable.
-- Contre : le volume est lié à un seul serveur physique (un incident sur cet hôte immobilise l'application) ; la prise en compte de C6 (journal du mandataire) n'est pas documentée et demande un essai ; deux `fly.toml` et un outil propriétaire ; 256 Mo risque d'être insuffisant pour le front Node (à mesurer).
-- C'est le **repli** si l'utilisateur ne veut pas acquérir de domaine tout de suite.
+### B. Fly.io, C. Railway, D. Render : écartées
+- B : volume lié à une seule machine, journal du mandataire non documenté pour C6, outil propriétaire. L'utilisateur ne la garde pas comme repli.
+- C : C6 non tenue, et le coût réel dépend de l'usage.
+- D : au moins deux fois plus chère ; un disque désactive les déploiements sans coupure et rend incertain le délai d'arrêt de 35 s ; journaux de requêtes non vérifiés.
 
-### C. Railway
-Écartée : C6 n'est pas tenue (journaux HTTP du bord pour tout domaine public, sans moyen trouvé de les couper pour un chemin), et le coût réel dépend de l'usage.
-
-### D. Render
-Écartée : au moins deux fois plus chère que A ou B ; un disque désactive les déploiements sans coupure et rend incertain le délai d'arrêt de 35 s (C7) ; journaux de requêtes non vérifiés (C6).
-
-## Décision proposée
-**Option A : un VPS Linux, Docker Compose, Caddy devant le front**, avec l'option B en repli temporaire tant que le domaine n'est pas acquis.
+## Décision
+**Option A chez Scaleway (Paris), sans repli.** Tant que le domaine n'est pas acquis, le service n'est pas mis en ligne : les essais passent par un tunnel SSH.
 
 Raisons :
-1. C6 est l'exigence qui élimine le plus d'options (Railway) et qui n'est vérifiable de bout en bout que si nous maîtrisons le mandataire.
-2. C3 est triviale sur une machine : un volume, un processus, aucune orchestration.
-3. Le Compose de production est proche de celui du développement : peu de choses nouvelles à apprendre ou à maintenir.
-4. C'est l'option la moins chère, et la moins liée à un fournisseur (on déplace le Compose et le volume).
-5. La contrepartie, administrer le système, est bornée : une machine, quatre ports, aucune base de données.
+1. C6 est l'exigence qui élimine le plus d'options et qui n'est vérifiable de bout en bout que si nous maîtrisons le mandataire.
+2. C3 est simple sur une machine : un volume, un processus, aucune orchestration.
+3. Le Compose de production est proche de celui du développement.
+4. Le fournisseur est interchangeable (on déplace le Compose et le volume) ; Scaleway est européen et facture à l'heure.
+5. La contrepartie, administrer le système, est bornée : une machine, trois ports, aucune base de données.
+
+### Gabarit de l'instance
+Les pages tarifaires de Scaleway refusent la lecture automatique : les chiffres viennent de la presse spécialisée et de comparateurs, et le fournisseur ne les a pas confirmés. **À relire dans la console de Scaleway avant de commander.**
+
+| Gamme | Gabarit | Prix annoncé par mois | Remarques |
+|---|---|---|---|
+| Développement (DEV1) | DEV1-S : 2 vCPU, 2 Go | environ 6 à 6,5 € | gamme annoncée pour le développement et les tests, aussi pour de petits services ; aucun engagement de production trouvé |
+| Play (PLAY2) | PLAY2-PICO : 1 vCPU, 2 Go | environ 10,4 € | à processeur partagé ; absent de la zone PAR3 |
+| Play (PLAY2) | PLAY2-NANO : 2 vCPU, 4 Go | environ 19,7 à 20,1 € | idem |
+| Production (PRO2) | PRO2-XXS : 2 vCPU, 8 Go | environ 41 € | gamme de production, hors de notre budget |
+
+À ces prix s'ajoutent le stockage (les gabarits PLAY2 s'accompagnent de volumes de bloc, environ 0,095 €/Go/mois depuis le 1er juin 2026), l'adresse IPv4 publique (tarif non relevé) et les instantanés (environ 0,036 €/Go/mois). Scaleway annonce une hausse ciblée au 1er janvier 2027 (lignes non confirmées ; une source la chiffre à 10 % sur le stockage) : les prix de la commande font foi.
+
+Proposition : **commencer par PLAY2-PICO** (2 Go suffisent s'ils tiennent la charge) **et passer à PLAY2-NANO** si les essais sous charge de #38 montrent un manque de mémoire. DEV1-S, moins cher et à deux cœurs, reste possible, mais sa gamme n'est pas annoncée pour la production : l'utilisateur peut le choisir en connaissance de cause. Le choix final suit les mesures, il ne les précède pas ; c'est le premier travail de la PR 6 ci-dessous. Zone : PAR1 ou PAR2 (PAR3 n'a pas ces gabarits).
 
 ## Forme de la mise en production
 
@@ -87,17 +90,20 @@ Construction et diffusion : l'intégration continue construit les deux images et
 ### Réseau (`compose.prod.yaml`, à écrire)
 Trois services : `caddy`, `frontend`, `backend`.
 - Réseau `edge` : `caddy` et `frontend`. Réseau `internal` (`internal: true`, sans accès à l'extérieur) : `frontend` et `backend`. Le back est aussi sur un réseau par défaut, **sans port publié**, pour sortir vers GitHub. Seul `caddy` publie des ports (80 et 443). C2 est ainsi tenue par construction, et `TRUST_CLIENT_IP_HEADER=true` est sûr.
-- Pare-feu du fournisseur (et non `ufw`, que les ports publiés de Docker contournent) : entrées 80, 443 et 22 seulement ; 22 restreint à l'adresse de l'utilisateur si elle est stable. SSH par clé uniquement, sans mot de passe ; mises à jour de sécurité automatiques du système.
-- Caddy : proxy inverse vers `frontend:3000`, TLS automatique ; il **écrase** l'en-tête d'adresse (`header_up X-Real-IP {remote_host}`) pour que le visiteur ne puisse pas le choisir, et fixe `read_header` à environ 10 s. Le front doit lire cet en-tête (voir « Conséquences ») ; le front n'étant joignable que par Caddy, il peut s'y fier, et le back ne lit `X-Client-IP` que de lui.
+- Pare-feu : les groupes de sécurité de Scaleway (et non `ufw`, que les ports publiés de Docker contournent) : entrées 80, 443 et 22 seulement ; 22 restreint à l'adresse de l'utilisateur si elle est stable. SSH par clé uniquement, sans mot de passe ; mises à jour de sécurité automatiques du système.
+- Caddy : proxy inverse vers `frontend:3000`, TLS automatique ; il **écrase** l'en-tête d'adresse (`header_up X-Real-IP {remote_host}`) pour que le visiteur ne puisse pas le choisir, et fixe `read_header` à environ 10 s. Le front lit cet en-tête, dont **le nom est un réglage** (voir « Conséquences ») ; il n'est joignable que par Caddy, il peut donc s'y fier, et le back ne lit `X-Client-IP` que de lui.
 - `backend` : variable `BIND_ADDR=0.0.0.0:8081` (à l'intérieur du conteneur seulement), `healthcheck` sur `/api/health`, `init: true`. `frontend` : `BACKEND_URL=http://backend:8081`, `depends_on` avec `service_healthy`.
 
 ### Arrêt gracieux (C7)
 `backend` : `stop_grace_period: 40s` (35 s plus une marge). `frontend` : `45s`, car Compose l'arrête avant le back et il attend le back jusqu'à 40 s (ADR 0005). Pire cas d'un déploiement : environ 85 s d'arrêt. À essayer : envoyer `SIGTERM` pendant une analyse longue et vérifier qu'elle se termine ; vérifier que le serveur Node du front gère `SIGTERM` (son délai propre est à régler s'il est plus court).
 
 ### Secrets et configuration
-Un fichier `.env` sur le serveur, hors du dépôt et des images, droits `600`, lu par `env_file` : `GITHUB_TOKEN`, `SNAPSHOT_CONTACT_EMAIL`, `TRUST_CLIENT_IP_HEADER=true`, nom de domaine pour Caddy. Le modèle `.env.example` reste sans valeur.
+Un fichier `.env` sur le serveur, hors du dépôt et des images, droits `600`, lu par `env_file` : `GITHUB_TOKEN`, `SNAPSHOT_CONTACT_EMAIL`, `TRUST_CLIENT_IP_HEADER=true`, le nom de l'en-tête d'adresse, nom de domaine pour Caddy. Le modèle `.env.example` reste sans valeur.
 
 Jeton GitHub (C4) : un jeton à granularité fine, accès « dépôts publics » en lecture seule, sans aucune autre permission. Une date d'expiration est obligatoire : **elle est à noter et à renouveler** ; le back signale un `401` (`invalid GITHUB_TOKEN`). De préférence, créer le jeton depuis un compte GitHub qui ne possède aucun dépôt privé : cela ajoute une barrière à l'exigence de #38 (« privé ou inexistant donnent la même réponse »), dont l'essai reste à faire avec ce jeton.
+
+### Stockage
+Les instantanés vivent sur un **volume de bloc Scaleway séparé** du disque système, monté dans `/data` sur le serveur et donné au conteneur du back en montage direct (`/data/snapshots`). Ils survivent ainsi à la reconstruction du serveur, se sauvegardent par instantané de volume et peuvent être agrandis. Le plafond de l'application est de 1 Gio (ADR 0009) : un volume de 5 à 10 Gio suffit largement, pour moins de 1 € par mois.
 
 ### Journaux (C6)
 - Journal d'accès de Caddy : **désactivé** (le comportement par défaut ; ne pas ajouter de directive `log` d'accès). Le service n'en a pas besoin : le débit est borné dans l'application. Si l'utilisateur en veut un plus tard, il exclut `/s/*` avec la directive `log_skip` ou un filtre sur `request>uri`.
@@ -107,8 +113,8 @@ Jeton GitHub (C4) : un jeton à granularité fine, accès « dépôts publics »
 - Exploitation : l'avertissement de remplissage du stockage (à partir de 80 %) est relevé par `docker compose logs --since 24h backend`. Voir la décision n° 6 de l'utilisateur pour une alerte automatique.
 
 ### Sauvegardes
-Un instantané se perd sans gravité (le lien disparaît ; il expire de toute façon à 90 jours). Le besoin est donc modeste et la règle simple : **sauvegarde du volume `snapshots` seul, courte durée de conservation**.
-- Méthode : l'option de sauvegarde automatique du fournisseur (disque entier, quotidienne), à défaut un `tar` du volume par `cron` une fois par jour vers un second emplacement (autre machine ou stockage objet), 7 copies.
+Un instantané se perd sans gravité (le lien disparaît ; il expire de toute façon, voir ADR 0009). Le besoin est modeste : **sauvegarde du volume des instantanés seul, courte durée de conservation**.
+- Méthode : un instantané du volume de bloc de Scaleway (environ 0,036 €/Go/mois), pris chaque jour. La planification automatique d'un instantané n'est pas confirmée par la documentation lue : à défaut, une tâche `cron` sur le serveur lance l'outil en ligne de commande de Scaleway, ou archive le dossier (`tar`) vers un stockage objet avec une règle d'expiration. 7 copies conservées.
 - Les écritures de l'ADR 0009 sont des fichiers entiers ; l'atomicité (écriture dans un fichier temporaire puis renommage) est à confirmer par `dev-back` pour qu'une sauvegarde ne contienne pas de fichier tronqué.
 - Un retrait ne doit pas être annulé par une restauration : la conservation des sauvegardes reste de 7 jours, et la procédure de restauration passe par la liste des retraits faits depuis (tenue à la main par l'exploitant).
 - Ni le jeton ni `.env` ne sont dans la sauvegarde du volume ; ils sont gardés par l'utilisateur à part (gestionnaire de mots de passe).
@@ -117,24 +123,30 @@ Un instantané se perd sans gravité (le lien disparaît ; il expire de toute fa
 Retrait d'un lien : `ssh` puis `docker compose exec backend backend snapshots remove <id>` (ADR 0009). Sonde externe gratuite sur la page d'accueil pour être prévenu d'une panne. Mises à jour de l'application : `pull` puis `up -d`.
 
 ## Ce que seul l'utilisateur décide ou fait
-1. **Valider ou changer l'hébergement** (option A recommandée, option B en repli).
-2. **Créer le compte chez le fournisseur** (carte bancaire) et **choisir l'offre** : au moins 2 Go de mémoire, un disque de 40 Go, le datacentre (Union européenne conseillée). Hetzner est indisponible à l'achat au 2026-12-13 : OVHcloud ou un autre fournisseur est à envisager.
-3. **Acquérir un nom de domaine** (ordre de 10 € par an chez un bureau d'enregistrement) et créer l'enregistrement DNS vers le serveur. Sans lui, pas de certificat public avec l'option A : le repli est l'option B, ou un essai par tunnel SSH.
-4. **Fournir l'adresse de contact de retrait** (cadrage, question ouverte) : une adresse dédiée, ni personnelle ni liée à une issue publique ; elle peut être un alias sur le domaine. Elle devient `SNAPSHOT_CONTACT_EMAIL`.
-5. **Créer le jeton GitHub** (granularité fine, dépôts publics en lecture seule, expiration), idéalement depuis un compte sans dépôt privé, **le placer lui-même dans `.env` sur le serveur** et **noter sa date de renouvellement**. Aucun agent ne doit le voir.
+1. **Créer le compte Scaleway** (carte bancaire), commander l'instance (PLAY2-PICO pour commencer, voir « Gabarit de l'instance ») à Paris (PAR1 ou PAR2), un volume de bloc de 5 à 10 Gio, une adresse IPv4 et le groupe de sécurité. Relire les prix dans la console : ceux de cet ADR sont secondaires.
+2. **Acquérir un nom de domaine** (ordre de 10 € par an chez un bureau d'enregistrement, éventuellement Scaleway) et créer l'enregistrement DNS vers le serveur. Sans lui, pas de mise en ligne.
+3. **Fournir l'adresse de contact de retrait** (cadrage, question ouverte) : une adresse dédiée, ni personnelle ni liée à une issue publique ; elle peut être un alias sur le domaine. Elle devient `SNAPSHOT_CONTACT_EMAIL`.
+4. **Créer le jeton GitHub** (granularité fine, dépôts publics en lecture seule, expiration), idéalement depuis un compte sans dépôt privé, **le placer lui-même dans `.env` sur le serveur** et **noter sa date de renouvellement**. Aucun agent ne doit le voir.
+5. **Créer les dépôts d'essai** qui lui appartiennent (un public, un privé, un interne si son compte le permet) pour la vérification « privé ou inexistant donnent la même réponse », et fournir le jeton de production pour cet essai sans le divulguer.
 6. **Choisir le niveau d'alerte** : relève manuelle hebdomadaire (par défaut proposé) ou alerte automatique de remplissage du stockage (demande un moyen d'envoi, donc un petit travail en plus).
-7. **Accepter la durée de conservation des sauvegardes** (7 jours) et le coût de l'option de sauvegarde du fournisseur.
+7. **Accepter la durée de conservation des sauvegardes** (7 jours) et leur coût.
 8. **Faire les essais à la main** de #38 : lecteur d'écran et appareils réels sur la page d'un instantané.
 9. **Déployer** la première fois et à chaque version (aucun agent n'a d'accès au serveur).
 10. Décider du **nom du produit** (il fixe le nom du domaine ; question ouverte du cadrage).
+11. **Confirmer le gabarit** après les mesures sous charge.
 
 ## Conséquences
 - À créer ensuite, une PR chacune, sous #38 :
-  1. `dev-front` : lire l'adresse du visiteur dans l'en-tête posé par Caddy quand un réglage l'active (nouvelle variable, désactivée par défaut), au lieu de la seule adresse de connexion ; greffon `nitro` et script `start` ; tests.
+  1. `dev-front` : lire l'adresse du visiteur dans un en-tête **dont le nom est configurable** (nouvelle variable d'environnement, sans valeur par défaut : absente, le front garde l'adresse de la connexion ; en production, `X-Real-IP` posé par Caddy), validée comme adresse IP, au lieu de la seule adresse de connexion ; greffon `nitro` et script `start` ; tests.
   2. `dev-back` : délai de lecture des en-têtes et plafond de connexions (critères de #38, hors de cet ADR).
   3. `dev-back` et `dev-front` : les deux Dockerfiles, `.dockerignore`, essai de construction et de démarrage, certificats compris.
   4. Intégration continue : construction des images et publication dans `ghcr.io`.
   5. `compose.prod.yaml`, Caddyfile et documentation d'exploitation (déploiement, retrait, sauvegarde, restauration, renouvellement du jeton).
+  6. `dev-back` : essais réels avec le jeton (analyse complète, quota) et sous charge (mémoire, limites), sur le serveur de Scaleway ou une copie ; résultats dans `docs/veille/`, qui fixent le gabarit de l'instance. Dépend des PR 3 à 5 et du jeton fourni par l'utilisateur.
+  7. `dev-back` : vérification « un dépôt privé ou interne et un dépôt inexistant donnent la même réponse », pour le dépôt de départ comme pour un élément du graphe, avec le jeton de production et les dépôts d'essai de l'utilisateur ; correction avant la mise en production si les réponses diffèrent (#49, ADR 0004). Résultat dans `docs/veille/`.
+- **Condition de mise en production** : la vérification de visibilité à la lecture (#72, cinquième PR back de l'ADR 0009) doit être mergée avant toute mise en ligne, avec l'avertissement de remplissage du stockage qu'elle ajoute. Sans elle, un lien se lit sans contrôle.
+- La durée de conservation d'un lien est décidée : 90 jours à partir de la création, sans prolongation ([ADR 0009](0009-instantanes-partageables.md), décision de l'utilisateur du 2026-12-10). Cet ADR ne la change pas.
+- **Le cadrage est à mettre à jour** (`chef-de-projet`) : la question ouverte « Où héberger le service ? » est tranchée par cet ADR. Le domaine, le nom du produit et l'adresse de contact restent ouverts.
 - Un seul serveur : une panne ou un redémarrage coupe le service. L'indisponibilité est acceptée pour un projet personnel.
 - Compteurs de débit et analyses en cours sont perdus à chaque redémarrage ; un déploiement vide aussi les caches (ADR 0005).
 - Plus de contrôle, plus de travail : mises à jour du système, de Docker et de Caddy à notre charge (périodicité à décider : par exemple au moment des déploiements).
@@ -143,8 +155,8 @@ Retrait d'un lien : `ssh` puis `docker compose exec backend backend snapshots re
 
 ## Sources (consultées le 2026-12-13)
 - Hébergement TanStack Start : https://tanstack.com/start/latest/docs/framework/react/guide/hosting
-- Hetzner Cloud, offres économiques et performances régulières : https://www.hetzner.com/cloud/cost-optimized et https://www.hetzner.com/cloud/regular-performance
-- OVHcloud VPS : https://us.ovhcloud.com/vps/
-- Fly.io, prix : https://docs.fly.io/about/pricing ; arrêt (`kill_timeout`) : https://fly.io/docs/reference/configuration/ ; en-têtes : https://fly.io/docs/networking/request-headers/
-- Railway, offres : https://docs.railway.com/pricing/plans ; arrêt : https://docs.railway.com/deployments/deployment-teardown
+- Scaleway, annonce des prix (en vigueur le 1er juin 2026) : https://www.scaleway.com/en/blog/a-transparent-update-on-scaleway-pricing/ ; hausse ciblée du 1er janvier 2027 : https://www.scaleway.com/en/blog/navigating-the-hardware-supercycle-and-impact-on-scaleway-pricing/ ; instances : https://www.scaleway.com/en/pricing/virtual-instances/ ; gamme de développement : https://www.scaleway.com/en/docs/compute/instances/reference-content/cost-optimized/. Ces pages ont refusé la lecture automatique (403) : les prix viennent de résultats de recherche et de comparateurs (https://www.eucloudcost.com/providers/scaleway/), non confirmés.
+- Hetzner Cloud, offres économiques : https://www.hetzner.com/cloud/cost-optimized
+- Fly.io, prix : https://docs.fly.io/about/pricing
+- Railway, offres : https://docs.railway.com/pricing/plans
 - Render, prix : https://render.com/pricing.md ; arrêt et disques : https://render.com/articles/how-render-handles-zero-downtime-deploys
