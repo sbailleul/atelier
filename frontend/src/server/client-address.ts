@@ -5,7 +5,8 @@
  * Without setting, the address is the one of the TCP connection and no header is read, whatever
  * the request carries. With `CLIENT_IP_HEADER` set to the name of a header, the address is read
  * from it: only to be set when every request goes through a reverse proxy that overwrites that
- * header and when nobody can reach the front around it (Caddy: `X-Forwarded-For`).
+ * header and when nobody can reach the front around it. Production, behind Caddy (ADR 0011):
+ * `X-Real-IP`, a single value that Caddy sets to the address of the connection.
  */
 
 /** An HTTP header name (RFC 9110 token): anything else is a typing error, not a setting. */
@@ -20,8 +21,9 @@ export function parseClientIpHeader(value: string | undefined): string | undefin
 export const clientIpHeaderName = () => parseClientIpHeader(process.env.CLIENT_IP_HEADER);
 
 /**
- * The last entry of the value: a proxy appends the address it saw at the end of a list such as
- * `X-Forwarded-For`, whereas the entries before it come from the visitor and can be forged.
+ * The last entry of the value, as a tolerance for a list: a proxy appends the address it saw at the
+ * end, whereas the entries before it come from the visitor and can be forged. Right with one proxy
+ * only: behind a CDN in front of Caddy, it is the address of the CDN.
  */
 export function lastAddress(value: string | undefined): string | undefined {
 	const last = value?.split(",").at(-1)?.trim();

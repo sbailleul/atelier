@@ -12,7 +12,7 @@
 		"preview": "vite preview",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"test:e2e": "playwright test --project=chromium --project=dev",
+		"test:e2e": "playwright test --project=chromium --project=proxied --project=dev",
 		"report": "node scripts/allure-report.mjs",
 		"perf": "playwright test --project=perf",
 		"bench:layout": "node scripts/bench-layout.mjs",
