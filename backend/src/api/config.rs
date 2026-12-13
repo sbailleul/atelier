@@ -6,11 +6,14 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::server::ConnectionLimits;
 use crate::snapshot::DEFAULT_MAX_TOTAL_MIB;
 
 const TRUST_CLIENT_IP_HEADER: &str = "TRUST_CLIENT_IP_HEADER";
 const SNAPSHOT_DIR: &str = "SNAPSHOT_DIR";
 const SNAPSHOT_MAX_TOTAL_MIB: &str = "SNAPSHOT_MAX_TOTAL_MIB";
+const HEADER_TIMEOUT_SECS: &str = "HEADER_TIMEOUT_SECS";
+const MAX_CONNECTIONS: &str = "MAX_CONNECTIONS";
 
 /// Stockage des instantanés. Sa présence active le partage.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +91,8 @@ pub struct Config {
     pub purge_period: Duration,
     /// Vérification de visibilité à la lecture d'un instantané.
     pub verification: VerificationConfig,
+    /// Bornes des connexions entrantes, appliquées par [`crate::serve`].
+    pub connections: ConnectionLimits,
 }
 
 impl Default for Config {
@@ -102,6 +107,7 @@ impl Default for Config {
             reserve_ttl: Duration::from_secs(60 * 60),
             purge_period: Duration::from_secs(60 * 60),
             verification: VerificationConfig::default(),
+            connections: ConnectionLimits::default(),
         }
     }
 }
@@ -111,6 +117,8 @@ impl Default for Config {
 pub enum ConfigError {
     /// `SNAPSHOT_MAX_TOTAL_MIB` n'est pas un entier strictement positif.
     InvalidTotal,
+    /// La variable n'est pas un entier strictement positif.
+    NotPositive(&'static str),
     /// Une variable n'est pas du texte valide.
     NotUnicode(&'static str),
 }
@@ -121,6 +129,7 @@ impl fmt::Display for ConfigError {
             Self::InvalidTotal => {
                 write!(f, "{SNAPSHOT_MAX_TOTAL_MIB} must be a whole number above 0")
             }
+            Self::NotPositive(name) => write!(f, "{name} must be a whole number above 0"),
             Self::NotUnicode(name) => write!(f, "{name} is not valid text"),
         }
     }
@@ -153,9 +162,18 @@ impl Config {
                 .filter(|&mib| mib > 0)
                 .ok_or(ConfigError::InvalidTotal)?,
         };
+        let defaults = ConnectionLimits::default();
+        let connections = ConnectionLimits {
+            header_timeout: positive(&get, HEADER_TIMEOUT_SECS)?
+                .map_or(defaults.header_timeout, Duration::from_secs),
+            max_connections: positive(&get, MAX_CONNECTIONS)?
+                .map_or(Ok(defaults.max_connections), usize::try_from)
+                .map_err(|_| ConfigError::NotPositive(MAX_CONNECTIONS))?,
+        };
         Ok(Self {
             trust_client_ip,
             snapshots: snapshot_dir(&get).map(|dir| SnapshotConfig { dir, max_total_mib }),
+            connections,
             ..Self::default()
         })
     }
@@ -176,6 +194,23 @@ pub fn snapshot_dir_from_env() -> Option<PathBuf> {
 
 fn snapshot_dir(get: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     non_empty(get, SNAPSHOT_DIR).map(PathBuf::from)
+}
+
+/// Entier strictement positif, ou `None` si la variable est absente ou vide.
+fn positive(
+    get: &impl Fn(&str) -> Option<OsString>,
+    name: &'static str,
+) -> Result<Option<u64>, ConfigError> {
+    non_empty(get, name)
+        .map(|text| {
+            text.to_str()
+                .ok_or(ConfigError::NotUnicode(name))?
+                .parse::<u64>()
+                .ok()
+                .filter(|&value| value > 0)
+                .ok_or(ConfigError::NotPositive(name))
+        })
+        .transpose()
 }
 
 fn non_empty(get: &impl Fn(&str) -> Option<OsString>, name: &str) -> Option<OsString> {
@@ -254,5 +289,31 @@ mod tests {
         assert!(trusts("true"));
         assert!(!trusts("false"));
         assert!(!trusts("1"));
+    }
+
+    #[test]
+    fn connection_limits_have_defaults_and_come_from_the_environment() {
+        let defaults = parsed(&[]).unwrap().connections;
+        assert_eq!(defaults, ConnectionLimits::default());
+        assert_eq!(defaults.header_timeout, Duration::from_secs(10));
+        assert_eq!(defaults.max_connections, 1024);
+        let set = parsed(&[("HEADER_TIMEOUT_SECS", "3"), ("MAX_CONNECTIONS", "50")]).unwrap();
+        assert_eq!(set.connections.header_timeout, Duration::from_secs(3));
+        assert_eq!(set.connections.max_connections, 50);
+        // Vide : comme absente.
+        let empty = parsed(&[("HEADER_TIMEOUT_SECS", ""), ("MAX_CONNECTIONS", "")]).unwrap();
+        assert_eq!(empty.connections, ConnectionLimits::default());
+    }
+
+    #[test]
+    fn invalid_connection_limits_fail_the_startup() {
+        for name in ["HEADER_TIMEOUT_SECS", "MAX_CONNECTIONS"] {
+            for bad in ["0", "-1", "1.5", "abc", " 5", "99999999999999999999999"] {
+                assert!(
+                    matches!(parsed(&[(name, bad)]), Err(ConfigError::NotPositive(n)) if n == name),
+                    "{name}={bad:?}"
+                );
+            }
+        }
     }
 }

@@ -76,11 +76,18 @@ Le front appelle le back depuis le serveur (ADR 0001) : le back ne voit que l'ad
 
 Le back répond en 30 s au plus après avoir reçu la requête entière. Sa lecture peut prendre jusqu'à 5 s avant cela : le pire cas est de **35 s**. Le délai d'appel du front vers `POST /api/analyses` garde une marge au-delà (40 s conseillées).
 
+### Connexions
+Le service borne ce que `axum::serve` ne borne pas (issue #38). Valeurs par défaut, réglables par l'environnement (`HEADER_TIMEOUT_SECS`, `MAX_CONNECTIONS`, README) ; une valeur qui n'est pas un entier strictement positif fait échouer le démarrage.
+- **Réception des en-têtes : 10 s**, depuis l'ouverture de la connexion ou la fin de la réponse précédente. Passé ce délai, la connexion est fermée sans réponse. Cela protège des clients qui envoient les en-têtes au compte-gouttes (« slowloris ») et ferme aussi les connexions persistantes restées inactives. Ce délai précède les 5 s de lecture du corps : il ne change pas le pire cas de 35 s.
+- **Connexions simultanées : 1 024**, toutes adresses confondues. La place est prise avant d'accepter : au plafond, le service n'accepte plus et les suivantes attendent dans la file d'écoute du système jusqu'à une place libre (ni refus, ni descripteur consommé). Le front, seul client attendu (ADR 0001), reste très en deçà ; la valeur protège les descripteurs, pas le débit.
+- HTTP/1.1 seulement, comme avant (`axum` n'active pas HTTP/2 ici). Le plafond ne remplace pas les limites de débit et d'analyses : il borne les ressources du processus.
+- Pas de plafond par adresse : derrière le front, toutes les connexions viennent de la même. Un plafond par adresse relève du mandataire de l'hébergement.
+
 ### Arrêt
 Sur `SIGTERM`, le back cesse d'accepter et laisse 35 s aux requêtes en cours. Docker coupe à 10 s par défaut : le déploiement devra porter ce délai (`stop_grace_period` avec Compose). Une analyse détachée dont le client est parti n'est pas attendue.
 
 ## Conséquences
-- Restes connus : pas de délai de lecture des en-têtes ni de limite globale de connexions ; une route inconnue et un `405` ne sont pas au format `Problem` ; `compose.yaml` ne transmet ni `GITHUB_TOKEN` ni `TRUST_CLIENT_IP_HEADER` (en développement : appels anonymes et un seul seau de débit pour tous les visiteurs du front).
+- Restes connus : une route inconnue et un `405` ne sont pas au format `Problem` ; `compose.yaml` ne transmet ni `GITHUB_TOKEN` ni `TRUST_CLIENT_IP_HEADER` (en développement : appels anonymes et un seul seau de débit pour tous les visiteurs du front).
 - Pendant 5 minutes, recharger montre le même graphe, même si le dépôt a changé.
 - Les réponses en cache ne sont pas limitées en débit : leur coût est local (mémoire, sérialisation).
 - Une analyse annulée ou en erreur a consommé son jeton.
