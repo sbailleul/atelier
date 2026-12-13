@@ -29,26 +29,37 @@ impl SnapshotId {
     /// Lit exactement `^[0-9a-f]{32}$`.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let text = text.as_bytes();
-        if text.len() != 32 {
-            return None;
-        }
-        let mut bytes = [0; 16];
-        let (pairs, _) = text.as_chunks::<2>();
-        for (byte, [high, low]) in bytes.iter_mut().zip(pairs) {
-            *byte = (nibble(*high)? << 4) | nibble(*low)?;
-        }
-        Some(Self(bytes))
+        parse_hex(text).map(Self)
     }
 
     #[must_use]
     pub fn to_hex(self) -> String {
-        self.0.iter().fold(String::with_capacity(32), |mut hex, b| {
-            // Écrire dans une `String` ne peut pas échouer.
-            let _ = write!(hex, "{b:02x}");
-            hex
-        })
+        hex_of(&self.0)
     }
+}
+
+/// Lit exactement `^[0-9a-f]{32}$`. Partagé avec l'identifiant d'analyse, qui a la même forme
+/// sans être le même type.
+pub(crate) fn parse_hex(text: &str) -> Option<[u8; 16]> {
+    let text = text.as_bytes();
+    if text.len() != 32 {
+        return None;
+    }
+    let mut bytes = [0; 16];
+    let (pairs, _) = text.as_chunks::<2>();
+    for (byte, [high, low]) in bytes.iter_mut().zip(pairs) {
+        *byte = (nibble(*high)? << 4) | nibble(*low)?;
+    }
+    Some(bytes)
+}
+
+/// 32 caractères hexadécimaux minuscules.
+pub(crate) fn hex_of(bytes: &[u8; 16]) -> String {
+    bytes.iter().fold(String::with_capacity(32), |mut hex, b| {
+        // Écrire dans une `String` ne peut pas échouer.
+        let _ = write!(hex, "{b:02x}");
+        hex
+    })
 }
 
 fn nibble(byte: u8) -> Option<u8> {

@@ -4,7 +4,7 @@
 //!
 //! L'`analysisId` permet de publier un résultat : il n'est jamais journalisé.
 
-use std::fmt::{self, Write as _};
+use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,10 +12,11 @@ use axum::body::Bytes;
 use moka::Expiry;
 use moka::policy::EvictionPolicy;
 use moka::sync::Cache;
+use tokio::sync::Mutex;
 use utoipa::ToSchema;
 
 use crate::github::PublicRepository;
-use crate::snapshot::MAX_DOCUMENT_BYTES;
+use crate::snapshot::{Created, MAX_DOCUMENT_BYTES, hex_of, parse_hex};
 
 /// Taille de la réserve.
 pub(super) const RESERVE_BYTES: u64 = 64 * 1024 * 1024;
@@ -72,10 +73,15 @@ impl fmt::Debug for AnalysisId {
 }
 
 impl AnalysisId {
+    /// Lit exactement `^[0-9a-f]{32}$`.
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        parse_hex(text).map(Self)
+    }
+
     /// Réservé aux tests : relit l'identifiant d'une réponse.
     #[cfg(test)]
     pub(super) fn from_hex(hex: &str) -> Self {
-        Self(u128::from_str_radix(hex, 16).unwrap().to_be_bytes())
+        Self::parse(hex).unwrap()
     }
 
     fn random() -> Result<Self, getrandom::Error> {
@@ -85,19 +91,11 @@ impl AnalysisId {
     }
 
     pub(super) fn to_hex(self) -> String {
-        self.0.iter().fold(String::with_capacity(32), |mut hex, b| {
-            // Écrire dans une `String` ne peut pas échouer.
-            let _ = write!(hex, "{b:02x}");
-            hex
-        })
+        hex_of(&self.0)
     }
 }
 
-/// Ce qu'il faudra pour écrire l'instantané.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "lu par la création d'instantané")
-)]
+/// Ce qu'il faut pour écrire l'instantané.
 pub(super) struct PendingAnalysis {
     /// Document sérialisé, sans `analysisId`.
     pub(super) document: Bytes,
@@ -105,6 +103,9 @@ pub(super) struct PendingAnalysis {
     pub(super) repositories: Vec<PublicRepository>,
     /// Fin de l'analyse : la durée dans la réserve part de là.
     analyzed_at: Instant,
+    /// Le lien déjà créé pour cette analyse (« une analyse, un lien »). Le verrou sérialise les
+    /// créations de la même analyse, pas celles des autres ; il se tient pendant l'écriture.
+    pub(super) linked: Arc<Mutex<Option<Created>>>,
 }
 
 /// Une analyse partageable, assez pour la remettre dans la réserve après une éviction.
@@ -201,6 +202,7 @@ impl Reserve {
                 document: document.bytes.clone(),
                 repositories,
                 analyzed_at: (self.clock)(),
+                linked: Arc::new(Mutex::new(None)),
             }),
             weight: u32::try_from(retained).unwrap_or(u32::MAX),
         };
@@ -219,10 +221,7 @@ impl Reserve {
             .or_insert_with(|| ticket.clone());
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "lu par la création d'instantané")
-    )]
+    /// L'analyse en attente, si elle y est encore et n'est pas échue.
     pub(super) fn get(&self, id: AnalysisId) -> Option<Arc<PendingAnalysis>> {
         let pending = self.entries.get(&id)?.pending;
         (!self.expired(&pending)).then_some(pending)

@@ -3,8 +3,7 @@
 //! instantané, écriture atomique, index en mémoire, purge à 90 jours fixes, plafonds, et les
 //! commandes de retrait de l'exploitant.
 //!
-//! Rien ici n'est servi : aucune route, aucun `analysisId`. Le service HTTP l'utilisera dans
-//! une PR suivante.
+//! Le service HTTP s'en sert pour `POST /api/snapshots` et `GET /api/snapshots/{id}`.
 
 pub mod admin;
 pub mod cli;
@@ -16,6 +15,7 @@ mod tests;
 
 pub use error::{CorruptReason, Full, StoreError};
 pub use id::SnapshotId;
+pub(crate) use id::{hex_of, parse_hex};
 pub use store::{
     Clock, Created, DEFAULT_MAX_TOTAL_MIB, FORMAT_VERSION, Limits, MAX_DOCUMENT_BYTES,
     MAX_SNAPSHOTS, RETENTION, Snapshot, Store, Usage,

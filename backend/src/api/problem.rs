@@ -33,6 +33,9 @@ enum Code {
     ProviderQuotaExhausted,
     Busy,
     AnalysisTimeout,
+    AnalysisExpired,
+    SnapshotNotFound,
+    SnapshotStorageFull,
     InternalError,
 }
 
@@ -50,6 +53,9 @@ pub(super) enum Problem {
     ProviderQuotaExhausted { retry_after: u64 },
     Busy,
     AnalysisTimeout,
+    AnalysisExpired,
+    SnapshotNotFound,
+    SnapshotStorageFull,
 }
 
 impl Problem {
@@ -96,6 +102,13 @@ impl Problem {
             ),
             Self::Busy => (S::SERVICE_UNAVAILABLE, C::Busy, "Too many analyses running"),
             Self::AnalysisTimeout => (S::GATEWAY_TIMEOUT, C::AnalysisTimeout, "Analysis timed out"),
+            Self::AnalysisExpired => (S::NOT_FOUND, C::AnalysisExpired, "Analysis expired"),
+            Self::SnapshotNotFound => (S::NOT_FOUND, C::SnapshotNotFound, "Snapshot not found"),
+            Self::SnapshotStorageFull => (
+                S::SERVICE_UNAVAILABLE,
+                C::SnapshotStorageFull,
+                "Snapshot storage full",
+            ),
         }
     }
 

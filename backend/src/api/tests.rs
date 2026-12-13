@@ -76,16 +76,17 @@ impl Repository for Fake {
     }
 }
 
-fn sharing(provider: Fake) -> (Router, Arc<Service<Fake>>) {
+fn sharing(provider: Fake) -> (Router, Arc<Service<Fake>>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
     let config = Config {
-        sharing: true,
+        snapshots: Some(SnapshotConfig::new(dir.path())),
         ..Config::default()
     };
-    let service = Arc::new(Service::new(provider, config));
+    let service = Arc::new(Service::new(provider, config).unwrap());
     let app = Router::new()
         .route("/api/analyses", post(create_analysis::<Fake>))
         .with_state(Arc::clone(&service));
-    (app, service)
+    (app, service, dir)
 }
 
 /// Rend l'`analysisId` et le reste du document.
@@ -119,7 +120,7 @@ fn repositories(pending: &PendingAnalysis) -> Vec<(String, u64)> {
 
 #[tokio::test]
 async fn the_reserve_keeps_the_document_without_its_id_and_the_public_repositories() {
-    let (app, service) = sharing(Fake::default());
+    let (app, service, _dir) = sharing(Fake::default());
     let (id, document) = analyze_repository(&app).await;
     let kept = pending(&service, id).unwrap();
     assert_eq!(
@@ -139,7 +140,7 @@ async fn the_reserve_keeps_the_document_without_its_id_and_the_public_repositori
 async fn a_cached_result_puts_an_evicted_analysis_back() {
     let provider = Fake::default();
     let calls = Arc::clone(&provider.calls);
-    let (app, service) = sharing(provider);
+    let (app, service, _dir) = sharing(provider);
     let (id, document) = analyze_repository(&app).await;
     let before = calls.load(Ordering::SeqCst);
     service.reserve.as_ref().unwrap().forget(id);
@@ -152,7 +153,7 @@ async fn a_cached_result_puts_an_evicted_analysis_back() {
 
 #[tokio::test]
 async fn the_reserve_keeps_a_graph_that_the_results_cache_refuses() {
-    let (app, service) = sharing(Fake {
+    let (app, service, _dir) = sharing(Fake {
         quota_on_dependency: true,
         ..Fake::default()
     });
@@ -168,7 +169,7 @@ async fn the_reserve_keeps_a_graph_that_the_results_cache_refuses() {
 
 #[tokio::test]
 async fn the_reserve_records_the_canonical_name_and_the_numeric_id() {
-    let (app, service) = sharing(Fake {
+    let (app, service, _dir) = sharing(Fake {
         dependency_renamed: true,
         ..Fake::default()
     });
@@ -186,7 +187,7 @@ async fn the_reserve_records_the_canonical_name_and_the_numeric_id() {
 
 #[tokio::test]
 async fn without_sharing_nothing_is_kept_and_no_id_is_issued() {
-    let service = Arc::new(Service::new(Fake::default(), Config::default()));
+    let service = Arc::new(Service::new(Fake::default(), Config::default()).unwrap());
     assert!(service.reserve.is_none());
     let app = Router::new()
         .route("/api/analyses", post(create_analysis::<Fake>))
@@ -205,4 +206,26 @@ async fn without_sharing_nothing_is_kept_and_no_id_is_issued() {
         assert!(document.get("analysisId").is_none());
         assert!(!String::from_utf8_lossy(&bytes).contains("analysisId"));
     }
+}
+
+#[tokio::test]
+async fn the_purge_task_stops_with_the_service_and_needs_sharing() {
+    let off = Service::new(Fake::default(), Config::default()).unwrap();
+    assert!(off.spawn_purge().is_none());
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        snapshots: Some(SnapshotConfig::new(dir.path())),
+        purge_period: Duration::from_millis(10),
+        ..Config::default()
+    };
+    let service = Service::new(Fake::default(), config).unwrap();
+    let task = service.spawn_purge().unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(!task.is_finished(), "elle tourne tant que le service vit");
+    drop(service);
+    tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .unwrap()
+        .unwrap();
 }

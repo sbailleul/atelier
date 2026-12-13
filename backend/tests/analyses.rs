@@ -11,7 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use backend::github::{ApiError, RepoInfo, RepoName, Repository, RepositoryReply};
-use backend::{Config, Provider, app};
+use backend::{Config, Provider, SnapshotConfig, app};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tokio::sync::Semaphore;
@@ -26,6 +26,8 @@ struct World {
     /// Les dépôts `gated…` attendent un permis par analyse.
     gate: Gate,
     deadlines: Mutex<Vec<Instant>>,
+    /// Dossier des instantanés, qui vit autant que le service.
+    dir: Mutex<Option<tempfile::TempDir>>,
 }
 
 struct Gate(Semaphore);
@@ -362,7 +364,7 @@ async fn analyze_from(app: &Router, name: &str, client: &str) -> Reply {
 
 fn service(config: Config) -> (Router, Fake) {
     let fake = Fake::default();
-    (app(fake.clone(), config), fake)
+    (app(fake.clone(), config).unwrap(), fake)
 }
 
 fn default_service() -> (Router, Fake) {
@@ -577,7 +579,7 @@ async fn graphs_cut_by_quota_or_timeout_are_returned_but_not_cached() {
             inner: fake.clone(),
             failure,
         };
-        let app = app(provider, Config::default());
+        let app = app(provider, Config::default()).unwrap();
         let first = analyze(&app, "repo").await;
         assert_eq!(first.status, StatusCode::OK);
         assert_eq!(first.body["truncationCauses"], json!([cause]));
@@ -594,7 +596,7 @@ async fn a_graph_with_a_refused_reference_is_cached_and_a_refused_token_gives_no
         inner: fake.clone(),
         failure: || ApiError::AccessDenied,
     };
-    let denied = app(provider, Config::default());
+    let denied = app(provider, Config::default()).unwrap();
     let first = analyze(&denied, "repo").await;
     assert_eq!(first.status, StatusCode::OK);
     let nodes = first.body["nodes"].as_array().unwrap();
@@ -609,7 +611,7 @@ async fn a_graph_with_a_refused_reference_is_cached_and_a_refused_token_gives_no
         inner: fake.clone(),
         failure: || ApiError::Unauthorized,
     };
-    let refused = app(provider, Config::default());
+    let refused = app(provider, Config::default()).unwrap();
     let first = analyze(&refused, "repo").await;
     assert_eq!(
         (first.status.as_u16(), first.code()),
@@ -781,16 +783,27 @@ async fn shutdown_does_not_wait_for_a_stuck_request_beyond_the_grace_period() {
     assert!(started.elapsed() >= Duration::from_millis(200));
 }
 
-fn sharing() -> (Router, Fake) {
-    service(Config {
-        sharing: true,
+/// Une configuration avec partage : le dossier est confié à `fake`, qui le garde tant que le
+/// service tourne.
+fn with_directory(fake: &Fake) -> Config {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        snapshots: Some(SnapshotConfig::new(dir.path())),
         ..Config::default()
-    })
+    };
+    *fake.0.dir.lock().unwrap() = Some(dir);
+    config
+}
+
+fn sharing() -> (Router, Fake) {
+    let fake = Fake::default();
+    let config = with_directory(&fake);
+    (app(fake.clone(), config).unwrap(), fake)
 }
 
 #[tokio::test]
 async fn without_sharing_no_analysis_id_is_issued() {
-    assert!(!Config::default().sharing);
+    assert!(!Config::default().sharing());
     assert_eq!(Config::default().reserve_ttl, Duration::from_secs(3600));
     let (app, _) = default_service();
     for _ in 0..2 {
@@ -825,13 +838,8 @@ async fn a_graph_cut_by_quota_can_be_shared_too() {
         inner: Fake::default(),
         failure: || quota(600),
     };
-    let app = app(
-        provider,
-        Config {
-            sharing: true,
-            ..Config::default()
-        },
-    );
+    let config = with_directory(&provider.inner);
+    let app = app(provider, config).unwrap();
     let first = analyze(&app, "repo").await;
     let second = analyze(&app, "repo").await;
     assert!(first.body["analysisId"].is_string());

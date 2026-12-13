@@ -1,12 +1,13 @@
 //! Profil mémoire : allocation-conscious (ADR 0002).
 #![forbid(unsafe_code)]
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use backend::Config;
 use backend::github::GithubClient;
 use backend::snapshot;
+use backend::{Config, snapshot_dir_from_env};
 use tokio::signal::unix::{SignalKind, signal};
 
 /// Un peu plus que la durée maximale d'une analyse.
@@ -19,10 +20,10 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         && command == "snapshots"
     {
         // Commande de l'exploitant : ne démarre pas le service.
-        let dir = std::env::var_os("SNAPSHOT_DIR");
+        let dir = snapshot_dir_from_env();
         let code = snapshot::cli::run(
             rest,
-            dir.as_deref(),
+            dir.as_deref().map(Path::as_os_str),
             &mut std::io::stdout(),
             &mut std::io::stderr(),
         );
@@ -33,9 +34,22 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     if !github.is_authenticated() {
         eprintln!("warning: GITHUB_TOKEN is not set, GitHub allows 60 requests per hour");
     }
-    let config = Config {
-        trust_client_ip: std::env::var("TRUST_CLIENT_IP_HEADER").is_ok_and(|v| v == "true"),
-        ..Config::default()
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if !config.sharing() {
+        eprintln!("warning: SNAPSHOT_DIR is not set, sharing is disabled");
+    }
+    let app = match backend::app(github, config) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("error: {error}");
+            return Ok(ExitCode::FAILURE);
+        }
     };
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     println!("listening on {addr}");
@@ -43,12 +57,6 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let shutdown = async move {
         terminate.recv().await;
     };
-    backend::serve(
-        listener,
-        backend::app(github, config),
-        shutdown,
-        SHUTDOWN_GRACE,
-    )
-    .await?;
+    backend::serve(listener, app, shutdown, SHUTDOWN_GRACE).await?;
     Ok(ExitCode::SUCCESS)
 }

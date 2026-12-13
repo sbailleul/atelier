@@ -59,6 +59,94 @@ impl ClientLimiter {
     }
 }
 
+/// Un jour, la fenêtre des plafonds de création.
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Liens par client et par 24 h.
+const LINKS_PER_DAY: u32 = 20;
+/// Un jeton par Kio : 5 Mio par client et par 24 h.
+const TOKEN_BYTES: usize = 1024;
+const TOKENS_PER_DAY: u32 = 5 * 1024;
+
+/// Compteurs d'un client pour `POST /api/snapshots`, distincts de ceux des analyses.
+struct Creations {
+    /// 10 par heure, rafale de 3.
+    short: DefaultDirectRateLimiter,
+    /// 20 liens par 24 h.
+    links: DefaultDirectRateLimiter,
+    /// 5 Mio par 24 h, un jeton par Kio.
+    bytes: DefaultDirectRateLimiter,
+}
+
+/// Un quota de `n` jetons par 24 h, tous disponibles au départ.
+fn per_day(n: u32) -> Quota {
+    let burst = NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN);
+    // Une période non nulle : `n` est une constante positive. Le repli ne sert pas.
+    Quota::with_period(DAY / burst.get()).map_or_else(
+        || Quota::per_hour(NonZeroU32::MIN),
+        |quota| quota.allow_burst(burst),
+    )
+}
+
+/// Plafonds de création d'un lien par client
+/// ([ADR 0009](../../../docs/adr/0009-instantanes-partageables.md), « Limites contre l'abus »).
+/// Les compteurs sont en mémoire, oubliés après 24 h d'inactivité et au redémarrage.
+pub(super) struct CreationLimiter {
+    clients: Cache<IpAddr, Arc<Creations>>,
+    /// Court terme : un champ pour que les tests puissent le desserrer.
+    short: Quota,
+}
+
+impl CreationLimiter {
+    pub(super) fn new() -> Self {
+        Self::with_short(Quota::per_hour(PER_HOUR).allow_burst(BURST))
+    }
+
+    fn with_short(short: Quota) -> Self {
+        Self {
+            clients: Cache::builder()
+                .max_capacity(MAX_CLIENTS)
+                // LRU, comme pour les analyses : un nouveau client doit toujours être suivi.
+                .eviction_policy(EvictionPolicy::lru())
+                .time_to_idle(DAY)
+                .build(),
+            short,
+        }
+    }
+
+    /// Consomme un lien et `bytes` octets (arrondis au Kio supérieur), ou rend le nombre de
+    /// secondes avant que le client puisse réessayer. Un compteur qui refuse ne consomme rien ;
+    /// ceux qui ont accepté avant lui gardent ce qu'ils ont pris.
+    pub(super) fn check(&self, client: IpAddr, bytes: usize) -> Result<(), u64> {
+        let counters = self.clients.get_with(client, || {
+            Arc::new(Creations {
+                short: RateLimiter::direct(self.short),
+                links: RateLimiter::direct(per_day(LINKS_PER_DAY)),
+                bytes: RateLimiter::direct(per_day(TOKENS_PER_DAY)),
+            })
+        });
+        let now = DefaultClock::default().now();
+        let seconds = |wait: Duration| (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1);
+        counters
+            .short
+            .check()
+            .map_err(|not_until| seconds(not_until.wait_time_from(now)))?;
+        counters
+            .links
+            .check()
+            .map_err(|not_until| seconds(not_until.wait_time_from(now)))?;
+        let tokens = u32::try_from(bytes.div_ceil(TOKEN_BYTES))
+            .ok()
+            .and_then(NonZeroU32::new)
+            .unwrap_or(NonZeroU32::MIN);
+        match counters.bytes.check_n(tokens) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(not_until)) => Err(seconds(not_until.wait_time_from(now))),
+            // Plus que le plafond d'une journée à lui seul : jamais admis.
+            Err(_) => Err(DAY.as_secs()),
+        }
+    }
+}
+
 /// Adresse qui porte la limite : `X-Client-IP` si le back est configuré pour s'y fier et
 /// qu'elle est lisible, sinon l'adresse de la connexion. IPv6 est regroupé par préfixe /64.
 pub(super) fn client_key(trust_header: bool, headers: &HeaderMap, peer: Option<IpAddr>) -> IpAddr {
@@ -133,5 +221,71 @@ mod tests {
         let wait = limiter.check(client).unwrap_err();
         assert!((355..=360).contains(&wait), "{wait}");
         assert_eq!(limiter.check(ip("192.0.2.2")), Ok(()));
+    }
+
+    const KIB: usize = 1024;
+    const MIB: usize = 1024 * KIB;
+
+    /// Court terme desserré, pour éprouver les plafonds de 24 h seuls.
+    fn loose_short() -> CreationLimiter {
+        CreationLimiter::with_short(Quota::per_second(NonZeroU32::MAX))
+    }
+
+    #[test]
+    fn creations_allow_a_burst_of_three_then_one_every_six_minutes() {
+        let limiter = CreationLimiter::new();
+        let client = ip("192.0.2.1");
+        for _ in 0..3 {
+            assert_eq!(limiter.check(client, KIB), Ok(()));
+        }
+        let wait = limiter.check(client, KIB).unwrap_err();
+        assert!((355..=360).contains(&wait), "{wait}");
+        assert_eq!(limiter.check(ip("192.0.2.2"), KIB), Ok(()), "autre client");
+    }
+
+    #[test]
+    fn creations_are_capped_at_twenty_links_a_day() {
+        let limiter = loose_short();
+        let client = ip("192.0.2.1");
+        for _ in 0..20 {
+            assert_eq!(limiter.check(client, KIB), Ok(()));
+        }
+        // Un jeton toutes les 72 minutes.
+        let wait = limiter.check(client, KIB).unwrap_err();
+        assert!((4_319..=4_320).contains(&wait), "{wait}");
+        assert_eq!(limiter.check(ip("192.0.2.2"), KIB), Ok(()));
+    }
+
+    #[test]
+    fn creations_are_capped_at_five_mebibytes_a_day() {
+        let limiter = loose_short();
+        let client = ip("192.0.2.1");
+        assert_eq!(limiter.check(client, 2 * MIB), Ok(()));
+        assert_eq!(limiter.check(client, 2 * MIB), Ok(()));
+        // 1 Mio reste : 2 Mio de plus est refusé, et ne consomme rien.
+        let wait = limiter.check(client, 2 * MIB).unwrap_err();
+        assert!((1..=86_400).contains(&wait), "{wait}");
+        assert_eq!(limiter.check(client, MIB), Ok(()));
+        assert!(limiter.check(client, 1).is_err(), "plus rien");
+    }
+
+    #[test]
+    fn a_size_is_rounded_up_to_the_next_kibibyte_and_never_counts_for_zero() {
+        let limiter = loose_short();
+        let client = ip("192.0.2.1");
+        // 5 120 jetons : 5 119 pour le premier, un pour l'octet seul, puis plus rien.
+        assert_eq!(limiter.check(client, 5 * MIB - KIB), Ok(()));
+        assert_eq!(limiter.check(client, 1), Ok(()), "un octet coûte un Kio");
+        assert!(limiter.check(client, KIB + 1).is_err(), "deux Kio");
+        assert!(
+            limiter.check(client, 0).is_err(),
+            "vide : un jeton tout de même"
+        );
+    }
+
+    #[test]
+    fn a_size_above_the_daily_cap_is_never_admitted() {
+        let limiter = loose_short();
+        assert_eq!(limiter.check(ip("192.0.2.1"), 6 * MIB), Err(86_400));
     }
 }

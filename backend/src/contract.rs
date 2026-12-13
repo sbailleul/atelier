@@ -14,11 +14,14 @@ use crate::github::GithubClient;
 #[derive(OpenApi)]
 #[openapi(info(
     title = "atelier",
-    version = "0.9.0",
+    version = "0.10.0",
     description = "API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).\n\
         La fonction serveur du front transmet au navigateur le statut, `Problem.code`\n\
         et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`\n\
-        et `503 busy`, ou l'absence de réponse du back (ADR 0005)."
+        et `503 busy`, ou l'absence de réponse du back (ADR 0005). Il en va de même\n\
+        pour les routes d'instantanés, `503 snapshot_storage_full` compris (ADR 0009).\n\
+        L'adresse de contact pour un retrait est une configuration du front, absente\n\
+        de cette API."
 ))]
 struct Info;
 

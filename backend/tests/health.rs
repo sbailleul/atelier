@@ -9,6 +9,7 @@ async fn health_returns_ok() {
         backend::github::GithubClient::new(None).unwrap(),
         backend::Config::default(),
     )
+    .unwrap()
     .oneshot(request)
     .await
     .unwrap();

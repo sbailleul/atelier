@@ -517,3 +517,21 @@ fn concurrent_creations_respect_the_count_limit() {
     assert_eq!(names(dir.path()).len(), 5);
     assert_eq!(store.usage().snapshots, 5);
 }
+
+#[test]
+fn contains_is_true_only_for_a_live_snapshot_whose_file_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Manual::new();
+    let store = open(dir.path(), &clock, Limits::default());
+    let id = store.create(GRAPH.as_bytes(), &repos()).unwrap().id;
+    assert!(store.contains(id));
+    assert!(!store.contains(SnapshotId::random().unwrap()));
+
+    fs::remove_file(file(dir.path(), id)).unwrap();
+    assert!(!store.contains(id), "retiré à la main");
+
+    let kept = store.create(GRAPH.as_bytes(), &repos()).unwrap().id;
+    clock.advance(RETENTION);
+    assert!(!store.contains(kept), "échu");
+    assert!(file(dir.path(), kept).exists(), "contains ne supprime rien");
+}

@@ -7,11 +7,14 @@ info:
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
     et `Retry-After` (en secondes) des réponses `429`, `503 provider_quota_exhausted`
-    et `503 busy`, ou l'absence de réponse du back (ADR 0005).
+    et `503 busy`, ou l'absence de réponse du back (ADR 0005). Il en va de même
+    pour les routes d'instantanés, `503 snapshot_storage_full` compris (ADR 0009).
+    L'adresse de contact pour un retrait est une configuration du front, absente
+    de cette API.
   license:
     name: MIT
     identifier: MIT
-  version: 0.9.0
+  version: 0.10.0
 paths:
   /api/health:
     get:
@@ -139,6 +142,142 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '504':
           description: '`analysis_timeout` : aucun workflow racine reçu dans le délai, ou délai de secours dépassé (anomalie), même si des workflows ont été reçus'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/snapshots:
+    post:
+      summary: Créer le lien d'un instantané à partir d'une analyse
+      description: |-
+        Le client ne fournit jamais le graphe : le back enregistre celui qu'il a gardé pour cet
+        `analysisId`, sans le champ `analysisId` (ADR 0009).
+
+        Redemander le lien d'une même analyse rend le même instantané (`200`), sans consommer de
+        jeton de débit ni changer son échéance. S'il a disparu entre-temps, un nouveau est créé.
+
+        Ordre de traitement : validation, analyse en attente, lien déjà créé, limite de débit,
+        place disponible, écriture.
+
+        L'adresse à partager est `/s/<id>` sur l'origine du front ; l'API ne la construit pas.
+      operationId: create_snapshot
+      parameters:
+      - name: X-Client-IP
+        in: header
+        description: |-
+          Adresse du visiteur, posée par le serveur du front et utilisée pour
+          la limite de débit. Ignorée sauf si le back est configuré pour s'y fier.
+        required: false
+        schema:
+          type: string
+          maxLength: 45
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotRequest'
+            example:
+              analysisId: 0f3a9c1e5b7d42688a0c4e2f9b1d6a37
+        required: true
+      responses:
+        '200':
+          description: Instantané déjà créé pour cette analyse
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotReference'
+        '201':
+          description: Instantané créé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotReference'
+        '400':
+          description: '`invalid_request` : corps illisible, trop grand (2 Kio) ou mauvais type, champ inconnu, `analysisId` mal formé'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: |-
+            `analysis_expired` : le back n'a plus cette analyse (plus d'une heure,
+            évincée, redémarrage), ne l'a jamais eue, ou le partage n'est pas configuré.
+            Il faut relancer l'analyse.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: |-
+            `rate_limited` : trop de liens créés par ce client (10 par heure, rafale
+            de 3 ; sur 24 h, 20 liens et 5 Mio). `Retry-After` peut valoir des heures.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: |-
+                Secondes à attendre avant de réessayer, toujours présent là où il est déclaré.
+                `rate_limited` : délai avant le prochain jeton du client.
+                `provider_quota_exhausted` : délai avant l'échéance du quota GitHub, 60 au moins.
+                `busy` : 10.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: '`internal_error` : écriture impossible'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: |-
+            `snapshot_storage_full` : volume total ou nombre maximal atteint. Sans
+            `Retry-After` : aucune échéance n'est connue. Les liens existants restent lisibles.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/snapshots/{snapshotId}:
+    get:
+      summary: Lire un instantané
+      description: |-
+        La lecture ne repousse pas l'échéance (ADR 0009). Le front ne la demande que depuis le
+        navigateur, une fois la page chargée, à chaque ouverture, et ne garde la réponse dans aucun
+        cache.
+      operationId: read_snapshot
+      parameters:
+      - name: snapshotId
+        in: path
+        description: |-
+          Toute valeur d'une autre forme reçoit `snapshot_not_found`, sans accès
+          au stockage.
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpaqueId'
+      responses:
+        '200':
+          description: 'Le document enregistré, inchangé. `Cache-Control: no-store`.'
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Toujours `no-store`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '404':
+          description: |-
+            `snapshot_not_found` : lien inconnu, expiré ou retiré, ou partage non
+            configuré. Réponse identique dans tous les cas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: '`internal_error` : instantané illisible'
           content:
             application/problem+json:
               schema:
@@ -418,7 +557,64 @@ components:
           - provider_quota_exhausted
           - busy
           - analysis_timeout
+          - analysis_expired
+          - snapshot_not_found
+          - snapshot_storage_full
           - internal_error
+    Snapshot:
+      type: object
+      description: 'Un instantané relu : l''enveloppe, et le document tel qu''il a été écrit.'
+      required:
+      - id
+      - createdAt
+      - expiresAt
+      - graph
+      properties:
+        id:
+          $ref: '#/components/schemas/OpaqueId'
+        createdAt:
+          type: string
+          format: date-time
+          description: Création du lien ; la date de l'analyse est `graph.generatedAt`
+        expiresAt:
+          type: string
+          format: date-time
+          description: |-
+            Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un nouveau partage ne
+            la repousse.
+        graph:
+          $ref: '#/components/schemas/Graph'
+          description: |-
+            Le document tel qu'analysé, sans `analysisId`. Un instantané ancien peut contenir des
+            valeurs retirées depuis des listes ouvertes, ou ne pas avoir les champs ajoutés depuis :
+            un client le lit quand même.
+    SnapshotReference:
+      type: object
+      required:
+      - id
+      - createdAt
+      - expiresAt
+      properties:
+        id:
+          $ref: '#/components/schemas/OpaqueId'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: |-
+            Création plus 90 jours (ADR 0009). Fixe : ni une consultation ni un nouveau partage ne
+            la repousse.
+    SnapshotRequest:
+      type: object
+      required:
+      - analysisId
+      properties:
+        analysisId:
+          $ref: '#/components/schemas/OpaqueId'
+          description: Référence reçue de `POST /api/analyses`, valable une heure à partir de l'analyse.
+      additionalProperties: false
     Source:
       type: object
       required:
