@@ -79,6 +79,7 @@ Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection 
 - Bornes d'analyse : profondeur 10, 300 nœuds, 200 requêtes, 30 s, 4 analyses simultanées ; à ajuster à l'usage.
 - L'adresse de la page de résultat contient le dépôt analysé.
 - Thème sombre selon le système, sans bascule.
+- Hébergement : Scaleway, à Paris, sur un serveur virtuel avec Docker Compose et Caddy, sans solution de repli ([ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). La conservation de secrets d'utilisateurs (résolution des limitations) reste à étudier dans son étape.
 
 ## Après la V1
 Deux sujets sont décidés ; leur ordre ne l'est pas.
@@ -116,7 +117,6 @@ Conséquences : « pas de compte » et « tout résultat est partageable » ne v
 - Nom du produit.
 - Combien de temps conserver un lien devenu modifiable après la V1 (90 jours fixes en V1) ?
 - Quelle adresse de contact pour demander le retrait d'un lien (à fournir avant la mise en ligne) ?
-- Où héberger le service ? La résolution des limitations y ajoute la conservation de secrets d'utilisateurs.
 - Combien de temps conserver un résultat privé, et qui le supprime, quand (#50) ?
 - Après combien de temps sans accès au dépôt un résultat masqué est-il supprimé (#50) ?
 
