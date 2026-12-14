@@ -10,6 +10,7 @@
 		"dev": "vite dev --port 5173 --strictPort --host 0.0.0.0",
 		"build": "vite build",
 		"preview": "vite preview",
+		"start": "node server.mjs",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
 		"test:e2e": "playwright test --project=chromium --project=proxied --project=dev",
@@ -30,7 +31,8 @@
 		"@xyflow/react": "13.0.3",
 		"elkjs": "0.12.2",
 		"react": "^19.2.0",
-		"react-dom": "^19.2.0"
+		"react-dom": "^19.2.0",
+		"srvx": "1.0.10"
 	},
 	"devDependencies": {
 		"@playwright/test": "1.65.2",
