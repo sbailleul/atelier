@@ -11,8 +11,8 @@ Issue [#38](https://github.com/sbailleul/chara/issues/38). Essais menés par `de
 
 ## Méthode
 - Outils : `curl`, `xargs -P` et `bash` depuis un poste unique, une seule adresse source, sans en-tête d'adresse forgé ni rotation (le mandataire écrase `X-Real-IP` de toute façon). `python3` pour les percentiles. Pas de Docker, pas d'accès SSH au serveur.
-- Surface atteinte : uniquement le domaine de production, uniquement par les routes que le navigateur utilise. Le back n'est pas joignable de l'extérieur (`/api/health` répond `404` côté front, c'est voulu) ; les analyses passent par la fonction serveur `POST /_serverFn/<id>` du front, avec ses en-têtes de protection CSRF (`x-tsr-serverFn`, `Origin`), comme le fait le navigateur.
-- Dépôts : exclusivement publics : `actions/checkout` (charge en cache et lien), `actions/setup-node`, `actions/upload-artifact`, et un nom inexistant (`actions/chara-essai-inexistant`) pour le `404`.
+- Surface atteinte : uniquement le domaine de production, uniquement par les routes que le navigateur utilise. Le back n'est pas joignable de l'extérieur (`/api/health` répond `404` côté front, c'est voulu) ; les analyses passent par la fonction serveur `POST /_serverFn/<id>` du front, avec ses en-têtes de protection CSRF (`x-tsr-serverFn`, `Origin`, `Sec-Fetch-Site: same-origin`), comme le fait le navigateur.
+- Dépôts : publics, sauf deux dépôts privés du propriétaire, essayés dans la section « Dépôt privé, interne ou inexistant » (noms jamais consignés) : `actions/checkout` (charge en cache et lien), `actions/setup-node`, `actions/upload-artifact`, et un nom inexistant (`actions/chara-essai-inexistant`) pour le `404`.
 - Garde-fous respectés : paliers progressifs de 1, 5, 20 puis 50 requêtes concurrentes ; total d'environ 1 900 requêtes (plafond fixé : 2 000) ; arrêt prévu dès un 5xx répété ou une latence soutenue supérieure à 10 s (non déclenché) ; **un seul lien de partage** créé (plafond fixé : 3) ; aucun scan de ports, aucun secret lu, une seule connexion lente.
 - Mesure : `curl -w "%{http_code} %{time_total}"` par requête. Les latences incluent la poignée de main TLS (une connexion par requête, donc plus pénalisant qu'un navigateur qui réutilise la sienne). Les paliers étant courts, les percentiles ci-dessous sont à lire comme des ordres de grandeur.
 
@@ -90,13 +90,34 @@ Une connexion TLS a envoyé la moitié d'une requête (en-têtes non terminés) 
 - **`429` des lectures de lien (30 par heure, rafale de 10)** : les lectures ont été servies par le cache de vérification de 15 minutes, qui ne compte pas ; en provoquer demandait 11 dépôts distincts ou d'attendre l'expiration du cache. **Limite de 20 liens par 24 h** : non testée volontairement (un seul lien créé).
 - **`504` et graphes partiels par échéance (29 s, 30 s)** : aucun dépôt public connu et petit ne les provoque.
 - **Plafond de 1 024 connexions et délai d'en-têtes du back** : non atteignables de l'extérieur sans abus ; seul le délai de Caddy a été vérifié.
-- **Dépôt privé ou interne comparé à un dépôt inexistant** (#49) : seul un nom inexistant a été essayé ; la distinction n'a pas été vérifiée.
+- **Dépôt interne** (#49) : aucun dépôt interne n'existe sur le compte du propriétaire (`gh repo list --visibility internal` ne rend rien) ; il n'a pas pu être essayé en production. Il est couvert par les tests automatisés (voir « Dépôt privé, interne ou inexistant »). **Racine d'un dépôt privé en production : vérifiée ; nœud référencé (un workflow public qui référence un dépôt privé) : non essayé en production**, il aurait fallu créer un dépôt public de test ; couvert par les tests seulement.
 - **Arrêt propre sous `SIGTERM`** (35 s) : exige de redémarrer le serveur.
 - **IPv6** (regroupement par préfixe /64) : essais menés en IPv4 seulement.
 - **Clients multiples** : une seule adresse source ; l'équité entre clients et la saturation du cache de débit ne sont pas observées.
 - **Dépôts de grande taille** (beaucoup de workflows, limites de nœuds, de liens ou de requêtes) : seuls trois petits dépôts ont été analysés.
 - **Stabilité dans la durée** (fuite lente, fragmentation, comportement après des heures) : les essais ont duré une dizaine de minutes.
-- **Impact sur le quota GitHub réellement consommé** : le propriétaire peut le lire dans l'API GitHub (`GET /rate_limit` avec son jeton). Quatre analyses ont été admises (dont un `404`) : au plus quelques dizaines d'appels en tout.
+- **Impact sur le quota GitHub réellement consommé** : le propriétaire peut le lire dans l'API GitHub (`GET /rate_limit` avec son jeton). Sept analyses ont été admises en tout : quatre pendant les essais de charge (dont un `404`), puis trois pour la section « Dépôt privé, interne ou inexistant » (trois `404`) : au plus quelques dizaines d'appels en tout.
+
+## Dépôt privé, interne ou inexistant (#49, #38)
+Critère : un dépôt privé, un dépôt interne et un dépôt inexistant reçoivent exactement la même réponse, à la racine comme pour un nœud ; chara n'affirme jamais qu'un dépôt existe ou qu'il est privé.
+
+**Code et tests.** Le client GitHub range en `NotFound` un `404`, un dépôt avec `private: true`, une visibilité autre que `public` (`internal`, `private`) ou absente (`parse_repository`). GitHub répond `404` à un jeton sans accès : un dépôt privé ou interne est déjà indiscernable chez lui d'un dépôt inexistant ; les autres cas ne sont qu'un filet. Tests automatisés avec le faux serveur GitHub :
+- `private_internal_and_absent_repositories_get_the_same_answer` (existant) : statut, en-têtes et corps de la réponse de `POST /api/analyses` (racine), puis nœud `repository_not_found` d'un workflow référencé (corps hors `generatedAt`, en-têtes, requêtes émises), sans rien retenir en cache.
+- `private_internal_and_absent_repositories_are_the_same_reply_for_analyses_and_checks` (ajouté) : même résultat `NotFound`, sans redirection comptée et sans cache, pour l'analyse et pour la vérification de visibilité d'un lien, avec `404`, privé, interne, privé et interne, visibilité absente.
+- La lecture d'un lien dont un dépôt n'est plus public est déjà couverte dans `backend/tests/visibility.rs` : `404 snapshot_not_found`, identique à celui d'un lien inconnu.
+- **Aucune différence trouvée, aucun changement de code.** Un `403` sans indice de quota donne `provider_access_denied` : c'est un refus du jeton, pas un état du dépôt ; à notre connaissance, GitHub n'y recourt pas pour un dépôt sans accès (il répond `404`).
+
+**Essai réel en production.** Sans jeton ni accès au serveur, par la seule fonction serveur du front (comme le navigateur), le 21 décembre 2026. Trois analyses admises (chacune a atteint GitHub) et un refus `429` (refusé avant tout appel à GitHub, comme mesuré plus haut dans « Refus de la limite de débit »), espacées de quelques secondes à une minute, `Retry-After` honoré (60 s) avant la dernière :
+
+| Cas | Statut | Code | `retryAfter` (valeur de la fonction serveur) |
+|---|---|---|---|
+| Dépôt inexistant au nom aléatoire (`actions/chara-<hex>`) | `200` (échec dans le corps) | `404 repository_not_found` | absent |
+| Un dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | absent |
+| Un autre dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | absent |
+
+La colonne `retryAfter` est le champ de la réponse de la fonction serveur : il est **absent** (`undefined`, constante de sérialisation) dans les trois cas `404`, puisqu'aucun `Retry-After` n'est envoyé ; seul le `429` observé séparément porte un nombre (60). Les trois réponses complètes (en-têtes et corps) sont identiques octet pour octet, hors l'en-tête `date`. Seuls le statut, le code et `retryAfter` traversent la fonction serveur du front : le texte du back n'y figure jamais. Pour un cas, une première tentative est tombée sur `429 rate_limited` (jeton déjà dépensé par les essais précédents) ; elle a été refaite après le délai indiqué.
+
+**Reste non vérifié.** **Le jeton de production a-t-il accès aux dépôts privés de l'utilisateur ?** Inconnu (il faudrait lire sa configuration sur le serveur, sans accès SSH). Si non, l'essai réel ne prouve que la branche « GitHub répond `404` » ; la branche « le jeton voit un dépôt privé ou interne » (`private: true` ou visibilité autre que `public`) n'est couverte que par le faux serveur. Dépôt interne (aucun disponible) ; nœud référencé en production (voir plus haut) ; réponse directe du back (inaccessible de l'extérieur : seul le front est visible) ; égalité des durées de réponse (la latence dépend de GitHub, elle n'a pas été comparée).
 
 ## Gabarit de l'instance
 **Recommandation : PLAY2-PICO (1 vCPU partagé, 2 Go) comme gabarit provisoire, à confirmer par le relevé `docker stats`**, avec les raisons et la réserve suivantes.

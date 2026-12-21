@@ -634,6 +634,34 @@ async fn the_visibility_check_neither_reads_nor_fills_the_analysis_cache() {
     );
 }
 
+#[tokio::test]
+async fn private_internal_and_absent_repositories_are_the_same_reply_for_analyses_and_checks() {
+    // GitHub répond `404` à un jeton sans accès : inexistant, privé et interne se confondent
+    // déjà chez lui. Les dépôts que le jeton verrait quand même (privé, interne, visibilité
+    // absente) reçoivent la même réponse, pour une analyse comme pour la vérification d'un lien.
+    let hidden: [fn() -> Answer; 5] = [
+        || answer(404, r#"{"message":"Not Found"}"#),
+        || repository("o/r", true, "private"),
+        || repository("o/r", false, "internal"),
+        || repository("o/r", true, "internal"),
+        || ok(r#"{"id":1,"full_name":"o/r","private":true,"default_branch":"main"}"#),
+    ];
+    for failure in hidden {
+        let server = Server::start(move |_| failure()).await;
+        let client = server.client();
+        for api in [client.for_analysis(None), client.for_verification(None)] {
+            let reply = api.repository(&repo()).await;
+            assert_eq!(reply.result.map(|_| ()), Err(ApiError::NotFound));
+            assert_eq!(reply.redirects, 0);
+        }
+        // Rien n'est retenu : chaque question est reposée.
+        let again = client.for_analysis(None).repository(&repo()).await;
+        assert_eq!(again.result.map(|_| ()), Err(ApiError::NotFound));
+        // Trois appels à GitHub : l'analyse, la vérification, puis la question reposée (aucun cache).
+        assert_eq!(server.count(), 3);
+    }
+}
+
 #[test]
 fn quota_detection_and_reset_times() {
     let now = OffsetDateTime::from_unix_timestamp(1_000_000).unwrap();
