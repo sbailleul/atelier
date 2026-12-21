@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">chara : une étoile guide la piste jusqu'à la crête</title>
+  <rect width="64" height="64" rx="14" fill="#070b18"/>
+  <!-- Constellation : deux points reliés à l'étoile -->
+  <g stroke="#ffe99a" stroke-opacity="0.6" stroke-width="1" fill="none" stroke-linecap="round">
+    <path d="M12 16 L22 9 L34 11"/>
+  </g>
+  <g fill="#ffe99a" fill-opacity="0.85">
+    <circle cx="12" cy="16" r="1.8"/>
+    <circle cx="22" cy="9" r="1.8"/>
+  </g>
+  <!-- Crête -->
+  <path d="M6 50 L22 30 L30 39 L42 21 L58 50" fill="none" stroke="#f5f8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Piste : tracé pointillé jusqu'au sommet -->
+  <path d="M10 58 C24 56 20 46 32 46 S40 34 42 26" fill="none" stroke="#ffe99a" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 4.6"/>
+  <!-- Étoile du sommet (quatre branches) -->
+  <path d="M42 3 L44.2 8.8 L50 11 L44.2 13.2 L42 19 L39.8 13.2 L34 11 L39.8 8.8 Z" fill="#ffe99a"/>
+</svg>
