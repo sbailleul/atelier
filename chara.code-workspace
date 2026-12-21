@@ -1,7 +1,7 @@
 {
   "folders": [
     {
-      "name": "atelier",
+      "name": "chara",
       "path": "."
     },
     {
@@ -52,21 +52,21 @@
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up backend frontend",
-        "cwd": "${workspaceFolder:atelier}"
+        "cwd": "${workspaceFolder:chara}"
       },
       {
         "name": "hôte (Docker): back",
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up backend",
-        "cwd": "${workspaceFolder:atelier}"
+        "cwd": "${workspaceFolder:chara}"
       },
       {
         "name": "hôte (Docker): front",
         "type": "node-terminal",
         "request": "launch",
         "command": "docker compose up frontend",
-        "cwd": "${workspaceFolder:atelier}"
+        "cwd": "${workspaceFolder:chara}"
       },
       {
         "name": "ouvrir le front dans Chrome",
@@ -122,7 +122,7 @@
         "type": "shell",
         "command": "docker compose up backend frontend",
         "options": {
-          "cwd": "${workspaceFolder:atelier}"
+          "cwd": "${workspaceFolder:chara}"
         },
         "isBackground": true,
         "problemMatcher": []
@@ -132,7 +132,7 @@
         "type": "shell",
         "command": "docker compose up backend",
         "options": {
-          "cwd": "${workspaceFolder:atelier}"
+          "cwd": "${workspaceFolder:chara}"
         },
         "isBackground": true,
         "problemMatcher": []
@@ -142,7 +142,7 @@
         "type": "shell",
         "command": "docker compose up frontend",
         "options": {
-          "cwd": "${workspaceFolder:atelier}"
+          "cwd": "${workspaceFolder:chara}"
         },
         "isBackground": true,
         "problemMatcher": []
@@ -152,7 +152,7 @@
         "type": "shell",
         "command": "docker compose down",
         "options": {
-          "cwd": "${workspaceFolder:atelier}"
+          "cwd": "${workspaceFolder:chara}"
         },
         "problemMatcher": []
       }

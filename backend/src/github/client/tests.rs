@@ -188,7 +188,7 @@ async fn sends_the_expected_headers_and_never_the_token_without_one() {
         assert_eq!(accepts, [ACCEPT_JSON, ACCEPT_SHA, ACCEPT_JSON, ACCEPT_RAW]);
         for request in seen.iter() {
             assert_eq!(request.headers["x-github-api-version"], "2026-03-10");
-            assert_eq!(request.headers["user-agent"], "atelier");
+            assert_eq!(request.headers["user-agent"], "chara");
             assert_eq!(
                 request.headers["authorization"],
                 format!("Bearer {FAKE_TOKEN}")

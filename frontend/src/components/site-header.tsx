@@ -7,7 +7,7 @@ export function SiteHeader() {
 	return (
 		<header className={`${CONTAINER} flex flex-wrap items-center justify-between gap-x-4 py-2`}>
 			<span translate="no" className="font-semibold">
-				atelier
+				chara
 			</span>
 			<div role="group" aria-label={t.languageGroup} className="ml-auto flex gap-1">
 				{LOCALES.map((option) => (

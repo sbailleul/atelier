@@ -33,7 +33,7 @@ const view = (
 const received = new Date(2026, 11, 5, 14, 0).getTime();
 const ready: Phase = {
 	kind: "ready",
-	url: "https://atelier.example.test/s/0123456789abcdef0123456789abcdef",
+	url: "https://chara.example.test/s/0123456789abcdef0123456789abcdef",
 	expiresAt: "2027-03-10T14:00:00Z",
 };
 

@@ -126,7 +126,7 @@ Adresse : `/s/<id>`. L'instantané est demandé par le navigateur après le char
 
 ### Contact de retrait
 
-Lien `mailto:` dont le texte contient l'adresse, pour qu'on puisse la recopier sans logiciel de messagerie. L'objet est prérempli, et le corps contient l'adresse de l'instantané. L'adresse vient de la configuration du front (`SNAPSHOT_CONTACT_EMAIL`) : **sans elle, rien n'est affiché**. `retrait@atelier.example` est un exemple, jamais une valeur par défaut. Seulement sur un instantané affiché.
+Lien `mailto:` dont le texte contient l'adresse, pour qu'on puisse la recopier sans logiciel de messagerie. L'objet est prérempli, et le corps contient l'adresse de l'instantané. L'adresse vient de la configuration du front (`SNAPSHOT_CONTACT_EMAIL`) : **sans elle, rien n'est affiché**. `retrait@chara.example` est un exemple, jamais une valeur par défaut. Seulement sur un instantané affiché.
 
 ## Textes
 
@@ -184,7 +184,7 @@ Lien `mailto:` dont le texte contient l'adresse, pour qu'on puisse la recopier s
 | Échec, intertitre | Impossible d'afficher l'instantané | Could not display the snapshot |
 | Échec, message | Le service n'a pas répondu comme prévu. Le lien reste le même : réessayez dans quelques instants. | The service did not respond as expected. The link is unchanged: try again in a moment. |
 | Action de reprise | Réessayer | Try again |
-| Titres du document | {repo}, instantané · atelier / {repo}, instantané partiel · atelier | {repo}, snapshot · atelier / {repo}, partial snapshot · atelier |
+| Titres du document | {repo}, instantané · chara / {repo}, instantané partiel · chara | {repo}, snapshot · chara / {repo}, partial snapshot · chara |
 
 ### Annonces (région `role="status"`)
 

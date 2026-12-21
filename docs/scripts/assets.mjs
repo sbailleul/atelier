@@ -19,7 +19,7 @@ writeFileSync(
 <html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Référence de l'API — atelier</title>
+<title>Référence de l'API — chara</title>
 <body style="margin:0">
 <redoc spec-url="openapi.yaml"></redoc>
 <script type="module" src="redoc.js"></script>

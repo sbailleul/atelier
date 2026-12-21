@@ -1,6 +1,6 @@
-# atelier (nom provisoire)
+# chara
 
-Application web : front TanStack Start, back Rust. Produit cadré dans [docs/product/cadrage.md](docs/product/cadrage.md) (V1, décisions, étape après la V1). Questions ouvertes : nom du produit, durée de conservation d'un lien, hébergement.
+Application web : front TanStack Start, back Rust. Produit cadré dans [docs/product/cadrage.md](docs/product/cadrage.md) (V1, décisions, étape après la V1). Questions ouvertes : durée de conservation d'un lien, hébergement.
 
 ## Équipe
 La session principale orchestre l'équipe et délègue aux subagents de `.claude/agents/` :

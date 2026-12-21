@@ -2,7 +2,7 @@
 # Génération : voir le README.
 openapi: 3.1.0
 info:
-  title: atelier
+  title: chara
   description: |-
     API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).
     La fonction serveur du front transmet au navigateur le statut, `Problem.code`
