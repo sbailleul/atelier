@@ -29,7 +29,7 @@ use super::url::encode_path;
 const API_BASE: &str = "https://api.github.com";
 const API_VERSION: &str = "2026-03-10";
 /// Générique, sans donnée personnelle (ADR 0004).
-const USER_AGENT: &str = "atelier";
+const USER_AGENT: &str = "chara";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
 const ACCEPT_SHA: &str = "application/vnd.github.sha";
 const ACCEPT_RAW: &str = "application/vnd.github.raw+json";

@@ -2,7 +2,7 @@
 
 Complète la [passation de l'analyse](8-analyse-depot.md) et la remplace pour les causes, les statuts, la légende, les contours des nœuds, l'avertissement « Résultat partiel » et l'écran du dépôt introuvable. Le reste est inchangé. Fichier Figma : <https://www.figma.com/design/Fyurxg3otmkvaC2VC6aehO>
 
-atelier **signale** seulement : aucune saisie d'identifiant, aucun bouton de résolution, aucun compte, aucun dépôt privé, aucun filtre par cause.
+chara **signale** seulement : aucune saisie d'identifiant, aucun bouton de résolution, aucun compte, aucun dépôt privé, aucun filtre par cause.
 
 Les situations sont désignées par leur sens. Les noms des valeurs d'API sont fixés par le contrat (`docs/api/openapi.yaml`).
 
@@ -43,7 +43,7 @@ Même gabarit que les autres erreurs : titre (`h1`), `Alert` de ton erreur, cham
 | Accès refusé par GitHub (refus hors quota) | FR | Accès refusé | GitHub a refusé l'accès à {repo} | Le dépôt n'a pas pu être lu. Vérifiez l'adresse ou analysez un autre dépôt. | Analyser |
 | | EN | Access denied | GitHub denied access to {repo} | The repository could not be read. Check the address or analyze another repository. | Analyze |
 
-atelier n'affirme jamais qu'un dépôt existe ou qu'il est privé, et n'avance aucune raison à un refus.
+chara n'affirme jamais qu'un dépôt existe ou qu'il est privé, et n'avance aucune raison à un refus.
 
 ## Statuts d'un nœud
 

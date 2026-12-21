@@ -41,7 +41,7 @@ test.describe("server rendering", () => {
 		const response = await request.get(path(id), { headers: { "accept-language": "fr" } });
 		expect(response.status()).toBe(200);
 		const html = await response.text();
-		expect(html).toContain("<title>Chargement de l&#x27;instantané · atelier</title>");
+		expect(html).toContain("<title>Chargement de l&#x27;instantané · chara</title>");
 		expect(html).toContain("<noscript>");
 		expect(html).toContain("JavaScript est nécessaire pour afficher un instantané.");
 		expect(html).toMatch(/<meta[^>]*name="robots"[^>]*content="noindex"/);
@@ -57,7 +57,7 @@ test.describe("server rendering", () => {
 			headers: { "accept-language": "en" },
 		});
 		const html = await response.text();
-		expect(html).toContain("<title>Loading snapshot · atelier</title>");
+		expect(html).toContain("<title>Loading snapshot · chara</title>");
 		expect(html).toContain("JavaScript is required to display a snapshot.");
 	});
 });
@@ -72,7 +72,7 @@ test.describe("a snapshot", () => {
 		const repo = snapshotRepo(id);
 		await expect(heading(page)).toHaveText(repo);
 		await expect(heading(page)).toBeFocused();
-		await expect(page).toHaveTitle(`${repo}, instantané · atelier`);
+		await expect(page).toHaveTitle(`${repo}, instantané · chara`);
 		await expect(page.getByRole("heading", { level: 2, name: "Instantané" })).toBeVisible();
 		await expect(main(page)).toContainText(
 			"Analyse du 5 déc. 2026 à 15:05. Ce résultat est figé : le dépôt a pu changer depuis. Toute personne qui a ce lien peut le voir. Disponible jusqu'au 10 mars 2027.",
@@ -100,7 +100,7 @@ test.describe("a snapshot", () => {
 			"Analyzed on Dec 5, 2026 at 3:05 PM. This result is frozen: the repository may have changed since. Anyone with this link can view it. Available until Mar 10, 2027.",
 		);
 		await expect(page.getByRole("link", { name: "Analyze this repository now" })).toBeVisible();
-		await expect(page).toHaveTitle(`${snapshotRepo(id)}, snapshot · atelier`);
+		await expect(page).toHaveTitle(`${snapshotRepo(id)}, snapshot · chara`);
 		await expectBackCalls(request, id, 1);
 	});
 
@@ -132,7 +132,7 @@ test.describe("a snapshot", () => {
 		await expect(action).toHaveAttribute("href", `/analyze?repo=${repo}`);
 		await action.click();
 		await expect(page).toHaveURL(`/analyze?repo=${repo}`);
-		await expect(page).toHaveTitle(`${repo} · atelier`);
+		await expect(page).toHaveTitle(`${repo} · chara`);
 		await expectBackCalls(request, repo, 1);
 		await page.goBack();
 		await expect(heading(page)).toHaveText(repo);
@@ -147,7 +147,7 @@ test.describe("a snapshot", () => {
 		const id = await openSnapshot(page, "0002");
 		const repo = snapshotRepo(id);
 		await expect(heading(page)).toHaveText(repo);
-		await expect(page).toHaveTitle(`${repo}, instantané partiel · atelier`);
+		await expect(page).toHaveTitle(`${repo}, instantané partiel · chara`);
 		await expect(page.getByRole("heading", { level: 2, name: "Résultat partiel" })).toBeVisible();
 		await expect(main(page)).toContainText("Quota GitHub atteint");
 		await expect(main(page)).not.toContainText("Nouvelle analyse possible");
@@ -243,7 +243,7 @@ test.describe("a snapshot that is not displayed", () => {
 		const id = await openSnapshot(page, "0004");
 		await expect(heading(page)).toHaveText("Instantané introuvable");
 		await expect(heading(page)).toBeFocused();
-		await expect(page).toHaveTitle("Instantané introuvable · atelier");
+		await expect(page).toHaveTitle("Instantané introuvable · chara");
 		await expect(page.getByRole("heading", { level: 2 })).toHaveText(
 			"Ce lien ne mène à aucun instantané",
 		);
@@ -272,7 +272,7 @@ test.describe("a snapshot that is not displayed", () => {
 			await openHydrated(page, path(id));
 			await expect(heading(page)).toHaveText("Instantané introuvable");
 			await expect(main(page)).toContainText(SAME_TEXT);
-			await expect(page).toHaveTitle("Instantané introuvable · atelier");
+			await expect(page).toHaveTitle("Instantané introuvable · chara");
 			expect(calls).toEqual([]);
 			expect(messages).toEqual([]);
 			expect(await backCalls(request, id)).toEqual([]);
@@ -294,7 +294,7 @@ test.describe("a snapshot that is not displayed", () => {
 		await openSnapshot(page, "0005");
 		await expect(heading(page)).toHaveText("Instantané indisponible");
 		await expect(heading(page)).toBeFocused();
-		await expect(page).toHaveTitle("Instantané indisponible · atelier");
+		await expect(page).toHaveTitle("Instantané indisponible · chara");
 		await expect(page.getByRole("heading", { level: 2 })).toHaveText(
 			"Impossible de vérifier l'instantané pour le moment",
 		);
@@ -322,7 +322,7 @@ test.describe("a snapshot that is not displayed", () => {
 		await page.clock.setFixedTime(new Date("2026-12-13T10:00:00+01:00"));
 		await openSnapshot(page, "0006");
 		await expect(heading(page)).toHaveText("Limite de consultation atteinte");
-		await expect(page).toHaveTitle("Limite de consultation atteinte · atelier");
+		await expect(page).toHaveTitle("Limite de consultation atteinte · chara");
 		await expect(page.getByRole("heading", { level: 2 })).toHaveText(
 			"Patientez avant d'ouvrir cet instantané",
 		);
@@ -396,7 +396,7 @@ test.describe("loading", () => {
 		const id = snapshotIdFor("0009");
 		await openHydrated(page, path(id));
 		await expect(heading(page)).toHaveText("Chargement de l'instantané");
-		await expect(page).toHaveTitle("Chargement de l'instantané · atelier");
+		await expect(page).toHaveTitle("Chargement de l'instantané · chara");
 		await expect(main(page)).toContainText(
 			"Vérification de l'instantané… Cela peut prendre jusqu'à 30 secondes.",
 		);

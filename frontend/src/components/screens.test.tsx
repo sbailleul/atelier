@@ -25,7 +25,7 @@ const nothing = () => {};
 
 test("the home page has a labelled and described field, and the title of the hand-off", () => {
 	const html = render("fr", <HomePage initialUrl="" onSubmit={nothing} />);
-	expect(html).toContain("<title>Comprendre les workflows d'un dépôt · atelier</title>");
+	expect(html).toContain("<title>Comprendre les workflows d'un dépôt · chara</title>");
 	const id = /<label for="([^"]+)"/.exec(html)![1];
 	expect(html).toMatch(new RegExp(`<input[^>]*id="${id}" type="url"`));
 	expect(html).toContain(`aria-describedby="${id}-help"`);
@@ -35,7 +35,7 @@ test("the home page has a labelled and described field, and the title of the han
 
 test("the pending page names the repository in its title and offers to cancel", () => {
 	const html = render("en", <PendingPage repo="o/r" onCancel={nothing} />);
-	expect(html).toContain("<title>Analyzing o/r · atelier</title>");
+	expect(html).toContain("<title>Analyzing o/r · chara</title>");
 	expect(html).toContain("Analysis in progress");
 	expect(html).toContain("JavaScript is required to analyze a repository.");
 	expect(html).toMatch(/<button type="button"[^>]*>Cancel</);
@@ -89,7 +89,7 @@ test.each([
 	expect(html).toContain('value="https://github.com/o/r"');
 	expect(html.match(/<h1/g)).toHaveLength(1);
 	const title = /<h1[^>]*>([^<]*)</.exec(html)![1];
-	expect(html).toContain(`<title>${title} · atelier</title>`);
+	expect(html).toContain(`<title>${title} · chara</title>`);
 });
 
 test.each([
@@ -134,7 +134,7 @@ const homeLink = <a href="/">home</a>;
 
 test("a result shows its source, counters and date", () => {
 	const html = render("en", <ResultPage analysis={analysisOf("o/r")} homeLink={homeLink} />);
-	expect(html).toContain("<title>o/r · atelier</title>");
+	expect(html).toContain("<title>o/r · chara</title>");
 	expect(html).toContain("Branch main · commit 0123456");
 	expect(html).toContain("1 workflow · 1 unique dependency<");
 	expect(html).toContain("Analyzed on Dec 5, 2026 at ");
@@ -165,7 +165,7 @@ test("a partial result says so, with minimums and omitted workflows", () => {
 		},
 	});
 	const html = render("fr", <ResultPage analysis={analysis} homeLink={homeLink} />);
-	expect(html).toContain("<title>o/r, résultat partiel · atelier</title>");
+	expect(html).toContain("<title>o/r, résultat partiel · chara</title>");
 	expect(html).toContain(
 		"100 workflows affichés sur 121 · au moins 1 200 dépendances uniques · 1 021 éléments non analysés",
 	);

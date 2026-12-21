@@ -20,8 +20,8 @@ test.each([
 });
 
 test("the link is the origin, /s/ and the identifier: no language, no view", () => {
-	expect(snapshotAddress("https://atelier.example.test", ID)).toBe(
-		`https://atelier.example.test/s/${ID}`,
+	expect(snapshotAddress("https://chara.example.test", ID)).toBe(
+		`https://chara.example.test/s/${ID}`,
 	);
 });
 

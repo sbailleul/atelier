@@ -12,7 +12,7 @@ import ts from "typescript";
 import { expect, test } from "vitest";
 
 /** The product name, never translated. */
-const ALLOWED = new Set(["atelier"]);
+const ALLOWED = new Set(["chara"]);
 
 /** Attributes and properties whose value is read or shown. */
 const TEXT_ATTRIBUTES = new Set([
