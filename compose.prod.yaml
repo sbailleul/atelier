@@ -43,7 +43,7 @@ services:
 
   # Aucun port publié : joignable par Caddy seulement (réseau edge).
   frontend:
-    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/atelier}-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/chara}-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
     # Compose l'arrête avant le back, qu'il attend jusqu'à 40 s (ADR 0005).
@@ -74,7 +74,7 @@ services:
   # Une seule instance (compteurs en mémoire, fichiers locaux : ADR 0005 et 0009).
   # Aucun port publié ; réseau internal (front) et egress (sortie vers api.github.com).
   backend:
-    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/atelier}-backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/chara}-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
     # Arrêt gracieux de 35 s (ADR 0005) plus une marge.

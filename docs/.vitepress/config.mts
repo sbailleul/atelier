@@ -29,7 +29,7 @@ export default defineConfig({
   themeConfig: {
     search: { provider: "local" },
     outline: { level: [2, 3], label: "Sur cette page" },
-    socialLinks: [{ icon: "github", link: "https://github.com/sbailleul/atelier" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/sbailleul/chara" }],
     nav: [
       { text: "Produit", link: "/product/cadrage" },
       { text: "Architecture", link: "/adr/0001-socle-technique" },

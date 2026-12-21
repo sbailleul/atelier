@@ -71,7 +71,7 @@ Le front appelle le back depuis le serveur (ADR 0001) : le back ne voit que l'ad
 - Le front transmet l'adresse du visiteur dans `X-Client-IP`, en écrasant toute valeur reçue du navigateur.
 - Le back ne lit cet en-tête que si `TRUST_CLIENT_IP_HEADER=true` ; sinon, ou si l'en-tête est absent, multiple ou illisible, il utilise l'adresse de la connexion.
 - Activer ce réglage suppose que **le back n'est pas joignable depuis Internet**.
-- Le front lit l'adresse du visiteur dans l'en-tête que nomme `CLIENT_IP_HEADER` (README) ; sans cette variable, il transmet l'adresse de la connexion. En production, c'est `X-Real-IP`, écrasé par le mandataire ([ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)).
+- Le front lit l'adresse du visiteur dans l'en-tête que nomme `CLIENT_IP_HEADER` (README) ; sans cette variable, il transmet l'adresse de la connexion. En production, c'est `X-Real-IP`, écrasé par le mandataire ([ADR 0011](https://github.com/sbailleul/chara/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)).
 - IPv6 est regroupé par préfixe /64. L'adresse n'est ni conservée sur disque ni journalisée.
 
 Le back répond en 30 s au plus après avoir reçu la requête entière. Sa lecture peut prendre jusqu'à 5 s avant cela : le pire cas est de **35 s**. Le délai d'appel du front vers `POST /api/analyses` garde une marge au-delà (40 s conseillées).

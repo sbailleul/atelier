@@ -33,7 +33,7 @@ Dans le même fichier `.env`, lues par le serveur du front à chaque requête.
 | Variable | Rôle | Par défaut |
 |---|---|---|
 | `SNAPSHOT_CONTACT_EMAIL` | Adresse de contact dédiée où demander le retrait d'un instantané ([ADR 0009](docs/adr/0009-instantanes-partageables.md)), affichée en fin de page d'un instantané. Absente ou invalide : rien n'est affiché et le front avertit au démarrage. **À renseigner avant toute mise en ligne (#38).** Ne jamais la commiter. | absente |
-| `CLIENT_IP_HEADER` | Nom de l'en-tête d'où le front lit l'adresse du visiteur, pour la transmettre au back dans `X-Client-IP` ([ADR 0005](docs/adr/0005-bornes-et-debit.md)). Absent : adresse de la connexion, et aucun en-tête de la requête n'est lu. En production derrière Caddy : `X-Real-IP`, que Caddy écrase avec l'adresse de la connexion (`header_up X-Real-IP {remote_host}`, [ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). Si la valeur est une liste, le front lit la **dernière** entrée, celle que le mandataire a ajoutée : une tolérance, valable avec un seul mandataire (un CDN devant Caddy donnerait l'adresse du CDN). **À n'activer que si le mandataire écrase cet en-tête et que personne ne peut joindre le front sans lui** : sinon, le visiteur choisit son adresse et contourne la limite de débit. Un nom invalide est ignoré, avec un avertissement au démarrage. Valeur absente de la requête : adresse de la connexion. | absent |
+| `CLIENT_IP_HEADER` | Nom de l'en-tête d'où le front lit l'adresse du visiteur, pour la transmettre au back dans `X-Client-IP` ([ADR 0005](docs/adr/0005-bornes-et-debit.md)). Absent : adresse de la connexion, et aucun en-tête de la requête n'est lu. En production derrière Caddy : `X-Real-IP`, que Caddy écrase avec l'adresse de la connexion (`header_up X-Real-IP {remote_host}`, [ADR 0011](https://github.com/sbailleul/chara/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). Si la valeur est une liste, le front lit la **dernière** entrée, celle que le mandataire a ajoutée : une tolérance, valable avec un seul mandataire (un CDN devant Caddy donnerait l'adresse du CDN). **À n'activer que si le mandataire écrase cet en-tête et que personne ne peut joindre le front sans lui** : sinon, le visiteur choisit son adresse et contourne la limite de débit. Un nom invalide est ignoré, avec un avertissement au démarrage. Valeur absente de la requête : adresse de la connexion. | absent |
 
 ### VS Code
 Ouvrir `chara.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
@@ -70,7 +70,7 @@ docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile
 Ce qui est conçu mais pas encore développé est dans `docs/api/a-venir/` ([ADR 0010](docs/adr/0010-contrat-genere-depuis-le-code.md)).
 
 ### Rapport de tests
-Un seul rapport [Allure](https://allurereport.org/) réunit les tests Rust, Vitest et Playwright. Celui de `main` est publié sur https://sbailleul.github.io/atelier/tests/, échecs compris. Une PR le produit aussi (artefact `allure-report` de son exécution CI) sans rien publier.
+Un seul rapport [Allure](https://allurereport.org/) réunit les tests Rust, Vitest et Playwright. Celui de `main` est publié sur https://sbailleul.github.io/chara/tests/, échecs compris. Une PR le produit aussi (artefact `allure-report` de son exécution CI) sans rien publier.
 
 En local (reconstruire d'abord l'image avec `docker compose build dev`, qui apporte `cargo-nextest`) :
 
@@ -97,7 +97,7 @@ Le rapport est public, **même quand tout réussit** :
 Les doctests Rust ne passent pas par `nextest` : `cargo test --doc` les exécute, hors du rapport.
 
 ### Documentation
-Le contenu de `docs/` est publié sur https://sbailleul.github.io/atelier/ à chaque merge sur `main`, par le workflow CI. En local, sur http://localhost:5174 :
+Le contenu de `docs/` est publié sur https://sbailleul.github.io/chara/ à chaque merge sur `main`, par le workflow CI. En local, sur http://localhost:5174 :
 
 ```bash
 docker compose up docs
