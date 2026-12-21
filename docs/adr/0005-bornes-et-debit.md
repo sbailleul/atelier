@@ -71,7 +71,7 @@ Le front appelle le back depuis le serveur (ADR 0001) : le back ne voit que l'ad
 - Le front transmet l'adresse du visiteur dans `X-Client-IP`, en écrasant toute valeur reçue du navigateur.
 - Le back ne lit cet en-tête que si `TRUST_CLIENT_IP_HEADER=true` ; sinon, ou si l'en-tête est absent, multiple ou illisible, il utilise l'adresse de la connexion.
 - Activer ce réglage suppose que **le back n'est pas joignable depuis Internet**.
-- La façon dont le front obtient l'adresse réelle (mandataire, plateforme) dépend de l'hébergement, non choisi.
+- Le front lit l'adresse du visiteur dans l'en-tête que nomme `CLIENT_IP_HEADER` (README) ; sans cette variable, il transmet l'adresse de la connexion. En production, c'est `X-Real-IP`, écrasé par le mandataire ([ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)).
 - IPv6 est regroupé par préfixe /64. L'adresse n'est ni conservée sur disque ni journalisée.
 
 Le back répond en 30 s au plus après avoir reçu la requête entière. Sa lecture peut prendre jusqu'à 5 s avant cela : le pire cas est de **35 s**. Le délai d'appel du front vers `POST /api/analyses` garde une marge au-delà (40 s conseillées).
@@ -87,7 +87,7 @@ Le service borne ce que `axum::serve` ne borne pas (issue #38). Valeurs par déf
 Sur `SIGTERM`, le back cesse d'accepter et laisse 35 s aux requêtes en cours. Docker coupe à 10 s par défaut : le déploiement devra porter ce délai (`stop_grace_period` avec Compose). Une analyse détachée dont le client est parti n'est pas attendue.
 
 ## Conséquences
-- Restes connus : une route inconnue et un `405` ne sont pas au format `Problem` ; `compose.yaml` ne transmet ni `GITHUB_TOKEN` ni `TRUST_CLIENT_IP_HEADER` (en développement : appels anonymes et un seul seau de débit pour tous les visiteurs du front).
+- Restes connus : une route inconnue et un `405` ne sont pas au format `Problem` ; appels GitHub anonymes tant que `GITHUB_TOKEN` n'est pas défini dans l'environnement de `compose.yaml` ; un seul seau de débit tant que `CLIENT_IP_HEADER` n'est pas renseigné (c'est le cas en développement : tous les visiteurs du front partagent la même limite).
 - Pendant 5 minutes, recharger montre le même graphe, même si le dépôt a changé.
 - Les réponses en cache ne sont pas limitées en débit : leur coût est local (mémoire, sérialisation).
 - Une analyse annulée ou en erreur a consommé son jeton.
