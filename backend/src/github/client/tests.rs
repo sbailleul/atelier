@@ -657,6 +657,7 @@ async fn private_internal_and_absent_repositories_are_the_same_reply_for_analyse
         // Rien n'est retenu : chaque question est reposée.
         let again = client.for_analysis(None).repository(&repo()).await;
         assert_eq!(again.result.map(|_| ()), Err(ApiError::NotFound));
+        // Trois appels à GitHub : l'analyse, la vérification, puis la question reposée (aucun cache).
         assert_eq!(server.count(), 3);
     }
 }

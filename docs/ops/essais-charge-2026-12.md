@@ -96,7 +96,7 @@ Une connexion TLS a envoyé la moitié d'une requête (en-têtes non terminés) 
 - **Clients multiples** : une seule adresse source ; l'équité entre clients et la saturation du cache de débit ne sont pas observées.
 - **Dépôts de grande taille** (beaucoup de workflows, limites de nœuds, de liens ou de requêtes) : seuls trois petits dépôts ont été analysés.
 - **Stabilité dans la durée** (fuite lente, fragmentation, comportement après des heures) : les essais ont duré une dizaine de minutes.
-- **Impact sur le quota GitHub réellement consommé** : le propriétaire peut le lire dans l'API GitHub (`GET /rate_limit` avec son jeton). Quatre analyses ont été admises (dont un `404`) : au plus quelques dizaines d'appels en tout.
+- **Impact sur le quota GitHub réellement consommé** : le propriétaire peut le lire dans l'API GitHub (`GET /rate_limit` avec son jeton). Sept analyses ont été admises en tout : quatre pendant les essais de charge (dont un `404`), puis trois pour la section « Dépôt privé, interne ou inexistant » (trois `404`) : au plus quelques dizaines d'appels en tout.
 
 ## Dépôt privé, interne ou inexistant (#49, #38)
 Critère : un dépôt privé, un dépôt interne et un dépôt inexistant reçoivent exactement la même réponse, à la racine comme pour un nœud ; chara n'affirme jamais qu'un dépôt existe ou qu'il est privé.
@@ -105,19 +105,19 @@ Critère : un dépôt privé, un dépôt interne et un dépôt inexistant reçoi
 - `private_internal_and_absent_repositories_get_the_same_answer` (existant) : statut, en-têtes et corps de la réponse de `POST /api/analyses` (racine), puis nœud `repository_not_found` d'un workflow référencé (corps hors `generatedAt`, en-têtes, requêtes émises), sans rien retenir en cache.
 - `private_internal_and_absent_repositories_are_the_same_reply_for_analyses_and_checks` (ajouté) : même résultat `NotFound`, sans redirection comptée et sans cache, pour l'analyse et pour la vérification de visibilité d'un lien, avec `404`, privé, interne, privé et interne, visibilité absente.
 - La lecture d'un lien dont un dépôt n'est plus public est déjà couverte dans `backend/tests/visibility.rs` : `404 snapshot_not_found`, identique à celui d'un lien inconnu.
-- **Aucune différence trouvée, aucun changement de code.** Un `403` sans indice de quota donne `provider_access_denied` : c'est un refus du jeton, pas un état du dépôt ; GitHub n'y recourt pas pour un dépôt sans accès (il répond `404`).
+- **Aucune différence trouvée, aucun changement de code.** Un `403` sans indice de quota donne `provider_access_denied` : c'est un refus du jeton, pas un état du dépôt ; à notre connaissance, GitHub n'y recourt pas pour un dépôt sans accès (il répond `404`).
 
-**Essai réel en production.** Sans jeton ni accès au serveur, par la seule fonction serveur du front (comme le navigateur), le 21 décembre 2026. Trois analyses admises et un refus `429` (qui n'en consomme pas), espacées de quelques secondes à une minute, `Retry-After` honoré (60 s) avant la dernière :
+**Essai réel en production.** Sans jeton ni accès au serveur, par la seule fonction serveur du front (comme le navigateur), le 21 décembre 2026. Trois analyses admises (chacune a atteint GitHub) et un refus `429` (refusé avant tout appel à GitHub, comme mesuré plus haut dans « Refus de la limite de débit »), espacées de quelques secondes à une minute, `Retry-After` honoré (60 s) avant la dernière :
 
-| Cas | Statut | Code | `Retry-After` |
+| Cas | Statut | Code | `retryAfter` (valeur de la fonction serveur) |
 |---|---|---|---|
-| Dépôt inexistant au nom aléatoire (`actions/chara-<hex>`) | `200` (échec dans le corps) | `404 repository_not_found` | 1 s |
-| Un dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 s |
-| Un autre dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 s |
+| Dépôt inexistant au nom aléatoire (`actions/chara-<hex>`) | `200` (échec dans le corps) | `404 repository_not_found` | 1 |
+| Un dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 |
+| Un autre dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 |
 
-Les trois réponses complètes (en-têtes et corps) sont identiques octet pour octet, hors l'en-tête `date`. Seul le statut, le code et `retryAfter` traversent la fonction serveur du front : le texte du back n'y figure jamais. Pour un cas, une première tentative est tombée sur `429 rate_limited` (jeton déjà dépensé par les essais précédents) ; elle a été refaite après le délai indiqué.
+La colonne `retryAfter` est le champ de la réponse de la fonction serveur : il vaut 1 dans les trois cas `404` (valeur par défaut du front, aucun délai à attendre) et ne se rapporte pas au `Retry-After` de 60 s du `429` observé séparément. Les trois réponses complètes (en-têtes et corps) sont identiques octet pour octet, hors l'en-tête `date`. Seuls le statut, le code et `retryAfter` traversent la fonction serveur du front : le texte du back n'y figure jamais. Pour un cas, une première tentative est tombée sur `429 rate_limited` (jeton déjà dépensé par les essais précédents) ; elle a été refaite après le délai indiqué.
 
-**Reste non vérifié.** Dépôt interne (aucun disponible) ; nœud référencé en production (voir plus haut) ; réponse directe du back (inaccessible de l'extérieur : seul le front est visible) ; égalité des durées de réponse (la latence dépend de GitHub, elle n'a pas été comparée).
+**Reste non vérifié.** **Le jeton de production a-t-il accès aux dépôts privés de l'utilisateur ?** Inconnu (il faudrait lire sa configuration sur le serveur, sans accès SSH). Si non, l'essai réel ne prouve que la branche « GitHub répond `404` » ; la branche « le jeton voit un dépôt privé ou interne » (`private: true` ou visibilité autre que `public`) n'est couverte que par le faux serveur. Dépôt interne (aucun disponible) ; nœud référencé en production (voir plus haut) ; réponse directe du back (inaccessible de l'extérieur : seul le front est visible) ; égalité des durées de réponse (la latence dépend de GitHub, elle n'a pas été comparée).
 
 ## Gabarit de l'instance
 **Recommandation : PLAY2-PICO (1 vCPU partagé, 2 Go) comme gabarit provisoire, à confirmer par le relevé `docker stats`**, avec les raisons et la réserve suivantes.
