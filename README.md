@@ -1,5 +1,7 @@
 # chara
 
+Chara est une étoile de la constellation du Bouvier : le nom met en avant le parcours de dépendance, tel un chien qui piste. L'identité mêle l'espace (constellations pour les graphes de dépendance) et la montagne (pistes de randonnée pour les parcours) ; voir [Nom et identité](docs/product/cadrage.md#nom-et-identite).
+
 Front TanStack Start, back Rust, développés par une équipe d'agents Claude Code (voir [CLAUDE.md](CLAUDE.md)).
 
 ## Utilisation
