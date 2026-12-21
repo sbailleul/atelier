@@ -3,11 +3,11 @@
 Issue [#38](https://github.com/sbailleul/chara/issues/38). Essais menés par `dev-back`, avec l'accord explicite du propriétaire, sur le site de production `https://chara.sbailleul.fr` (une instance sur Scaleway PLAY2-PICO, jeton GitHub en lecture seule). Bornes attendues : [ADR 0005](https://github.com/sbailleul/chara/blob/main/docs/adr/0005-bornes-et-debit.md), [ADR 0009](https://github.com/sbailleul/chara/blob/main/docs/adr/0009-instantanes-partageables.md), [ADR 0011](https://github.com/sbailleul/chara/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md), [exploitation](exploitation.md).
 
 ## Résumé
-- **Aucun 5xx, aucun crash, aucun délai d'attente dépassé** sur environ 1 900 requêtes. Toutes les réponses HTTP étaient des `200` ; les refus de la limite de débit arrivent dans le corps de la fonction serveur du front (voir « Anomalies et constats »).
+- **Aucun 5xx, aucun crash, aucun délai d'attente dépassé** sur environ 1 900 requêtes. Toutes les réponses applicatives (fonction serveur du front) étaient des `200` ; les seules exceptions sont attendues : `/api/health` répond `404` sur le domaine public et la connexion lente est fermée sans réponse ; les refus de la limite de débit arrivent dans le corps de la fonction serveur du front (voir « Anomalies et constats »).
 - Les bornes testées tiennent : rafale de 3 analyses, `429 rate_limited` avec `Retry-After` cohérent, `404 repository_not_found`, cache de 5 minutes, délai de réception des en-têtes de Caddy (10 s).
 - Un résultat en cache répond en 30 ms (p50) seul, 150 ms à 50 requêtes concurrentes ; la page d'accueil reste à 20 à 130 ms pendant la charge.
 - Une analyse à froid prend **6,7 à 11,6 s** pour de petits dépôts, même seule : c'est le seul point d'attention (marge de 2,5 fois sur les 29 s).
-- **PLAY2-PICO suffit sur ces mesures**, sous réserve d'un relevé de mémoire que seul le propriétaire peut faire (`docker stats`), voir « Gabarit ».
+- **PLAY2-PICO : gabarit provisoire, à confirmer par le relevé `docker stats`** que seul le propriétaire peut faire ; rien dans ces mesures ne le contredit, mais la mémoire n'a pas été observée (voir « Gabarit »).
 
 ## Méthode
 - Outils : `curl`, `xargs -P` et `bash` depuis un poste unique, une seule adresse source, sans en-tête d'adresse forgé ni rotation (le mandataire écrase `X-Real-IP` de toute façon). `python3` pour les percentiles. Pas de Docker, pas d'accès SSH au serveur.
@@ -28,7 +28,7 @@ La réponse est servie par le cache de résultats : aucun appel à GitHub, aucun
 | 20 | 300 | 200 : 300 | 73 ms | 122 ms | 227 ms | 212 req/s |
 | 50 | 400 | 200 : 400 | 147 ms | 289 ms | 1 078 ms | 211 req/s |
 
-Le débit plafonne autour de 210 req/s dès 20 de concurrence : au-delà, la latence croît linéairement (file d'attente), sans erreur. Charge soutenue de 20 s à 5 requêtes par seconde (95 requêtes) : p50 35 ms, p95 61 ms, max 72 ms.
+Le débit mesuré plafonne autour de 210 req/s dès 20 de concurrence. Ce plafond n'est pas attribuable au serveur sans preuve : il peut venir du poste de test (un seul poste, `xargs` et `curl` avec une poignée de main TLS par requête). Au-delà de 20, la latence croît à peu près linéairement, sans erreur. Charge soutenue de 20 s à 5 requêtes par seconde (95 requêtes) : p50 35 ms, p95 61 ms, max 72 ms.
 
 ### Analyses à froid et rafale
 | Essai | Résultat | Durée |
@@ -37,7 +37,7 @@ Le débit plafonne autour de 210 req/s dès 20 de concurrence : au-delà, la lat
 | `actions/upload-artifact`, après recharge d'un jeton, seule | `200`, graphe complet | 11,6 s |
 | Trois simultanées : `actions/setup-node`, un dépôt inexistant, `actions/upload-artifact` | `200` (11,3 s), `404 repository_not_found` (0,25 s), `429 rate_limited` (0,03 s) | 11,3 s au plus |
 
-La rafale de 3 est exacte : une analyse avait déjà pris un jeton, deux autres ont été admises, la troisième concurrente a reçu `429`. Le `404` a consommé un jeton, comme l'ADR 0005 le prévoit. `Retry-After` : 324 s au premier refus, puis 293, 291, 290, 288, 287 s sur des essais espacés d'une seconde, 277 à 275 s dix secondes plus tard : décompte cohérent avec un jeton toutes les 6 minutes. Après environ 5,5 minutes, un jeton était revenu : l'analyse suivante a été admise, la deuxième immédiate (cache) servie.
+La rafale de 3 est exacte : une analyse avait déjà pris un jeton, deux autres ont été admises, la troisième concurrente a reçu `429`. Le `404` a consommé un jeton, comme l'ADR 0005 le prévoit. `Retry-After` : 324 s au premier refus, puis 293 s environ 21 s plus tard (cinq essais espacés d'une seconde : 293, 291, 290, 288, 287 s), 277 à 275 s une vingtaine de secondes après : décompte de 1 s par seconde écoulée, cohérent avec un jeton toutes les 6 minutes. Après environ 5,5 minutes, un jeton était revenu : l'analyse suivante a été admise, la deuxième immédiate (cache) servie.
 
 ### Refus de la limite de débit sous charge (`429`)
 Dépôt non analysé, jeton épuisé : le refus intervient avant tout appel à GitHub.
@@ -90,14 +90,19 @@ Une connexion TLS a envoyé la moitié d'une requête (en-têtes non terminés) 
 - **`429` des lectures de lien (30 par heure, rafale de 10)** : les lectures ont été servies par le cache de vérification de 15 minutes, qui ne compte pas ; en provoquer demandait 11 dépôts distincts ou d'attendre l'expiration du cache. **Limite de 20 liens par 24 h** : non testée volontairement (un seul lien créé).
 - **`504` et graphes partiels par échéance (29 s, 30 s)** : aucun dépôt public connu et petit ne les provoque.
 - **Plafond de 1 024 connexions et délai d'en-têtes du back** : non atteignables de l'extérieur sans abus ; seul le délai de Caddy a été vérifié.
+- **Dépôt privé ou interne comparé à un dépôt inexistant** (#49) : seul un nom inexistant a été essayé ; la distinction n'a pas été vérifiée.
+- **Arrêt propre sous `SIGTERM`** (35 s) : exige de redémarrer le serveur.
+- **IPv6** (regroupement par préfixe /64) : essais menés en IPv4 seulement.
+- **Clients multiples** : une seule adresse source ; l'équité entre clients et la saturation du cache de débit ne sont pas observées.
+- **Dépôts de grande taille** (beaucoup de workflows, limites de nœuds, de liens ou de requêtes) : seuls trois petits dépôts ont été analysés.
 - **Stabilité dans la durée** (fuite lente, fragmentation, comportement après des heures) : les essais ont duré une dizaine de minutes.
 - **Impact sur le quota GitHub réellement consommé** : le propriétaire peut le lire dans l'API GitHub (`GET /rate_limit` avec son jeton). Quatre analyses ont été admises (dont un `404`) : au plus quelques dizaines d'appels en tout.
 
 ## Gabarit de l'instance
-**Recommandation : garder PLAY2-PICO** (1 vCPU partagé, 2 Go), avec les raisons et la réserve suivantes.
+**Recommandation : PLAY2-PICO (1 vCPU partagé, 2 Go) comme gabarit provisoire, à confirmer par le relevé `docker stats`**, avec les raisons et la réserve suivantes.
 - Le chemin coûteux est borné par construction : 4 analyses simultanées au plus, 3 par client en rafale, appels GitHub en série. Un client ne peut pas dépasser 3 analyses admises à froid puis une toutes les 6 minutes ; leur durée est dominée par l'attente de GitHub, pas par le processeur.
-- Le chemin fréquent (cache, refus `429`, pages) tient 210 req/s sur un vCPU partagé avec des latences de l'ordre de 100 ms, soit bien au-delà du trafic attendu pour la V1.
-- Le cache de résultats (32 Mio) et la réserve de partage (64 Mio) bornent les structures du back ; en ajoutant le front Node et Caddy, 2 Go laissent de la marge sur le papier.
+- Le chemin fréquent (cache, refus `429`, pages) a tenu au moins 210 req/s mesurés depuis un seul poste, avec des latences de l'ordre de 100 ms ; la capacité réelle du serveur n'est pas établie (le poste de test a pu être le facteur limitant), mais ce niveau dépasse largement le trafic attendu pour la V1.
+- Le cache de résultats (32 Mio) et la réserve de partage (64 Mio) bornent les structures du back ; en ajoutant le front Node et Caddy, l'hypothèse (non mesurée) est que 2 Go laissent de la marge.
 - **Réserve : la mémoire réelle n'est pas mesurée.** Protocole proposé pour le propriétaire, sur le serveur : relever `docker stats --no-stream` au repos, puis pendant une rafale de 3 analyses à froid de dépôts différents, puis pendant 400 lectures en cache à 50 de concurrence (`xargs -P 50 curl`, comme ci-dessus). **Passer à PLAY2-NANO** si le total des conteneurs dépasse environ 1,2 Go (60 %), si le processeur reste saturé plus de quelques secondes sous la charge soutenue, ou si `free -m` montre du swap. Sinon, rester sur PLAY2-PICO.
 - Ne pas gonfler le gabarit pour la latence des analyses à froid : elle vient de GitHub, un gabarit plus gros ne la réduira pas.
 
