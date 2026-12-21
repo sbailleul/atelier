@@ -93,7 +93,7 @@ Décoratifs, jamais porteurs d'information : `--color-star-glow` (`star-300` à 
 
 Les formes et les textes sont ceux de l'[issue #49](49-limitations.md) : seules les couleurs changent. La seule modification est la teinte du rond « … » (de `warning` à `limit`), sans effet sur sa forme ni sur son texte.
 
-Proximité de teinte : `star` (jaune pâle, 94°) et `warning` (orange, 63°) sont voisins. Un point d'entrée non analysé les combine : il se lit par son épaisseur de 3 px, son tireté et le triangle, jamais par la teinte (voir « À valider »).
+Proximité de teinte : `star` (jaune pâle, 94°) et `warning` (orange, 63°) sont voisins. Un point d'entrée non analysé les combine : il se lit par son épaisseur de 3 px, son tireté et le triangle, jamais par la teinte (proximité acceptée, voir « Décisions de l'utilisateur »).
 
 ### 1.4 Contrastes WCAG 2.2 AA
 
@@ -183,7 +183,7 @@ La piste est un **traitement visuel** des éléments qui existent déjà (liens 
 
 ### 2.3 Typographie
 
-- Pile **système** par défaut, sans dépendance : `ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif` ; références et noms de dépôt en `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Inter (variable, auto-hébergée) est une option : choix à valider, qui exige une veille (`docs/veille/`).
+- Pile **système** par défaut, sans dépendance : `ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif` ; références et noms de dépôt en `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Inter a été écartée (voir « Décisions de l'utilisateur »).
 - Échelle mobile d'abord (rem, base 16 px) : texte 16 px, secondaire et nœuds 14 px (jamais moins), petit libellé 12 px réservé aux marques, titre de page 28 px (24 px sur 320 px), titre de section 20 px. Interligne 1,5 pour le texte, 1,25 pour les titres.
 - Graisses : 400 (texte), 600 (titres, statuts). Le mot « chara » s'écrit toujours en minuscules.
 - Zoom et agrandissement du texte : tout en rem, mise en page sans défilement horizontal jusqu'à 320 px et 200 % de texte.
@@ -347,14 +347,18 @@ Utilisation du scintillement : `motion-safe:animate-twinkle`, jamais sans le pr�
 - Le scintillement et le champ d'étoiles sont décrits, pas prototypés ; l'effet sur les performances du graphe (nombreux nœuds) est à mesurer en PR 4 et 7.
 - `star-glow` et le champ d'étoiles ne sont pas contrôlés en contraste : ils sont décoratifs et ne portent aucune information.
 
-## À valider par l'utilisateur
+## Décisions de l'utilisateur
 
-1. **Logo final** : la proposition (crête, étoile, piste, constellation) est un point de départ. Autres pistes possibles : le Bouvier (la constellation du Bouvier avec Arcturus) ou une silhouette de chien ; non dessinées, aucune décision prise.
-2. **Mascotte** : aucune proposée (un chien qui piste est évoqué par l'idée, non dessiné). À décider avant tout dessin.
-3. **Police** : pile système (proposée) ou Inter auto-hébergée.
-4. **Thème** : sombre par défaut avec clair selon le système, sans interrupteur (comme aujourd'hui). Faut-il un interrupteur manuel ?
-5. **Action principale en jaune étoile** (sombre) et en bleu nuit (clair) : valider la teinte du bouton principal.
-6. **Teinte « limitation »** (violet clair) distincte de l'avertissement (orange) : elle modifie la couleur, pas la forme, du rond « … » de [#49](49-limitations.md).
-7. **Proximité jaune étoile / orange d'avertissement** : acceptée parce que la forme et le texte portent l'information ; à confirmer à l'œil sur écran.
-8. **Fichier Figma** à produire ou non pour la passation (sinon ce document et les SVG font foi).
-9. **Nom** : « chara » est le nom retenu par la décision ci-dessus ; elle est reprise dans la section « Nom et identité » de [docs/product/cadrage.md](../product/cadrage.md).
+Le 2026-12-21, l'utilisateur a accepté toutes les propositions par défaut de ce document. Il n'a rien décidé d'autre.
+
+1. **Logo** : la proposition est retenue (crête, étoile à quatre branches, piste pointillée, deux points de constellation). Le Bouvier et la silhouette de chien ne sont pas retenus.
+2. **Mascotte** : aucune.
+3. **Police** : pile système ; Inter n'est pas retenue (aucune dépendance, aucune veille à faire).
+4. **Thème** : sombre par défaut, clair selon `prefers-color-scheme`, sans interrupteur manuel.
+5. **Action principale** : jaune étoile en sombre, bleu nuit en clair.
+6. **Teinte « limitation »** : violet clair, distinct de l'avertissement (orange).
+7. **Proximité jaune étoile / orange d'avertissement** : acceptée, la forme et le texte portent l'information.
+8. **Figma** : aucun fichier ; ce document et les SVG font foi.
+9. **Nom** : « chara », repris dans la section « Nom et identité » de [docs/product/cadrage.md](../product/cadrage.md).
+
+Reste non décidé : le logo final vectorisé (le mot du logo SVG est provisoire) et le contrôle à l'œil sur écran de la proximité jaune/orange (voir « Non vérifié »).
