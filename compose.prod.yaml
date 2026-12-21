@@ -1,0 +1,112 @@
+# Production (ADR 0011) : un serveur, trois services. Voir docs/ops/exploitation.md.
+# Les variables viennent du fichier .env posé à côté de ce fichier (modèle : .env.prod.example).
+#   docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d
+
+# Nom du projet : préfixe des conteneurs, réseaux et volumes (chara-caddy-1, chara_edge…).
+name: chara
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  # Seul service exposé. Il écrase l'en-tête d'adresse du visiteur (voir Caddyfile).
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    init: true
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?nom de domaine du service}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificats : à conserver d'un déploiement à l'autre.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      # L'API d'administration n'écoute que dans le conteneur.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # Aucun port publié : joignable par Caddy seulement (réseau edge).
+  frontend:
+    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/atelier}-frontend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    # Compose l'arrête avant le back, qu'il attend jusqu'à 40 s (ADR 0005).
+    stop_grace_period: 45s
+    environment:
+      BACKEND_URL: http://backend:8081
+      # Nom posé par Caddy ; il doit rester identique dans le Caddyfile.
+      CLIENT_IP_HEADER: X-Real-IP
+      SNAPSHOT_CONTACT_EMAIL: ${SNAPSHOT_CONTACT_EMAIL:?adresse de contact pour le retrait d'un lien}
+    networks: [edge, internal]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # L'image de Node n'a pas curl.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # Une seule instance (compteurs en mémoire, fichiers locaux : ADR 0005 et 0009).
+  # Aucun port publié ; réseau internal (front) et egress (sortie vers api.github.com).
+  backend:
+    image: ghcr.io/${IMAGE_REPOSITORY:?dépôt GitHub en minuscules, ex. sbailleul/atelier}-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    # Arrêt gracieux de 35 s (ADR 0005) plus une marge.
+    stop_grace_period: 40s
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:?jeton GitHub en lecture seule}
+      # Sûr ici : le back n'est joignable que par le front.
+      TRUST_CLIENT_IP_HEADER: "true"
+      SNAPSHOT_MAX_TOTAL_MIB: ${SNAPSHOT_MAX_TOTAL_MIB:-1024}
+      HEADER_TIMEOUT_SECS: ${HEADER_TIMEOUT_SECS:-10}
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-1024}
+    volumes:
+      # Volume de bloc monté sur l'hôte (propriétaire : UID 10001, voir docs/ops).
+      - ${SNAPSHOTS_HOST_DIR:-/data/snapshots}:/data/snapshots
+    networks: [internal, egress]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+networks:
+  edge: {}
+  # Sans accès à l'extérieur : front et back seulement.
+  internal:
+    internal: true
+  # Sortie du back vers GitHub ; aucun autre service dessus.
+  egress: {}
+
+volumes:
+  caddy-data:
+  caddy-config:
