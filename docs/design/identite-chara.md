@@ -357,4 +357,4 @@ Utilisation du scintillement : `motion-safe:animate-twinkle`, jamais sans le pr�
 6. **Teinte « limitation »** (violet clair) distincte de l'avertissement (orange) : elle modifie la couleur, pas la forme, du rond « … » de [#49](49-limitations.md).
 7. **Proximité jaune étoile / orange d'avertissement** : acceptée parce que la forme et le texte portent l'information ; à confirmer à l'œil sur écran.
 8. **Fichier Figma** à produire ou non pour la passation (sinon ce document et les SVG font foi).
-9. **Nom** : « chara » est le nom retenu par la décision ci-dessus. Le cadrage ne contient pas de section « Nom et identité » (il n'en cite que l'usage) ; à ajouter par le chef de projet si besoin.
+9. **Nom** : « chara » est le nom retenu par la décision ci-dessus ; elle est reprise dans la section « Nom et identité » de [docs/product/cadrage.md](../product/cadrage.md).
