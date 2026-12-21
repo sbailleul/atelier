@@ -1,6 +1,22 @@
 # Cadrage produit — visualiseur de dépendances
 
-Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.6.0) ; interface en français et en anglais dès la V1 ; signalement des limitations en V1 (#49), résolution après (#50).
+Statut : validé pour la V1 ; mis à jour pour la vue en graphe par défaut et l'édition prévue après la V1 (contrat d'API 0.6.0) ; interface en français et en anglais dès la V1 ; nom et identité acquis (chara) ; signalement des limitations en V1 (#49), résolution après (#50).
+
+## Nom et identité
+Décidé par l'utilisateur : le produit s'appelle **chara**. Le nom est acté, il n'est plus provisoire.
+
+Origine : Chara est une étoile de la constellation du Bouvier. L'idée derrière ce nom est de mettre en avant le parcours de dépendance, tel un chien qui piste.
+
+Le design est un mélange de deux concepts :
+- **l'espace**, et notamment les constellations, pour les graphes de dépendance ;
+- **la montagne** pour les pistes de randonnée, c'est-à-dire les parcours.
+
+Les couleurs principales sont au nombre de trois :
+- le **bleu nuit** (jusqu'au noir) pour l'espace ;
+- le **blanc neige** pour les montagnes enneigées ;
+- le **blanc-jaune d'étoile**, scintillant, pour les étoiles.
+
+Pas encore décliné : l'`ux-designer` produit la déclinaison, à savoir les valeurs de couleurs, le contraste et l'accessibilité (WCAG 2.2 AA, voir les critères d'acceptation) et le rendu des graphes. Aucun code couleur ni maquette n'est fixé ici. Cette identité s'ajoute aux décisions existantes (dont le thème sombre selon le système) et n'en retire aucune.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
