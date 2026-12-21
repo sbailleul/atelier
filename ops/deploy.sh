@@ -27,7 +27,7 @@ die() { log "$*"; exit 1; }
 cd "$CHARA_DIR" 2>/dev/null || die "dossier ${CHARA_DIR} inaccessible"
 
 # Une seule instance à la fois (le verrou est libéré à la fin du processus).
-exec 9>.deploy.lock || die "verrou impossible à créer dans ${CHARA_DIR}"
+{ exec 9>.deploy.lock; } 2>/dev/null || die "verrou impossible à créer dans ${CHARA_DIR}"
 flock -n 9 || die "un autre déploiement est en cours"
 
 dc() {
