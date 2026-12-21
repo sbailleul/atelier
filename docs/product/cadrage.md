@@ -19,7 +19,7 @@ Comprendre l'ensemble des workflows GitHub d'un dépôt.
 ## Limitations (V1 : signalement)
 Décidé : chaque nœud, de la racine aux feuilles, peut être soumis à une limitation (dépôt inaccessible, quota GitHub, borne d'analyse…) ; chaque exploration la met en évidence. En V1, chara signale seulement : aucune saisie d'identifiant ni action de résolution. Suivi : #49.
 
-GitHub ne permet pas toujours de distinguer un dépôt privé d'un dépôt inexistant, et chara traite les deux de la même façon ([ADR 0004](https://github.com/sbailleul/atelier/blob/main/docs/adr/0004-recuperation-github.md)) : le signalement dit « inexistant ou privé », jamais « privé ».
+GitHub ne permet pas toujours de distinguer un dépôt privé d'un dépôt inexistant, et chara traite les deux de la même façon ([ADR 0004](https://github.com/sbailleul/chara/blob/main/docs/adr/0004-recuperation-github.md)) : le signalement dit « inexistant ou privé », jamais « privé ».
 
 Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; pas de compte ; lien partageable.
 
@@ -54,7 +54,7 @@ Critères d'acceptation :
 
 Les données issues du dépôt analysé (noms de workflows, chemins, références) ne sont pas traduites.
 
-Solution technique, acceptée : sans bibliothèque, dictionnaires TypeScript typés et `Intl` ([ADR 0008](https://github.com/sbailleul/atelier/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md)). `Issue.message` est retiré de l'API : le front écrit tous les textes à partir des codes. Les textes anglais relèvent de l'ux-designer.
+Solution technique, acceptée : sans bibliothèque, dictionnaires TypeScript typés et `Intl` ([ADR 0008](https://github.com/sbailleul/chara/blob/0e67b1795ad19e84c3e3abbc4fa78026e71d64e1/docs/adr/0008-internationalisation.md)). `Issue.message` est retiré de l'API : le front écrit tous les textes à partir des codes. Les textes anglais relèvent de l'ux-designer.
 
 ## Hypothèses à confirmer
 - Dépôts **publics uniquement** en V1 ; le privé vient après (voir « Après la V1 »).
@@ -79,7 +79,7 @@ Autres sources (API, dépendances fonctionnelles), analyse d'impact, détection 
 - Bornes d'analyse : profondeur 10, 300 nœuds, 200 requêtes, 30 s, 4 analyses simultanées ; à ajuster à l'usage.
 - L'adresse de la page de résultat contient le dépôt analysé.
 - Thème sombre selon le système, sans bascule.
-- Hébergement : Scaleway, à Paris, sur un serveur virtuel avec Docker Compose et Caddy, sans solution de repli ([ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). La conservation de secrets d'utilisateurs (résolution des limitations) reste à étudier dans son étape.
+- Hébergement : Scaleway, à Paris, sur un serveur virtuel avec Docker Compose et Caddy, sans solution de repli ([ADR 0011](https://github.com/sbailleul/chara/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). La conservation de secrets d'utilisateurs (résolution des limitations) reste à étudier dans son étape.
 
 ## Après la V1
 Deux sujets sont décidés ; leur ordre ne l'est pas.
@@ -95,7 +95,7 @@ Les modifications sont conservées dans le lien partagé, par stockage côté se
 
 Pas encore cadré : le détail de l'édition (UX, contrat d'API, distinction entre donnée analysée et donnée modifiée, conflits entre éditeurs d'un même lien, qui peut modifier un lien, retour à l'analyse d'origine). Il reste à faire avec l'ux-designer et l'architecte. Suivi : issue « Éditer le graphe après la V1 ».
 
-Conséquences déjà connues : le modèle de graphe et l'[ADR 0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md) supposent un lien en lecture seule ; ils seront à revoir. « Le client n'envoie jamais le graphe » reste vrai pour le graphe analysé, mais pas pour la couche de modifications, que l'[ADR 0007](https://github.com/sbailleul/atelier/blob/main/docs/adr/0007-rendu-du-graphe.md) place séparée du graphe analysé, avec des `id` dérivés. Rendu : ADR 0007, `@xyflow/react` et `elkjs`, qui a remplacé dagre.
+Conséquences déjà connues : le modèle de graphe et l'[ADR 0006](https://github.com/sbailleul/chara/blob/main/docs/adr/0006-preparer-les-instantanes.md) supposent un lien en lecture seule ; ils seront à revoir. « Le client n'envoie jamais le graphe » reste vrai pour le graphe analysé, mais pas pour la couche de modifications, que l'[ADR 0007](https://github.com/sbailleul/chara/blob/main/docs/adr/0007-rendu-du-graphe.md) place séparée du graphe analysé, avec des `id` dérivés. Rendu : ADR 0007, `@xyflow/react` et `elkjs`, qui a remplacé dagre.
 
 ### Résolution des limitations
 Décidé :
@@ -111,7 +111,7 @@ Décidé :
 
 Pas encore cadré : voir #50. Une alternative est à étudier sans être décidée : faire installer une GitHub App de chara, ce qui éviterait de détenir la clé de l'utilisateur ; la retenir reviendrait sur la décision d'enregistrer la clé.
 
-Conséquences : « pas de compte » et « tout résultat est partageable » ne valent que pour la V1 ; les [ADR 0001](https://github.com/sbailleul/atelier/blob/main/docs/adr/0001-socle-technique.md), [0004](https://github.com/sbailleul/atelier/blob/main/docs/adr/0004-recuperation-github.md), [0005](https://github.com/sbailleul/atelier/blob/main/docs/adr/0005-bornes-et-debit.md) et [0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md) seront à revoir (persistance, authentification, cache commun à tous les visiteurs, partage).
+Conséquences : « pas de compte » et « tout résultat est partageable » ne valent que pour la V1 ; les [ADR 0001](https://github.com/sbailleul/chara/blob/main/docs/adr/0001-socle-technique.md), [0004](https://github.com/sbailleul/chara/blob/main/docs/adr/0004-recuperation-github.md), [0005](https://github.com/sbailleul/chara/blob/main/docs/adr/0005-bornes-et-debit.md) et [0006](https://github.com/sbailleul/chara/blob/main/docs/adr/0006-preparer-les-instantanes.md) seront à revoir (persistance, authentification, cache commun à tous les visiteurs, partage).
 
 ## Questions ouvertes
 - Combien de temps conserver un lien devenu modifiable après la V1 (90 jours fixes en V1) ?

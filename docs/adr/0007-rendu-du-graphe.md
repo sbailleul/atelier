@@ -74,7 +74,7 @@ Règles pour que ce verrouillage reste borné :
 Rien n'est installé par cet ADR.
 
 ## Résultats de l'essai (2026-12-07)
-Essai de `dev-front` ([PR #40](https://github.com/sbailleul/atelier/pull/40), [méthode et mesures](https://github.com/sbailleul/atelier/blob/08079bf/docs/veille/2026-12.md)), en Chromium sans affichage : aucun appareil réel, ni Safari, ni Firefox, ni lecteur d'écran.
+Essai de `dev-front` ([PR #40](https://github.com/sbailleul/chara/pull/40), [méthode et mesures](https://github.com/sbailleul/chara/blob/08079bf/docs/veille/2026-12.md)), en Chromium sans affichage : aucun appareil réel, ni Safari, ni Firefox, ni lecteur d'écran.
 
 | Condition | Résultat |
 |---|---|
