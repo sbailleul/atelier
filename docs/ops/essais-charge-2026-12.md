@@ -111,11 +111,11 @@ Critère : un dépôt privé, un dépôt interne et un dépôt inexistant reçoi
 
 | Cas | Statut | Code | `retryAfter` (valeur de la fonction serveur) |
 |---|---|---|---|
-| Dépôt inexistant au nom aléatoire (`actions/chara-<hex>`) | `200` (échec dans le corps) | `404 repository_not_found` | 1 |
-| Un dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 |
-| Un autre dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | 1 |
+| Dépôt inexistant au nom aléatoire (`actions/chara-<hex>`) | `200` (échec dans le corps) | `404 repository_not_found` | absent |
+| Un dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | absent |
+| Un autre dépôt privé de l'utilisateur | `200` | `404 repository_not_found` | absent |
 
-La colonne `retryAfter` est le champ de la réponse de la fonction serveur : il vaut 1 dans les trois cas `404` (valeur par défaut du front, aucun délai à attendre) et ne se rapporte pas au `Retry-After` de 60 s du `429` observé séparément. Les trois réponses complètes (en-têtes et corps) sont identiques octet pour octet, hors l'en-tête `date`. Seuls le statut, le code et `retryAfter` traversent la fonction serveur du front : le texte du back n'y figure jamais. Pour un cas, une première tentative est tombée sur `429 rate_limited` (jeton déjà dépensé par les essais précédents) ; elle a été refaite après le délai indiqué.
+La colonne `retryAfter` est le champ de la réponse de la fonction serveur : il est **absent** (`undefined`, constante de sérialisation) dans les trois cas `404`, puisqu'aucun `Retry-After` n'est envoyé ; seul le `429` observé séparément porte un nombre (60). Les trois réponses complètes (en-têtes et corps) sont identiques octet pour octet, hors l'en-tête `date`. Seuls le statut, le code et `retryAfter` traversent la fonction serveur du front : le texte du back n'y figure jamais. Pour un cas, une première tentative est tombée sur `429 rate_limited` (jeton déjà dépensé par les essais précédents) ; elle a été refaite après le délai indiqué.
 
 **Reste non vérifié.** **Le jeton de production a-t-il accès aux dépôts privés de l'utilisateur ?** Inconnu (il faudrait lire sa configuration sur le serveur, sans accès SSH). Si non, l'essai réel ne prouve que la branche « GitHub répond `404` » ; la branche « le jeton voit un dépôt privé ou interne » (`private: true` ou visibilité autre que `public`) n'est couverte que par le faux serveur. Dépôt interne (aucun disponible) ; nœud référencé en production (voir plus haut) ; réponse directe du back (inaccessible de l'extérieur : seul le front est visible) ; égalité des durées de réponse (la latence dépend de GitHub, elle n'a pas été comparée).
 
