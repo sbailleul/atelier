@@ -153,6 +153,15 @@ Retrait d'un lien : `ssh` puis `docker compose exec backend backend snapshots re
 - Changer de fournisseur plus tard se fait en déplaçant le Compose et le volume. Passer à plusieurs instances du back demanderait un autre ADR (ADR 0005).
 - `compose.yaml` transmet déjà `GITHUB_TOKEN`, `TRUST_CLIENT_IP_HEADER` et `CLIENT_IP_HEADER`, vides ou à `false` par défaut ; `compose.prod.yaml` leur donne les valeurs de production, `compose.yaml` reste celui du développement.
 
+## Amendement du 2026-12-14 : écarts constatés à l'implémentation
+Les décisions ci-dessus ne sont pas réécrites ; cette section consigne ce que #38 a montré (PR 84 mergée, PR 85 et 86 en revue). En cas de contradiction, elle prévaut.
+
+1. **Dockerfiles et contextes de construction.** Le back se construit avec `docker/backend.Dockerfile`, contexte à la racine du dépôt. Le front se construit avec `frontend/Dockerfile`, contexte `frontend/` : le `.dockerignore` racine exclut `frontend`, un contexte racine ne l'y trouverait pas. Il n'y a donc pas de `docker/frontend.Dockerfile`, et le contexte unique à la racine, posé dans « Images », ne vaut que pour le back.
+2. **Serveur du front : `srvx` au lieu du greffon `nitro`.** Aucune version stable de nitro 3 n'existe (pas de préversion sans ADR, skill de veille). Le front tourne via `frontend/server.mjs`, qui utilise l'API `serve` de `srvx`. Il n'utilise pas `loggerMiddleware` : le CLI de `srvx` journalise l'URL de chaque requête, donc celle de `/s/<id>`, ce qui contredit l'[ADR 0009](https://github.com/sbailleul/atelier/blob/main/docs/adr/0009-instantanes-partageables.md) (C6). La sortie de construction est `dist/server/server.js`, et non `.output/server/index.mjs`. L'image embarque les `node_modules` de production (environ 506 Mo). **À rouvrir quand nitro 3 sera stable** : le greffon retirerait `server.mjs` et allégerait l'image.
+3. **L'image du back contient `curl`**, pour la sonde de santé du `healthcheck` (c'était déjà prévu dans « Images » ; cela confirme qu'il y reste).
+
+**Ouverture possible.** Les issues #87 à #89 (comptes, base de données) pourront remettre en cause « aucune base de données » (raison 5 de la décision) et, avec elle, C3 (fichiers JSON sur un volume, une seule instance), la section « Stockage » et les sauvegardes. Le cas échéant, un nouvel ADR amendera celui-ci.
+
 ## Sources (consultées le 2026-12-13)
 - Hébergement TanStack Start : https://tanstack.com/start/latest/docs/framework/react/guide/hosting
 - Scaleway, annonce des prix (en vigueur le 1er juin 2026) : https://www.scaleway.com/en/blog/a-transparent-update-on-scaleway-pricing/ ; hausse ciblée du 1er janvier 2027 : https://www.scaleway.com/en/blog/navigating-the-hardware-supercycle-and-impact-on-scaleway-pricing/ ; instances : https://www.scaleway.com/en/pricing/virtual-instances/ ; gamme de développement : https://www.scaleway.com/en/docs/compute/instances/reference-content/cost-optimized/. Ces pages ont refusé la lecture automatique (403) : les prix viennent de résultats de recherche et de comparateurs (https://www.eucloudcost.com/providers/scaleway/), non confirmés.
