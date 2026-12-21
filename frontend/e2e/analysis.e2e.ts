@@ -412,8 +412,8 @@ test("the router error screen is translated and titled", async ({ page }) => {
 });
 
 for (const [colorScheme, background, button] of [
-	["light", "rgb(255, 255, 255)", "rgb(29, 78, 216)"],
-	["dark", "rgb(11, 16, 32)", "rgb(147, 180, 255)"],
+	["light", "rgb(245, 248, 253)", "rgb(27, 42, 94)"],
+	["dark", "rgb(7, 11, 24)", "rgb(255, 233, 154)"],
 ] as const) {
 	test.describe(`${colorScheme} system theme`, () => {
 		test.use({ colorScheme });
