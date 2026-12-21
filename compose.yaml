@@ -1,5 +1,5 @@
 x-dev: &dev
-  image: atelier-dev
+  image: chara-dev
   build:
     context: docker
     dockerfile: dev.Dockerfile

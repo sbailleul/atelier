@@ -20,7 +20,7 @@ const external = { target: "_blank" };
 
 export default defineConfig({
   lang: "fr-FR",
-  title: "atelier",
+  title: "chara",
   description: "Documentation du visualiseur de dépendances",
   base: process.env.DOCS_BASE ?? "/",
   srcExclude: ["node_modules/**"],

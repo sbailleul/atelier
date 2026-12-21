@@ -13,7 +13,7 @@ use crate::github::GithubClient;
 // ou les schémas changent.
 #[derive(OpenApi)]
 #[openapi(info(
-    title = "atelier",
+    title = "chara",
     version = "0.11.0",
     description = "API appelée par le serveur du front, pas par le navigateur (ADR 0001, 0005).\n\
         La fonction serveur du front transmet au navigateur le statut, `Problem.code`\n\

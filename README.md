@@ -1,6 +1,6 @@
-# atelier
+# chara
 
-Nom provisoire. Front TanStack Start, back Rust, développés par une équipe d'agents Claude Code (voir [CLAUDE.md](CLAUDE.md)).
+Front TanStack Start, back Rust, développés par une équipe d'agents Claude Code (voir [CLAUDE.md](CLAUDE.md)).
 
 ## Utilisation
 Ouvrir une session Claude Code dans ce dossier, puis par exemple :
@@ -36,7 +36,7 @@ Dans le même fichier `.env`, lues par le serveur du front à chaque requête.
 | `CLIENT_IP_HEADER` | Nom de l'en-tête d'où le front lit l'adresse du visiteur, pour la transmettre au back dans `X-Client-IP` ([ADR 0005](docs/adr/0005-bornes-et-debit.md)). Absent : adresse de la connexion, et aucun en-tête de la requête n'est lu. En production derrière Caddy : `X-Real-IP`, que Caddy écrase avec l'adresse de la connexion (`header_up X-Real-IP {remote_host}`, [ADR 0011](https://github.com/sbailleul/atelier/blob/main/docs/adr/0011-hebergement-et-mise-en-production.md)). Si la valeur est une liste, le front lit la **dernière** entrée, celle que le mandataire a ajoutée : une tolérance, valable avec un seul mandataire (un CDN devant Caddy donnerait l'adresse du CDN). **À n'activer que si le mandataire écrase cet en-tête et que personne ne peut joindre le front sans lui** : sinon, le visiteur choisit son adresse et contourne la limite de débit. Un nom invalide est ignoré, avec un avertissement au démarrage. Valeur absente de la requête : adresse de la connexion. | absent |
 
 ### VS Code
-Ouvrir `atelier.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
+Ouvrir `chara.code-workspace`, puis « Dev Containers: Reopen in Container ». Lancer la tâche `dev` (arrêter d'abord `docker compose up`, qui utilise les mêmes ports).
 
 ### Vérifications
 ```bash

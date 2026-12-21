@@ -22,7 +22,7 @@
 						"noStrings": true,
 						"ignoreProps": true,
 						// Arrows of the commands: their name is an `aria-label` from the dictionaries.
-						"allowedStrings": ["atelier", "←", "↑", "↓", "→"],
+						"allowedStrings": ["chara", "←", "↑", "↓", "→"],
 						"restrictedAttributes": [
 							"alt",
 							"aria-description",

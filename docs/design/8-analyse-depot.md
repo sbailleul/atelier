@@ -495,15 +495,15 @@ Statuts courts et causes : voir [#49](49-limitations.md). Dans le détail, la ph
 | Annonce d'échec | Analysis failed: {title}. | L'analyse a échoué : {title}. |
 | Annonce de sélection | {name} selected, {status}. | {name} sélectionné, {status}. |
 | Annonce de langue | Language: English. | Langue : français. |
-| Titre, accueil | Understand a repository's workflows · atelier | Comprendre les workflows d'un dépôt · atelier |
-| Titre, en cours | Analyzing {repo} · atelier | Analyse de {repo} · atelier |
-| Titre, résultat | {repo} · atelier | {repo} · atelier |
-| Titre, partiel | {repo}, partial result · atelier | {repo}, résultat partiel · atelier |
-| Titre, erreur | {title} · atelier | {title} · atelier |
+| Titre, accueil | Understand a repository's workflows · chara | Comprendre les workflows d'un dépôt · chara |
+| Titre, en cours | Analyzing {repo} · chara | Analyse de {repo} · chara |
+| Titre, résultat | {repo} · chara | {repo} · chara |
+| Titre, partiel | {repo}, partial result · chara | {repo}, résultat partiel · chara |
+| Titre, erreur | {title} · chara | {title} · chara |
 
 Les textes propres à la bibliothèque de rendu (`ariaLabelConfig`, ADR 0007) viennent aussi de ce catalogue ou sont désactivés.
 
-`{workflows}`, `{dependencies}` et `{missing}` désignent les segments du tableau « Pluriels ». La version est omise d'un nom accessible quand il n'y en a pas. « atelier » ne se traduit pas.
+`{workflows}`, `{dependencies}` et `{missing}` désignent les segments du tableau « Pluriels ». La version est omise d'un nom accessible quand il n'y en a pas. « chara » ne se traduit pas.
 
 ## Longueur des textes et mise en page
 
@@ -578,11 +578,10 @@ Confrontés au contrat `docs/api/openapi.yaml` version 0.6.0 (PR #29, qui retire
 - Ordre : `nodes` en largeur et `edges` triés, garantis (contrat 0.5.0, [ADR 0003](https://github.com/sbailleul/atelier/blob/main/docs/adr/0003-modele-de-graphe.md)) ; le front ne calcule que le frère précédent ou suivant.
 - Cache de 5 minutes sans décompte de débit ; analyse non interrompue par « Annuler » : décrits dans le contrat et l'ADR 0005, rien à demander.
 
-## Décisions prises et point ouvert
+## Décisions prises
 
 Appliquées ici ([cadrage](../product/cadrage.md)) : URL complète seulement, branche par défaut, dépendances uniques, graphe partiel au quota, 10 analyses par heure (rafale de 3), dépôt dans l'adresse, thème selon le système. Précisions de l'utilisateur : texte du débit sans « 10 par heure », jeton consommé par toute analyse admise, annulation côté client seulement, pas de relance automatique ni de compte à rebours.
 
-Ouvert : le nom du produit (« atelier » est provisoire).
 
 Décision de l'utilisateur : le résultat s'affiche d'abord en graphe sur toutes les largeurs, la liste étant l'équivalent accessible à un toucher.
 

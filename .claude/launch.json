@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "atelier",
+      "name": "chara",
       "runtimeExecutable": "docker",
       "runtimeArgs": ["compose", "up", "backend", "frontend"],
       "port": 5173

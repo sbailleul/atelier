@@ -17,9 +17,9 @@ Comprendre l'ensemble des workflows GitHub d'un dépôt.
 4. Il copie un lien partageable.
 
 ## Limitations (V1 : signalement)
-Décidé : chaque nœud, de la racine aux feuilles, peut être soumis à une limitation (dépôt inaccessible, quota GitHub, borne d'analyse…) ; chaque exploration la met en évidence. En V1, atelier signale seulement : aucune saisie d'identifiant ni action de résolution. Suivi : #49.
+Décidé : chaque nœud, de la racine aux feuilles, peut être soumis à une limitation (dépôt inaccessible, quota GitHub, borne d'analyse…) ; chaque exploration la met en évidence. En V1, chara signale seulement : aucune saisie d'identifiant ni action de résolution. Suivi : #49.
 
-GitHub ne permet pas toujours de distinguer un dépôt privé d'un dépôt inexistant, et atelier traite les deux de la même façon ([ADR 0004](https://github.com/sbailleul/atelier/blob/main/docs/adr/0004-recuperation-github.md)) : le signalement dit « inexistant ou privé », jamais « privé ».
+GitHub ne permet pas toujours de distinguer un dépôt privé d'un dépôt inexistant, et chara traite les deux de la même façon ([ADR 0004](https://github.com/sbailleul/atelier/blob/main/docs/adr/0004-recuperation-github.md)) : le signalement dit « inexistant ou privé », jamais « privé ».
 
 Décidé : source = workflows GitHub ; usage premier = comprendre l'ensemble ; pas de compte ; lien partageable.
 
@@ -102,19 +102,18 @@ Décidé :
 - une limitation présente et pas déjà résolue peut être résolue en paramétrant la recherche ; pour un workflow sur un dépôt privé, en renseignant les identifiants d'une GitHub App ;
 - la clé de la GitHub App est enregistrée durablement, chiffrée côté serveur ;
 - les comptes utilisateurs, exclus de la V1, entrent donc dans cette étape ;
-- la connexion passe par GitHub, avec tous les moyens que GitHub propose (à recenser par l'architecte ; certains reviennent à confier un jeton à atelier ; l'ordre de livraison proposé dans #50 n'est pas décidé) ;
+- la connexion passe par GitHub, avec tous les moyens que GitHub propose (à recenser par l'architecte ; certains reviennent à confier un jeton à chara ; l'ordre de livraison proposé dans #50 n'est pas décidé) ;
 - quota épuisé : par défaut on attend l'heure de reprise ; l'utilisateur peut choisir d'utiliser un quota lié à une GitHub App, par exemple ; jamais sans son choix ;
 - les résultats privés sont conservés ; eux et la clé de la GitHub App ne sont accessibles qu'au compte auteur ;
 - si ce compte perd l'accès au dépôt sur GitHub, les résultats conservés sont masqués tant que l'accès manque, puis supprimés après un délai ; ils reviennent si l'accès revient avant (détection à trancher par l'architecte) ;
 - un résultat obtenu avec des identifiants pour lire du privé n'est pas partageable ;
 - l'étape a sa propre étude de sécurité, avant tout code.
 
-Pas encore cadré : voir #50. Une alternative est à étudier sans être décidée : faire installer une GitHub App d'atelier, ce qui éviterait de détenir la clé de l'utilisateur ; la retenir reviendrait sur la décision d'enregistrer la clé.
+Pas encore cadré : voir #50. Une alternative est à étudier sans être décidée : faire installer une GitHub App de chara, ce qui éviterait de détenir la clé de l'utilisateur ; la retenir reviendrait sur la décision d'enregistrer la clé.
 
 Conséquences : « pas de compte » et « tout résultat est partageable » ne valent que pour la V1 ; les [ADR 0001](https://github.com/sbailleul/atelier/blob/main/docs/adr/0001-socle-technique.md), [0004](https://github.com/sbailleul/atelier/blob/main/docs/adr/0004-recuperation-github.md), [0005](https://github.com/sbailleul/atelier/blob/main/docs/adr/0005-bornes-et-debit.md) et [0006](https://github.com/sbailleul/atelier/blob/main/docs/adr/0006-preparer-les-instantanes.md) seront à revoir (persistance, authentification, cache commun à tous les visiteurs, partage).
 
 ## Questions ouvertes
-- Nom du produit.
 - Combien de temps conserver un lien devenu modifiable après la V1 (90 jours fixes en V1) ?
 - Quelle adresse de contact pour demander le retrait d'un lien (à fournir avant la mise en ligne) ?
 - Combien de temps conserver un résultat privé, et qui le supprime, quand (#50) ?

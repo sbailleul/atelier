@@ -1,9 +1,9 @@
 ---
 layout: home
 hero:
-  name: atelier
+  name: chara
   text: Visualiser les dépendances
-  tagline: Documentation du projet (nom provisoire). La V1 vise les workflows GitHub d'un dépôt public.
+  tagline: Documentation du projet. La V1 vise les workflows GitHub d'un dépôt public.
   actions:
     - theme: brand
       text: Cadrage produit

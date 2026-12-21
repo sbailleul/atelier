@@ -28,7 +28,7 @@ const snapshot = { expiresAt: "2027-03-10T14:00:00Z", analyzeNow: <a href="/anal
 
 test("the loading page is what the server renders: title, message, no way to cancel", () => {
 	const html = render("fr", <SnapshotPendingPage />);
-	expect(html).toContain("<title>Chargement de l'instantané · atelier</title>");
+	expect(html).toContain("<title>Chargement de l'instantané · chara</title>");
 	expect(html).toContain("<h1");
 	expect(html).toContain("Vérification de l'instantané… Cela peut prendre jusqu'à 30 secondes.");
 	expect(html).toContain("<noscript><p>JavaScript est nécessaire pour afficher un instantané.</p>");
@@ -70,7 +70,7 @@ test.each([
 		const html = render(locale, <SnapshotFailurePage kind={kind} />);
 		expect(html.match(/<h1/g)).toHaveLength(1);
 		expect(html).toContain(`>${title}</h1>`);
-		expect(html).toContain(`<title>${title} · atelier</title>`);
+		expect(html).toContain(`<title>${title} · chara</title>`);
 		expect(html).toContain(heading);
 		expect(html).toMatch(/<button type="button"/);
 	},
@@ -86,7 +86,7 @@ test("a snapshot shows its banner instead of the date line, with the expiry", ()
 		"en",
 		<ResultPage analysis={analysisOf("o/r")} homeLink={homeLink} snapshot={snapshot} />,
 	);
-	expect(html).toContain("<title>o/r, snapshot · atelier</title>");
+	expect(html).toContain("<title>o/r, snapshot · chara</title>");
 	expect(html).toContain(">Snapshot</h2>");
 	expect(html).toMatch(
 		/Analyzed on Dec 5, 2026 at [^.]+\. This result is frozen: the repository may have changed since\. Anyone with this link can view it\. Available until Mar 10, 2027\./,
@@ -115,7 +115,7 @@ test("a partial snapshot never says when to analyze again, a partial result does
 		"fr",
 		<ResultPage analysis={cut} homeLink={homeLink} snapshot={snapshot} />,
 	);
-	expect(asSnapshot).toContain("<title>o/r, instantané partiel · atelier</title>");
+	expect(asSnapshot).toContain("<title>o/r, instantané partiel · chara</title>");
 	expect(asSnapshot).toContain("Résultat partiel");
 	expect(asSnapshot).toContain("Quota GitHub atteint");
 	expect(asSnapshot).not.toContain("Nouvelle analyse possible");
@@ -151,11 +151,11 @@ test.each([
 ] as const)(
 	"the contact is a mailto link with the address in its text, in %s",
 	(locale, text, subject) => {
-		const address = "https://atelier.example/s/0123456789abcdef0123456789abcdef";
+		const address = "https://chara.example/s/0123456789abcdef0123456789abcdef";
 		const html = render(locale, <RemovalContact email="removal@example.test" address={address} />);
 		expect(html).toContain(`>${text}</a>`);
 		expect(html).toContain(
-			`href="mailto:removal@example.test?subject=${subject}&body=https%3A%2F%2Fatelier.example%2Fs%2F0123456789abcdef0123456789abcdef"`,
+			`href="mailto:removal@example.test?subject=${subject}&body=https%3A%2F%2Fchara.example%2Fs%2F0123456789abcdef0123456789abcdef"`,
 		);
 	},
 );

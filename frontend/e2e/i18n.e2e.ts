@@ -7,7 +7,7 @@ const home = {
 	en: "Understand a repository's workflows",
 	fr: "Comprendre les workflows d'un dépôt",
 };
-const homeTitle = (lang: "en" | "fr") => `${home[lang]} · atelier`;
+const homeTitle = (lang: "en" | "fr") => `${home[lang]} · chara`;
 
 /** The apostrophe is escaped in the server rendered markup. */
 const unescaped = (html: string) => html.replaceAll("&#x27;", "'");
@@ -49,7 +49,7 @@ test.describe("server rendering", () => {
 		expect(html).toContain('<html lang="fr">');
 		expect(html).toContain("Page introuvable");
 		expect(html.match(/<title>[^<]*<\/title>/g)).toEqual([
-			"<title>Page introuvable · atelier</title>",
+			"<title>Page introuvable · chara</title>",
 		]);
 	});
 });
@@ -156,10 +156,10 @@ test.describe("language switch, with a French browser", () => {
 
 	test("translates the not found page and its title, then leads home", async ({ page }) => {
 		await openHydrated(page, "/nowhere");
-		await expect(page).toHaveTitle("Page introuvable · atelier");
+		await expect(page).toHaveTitle("Page introuvable · chara");
 		const calls = watchServerCalls(page);
 		await chooseLanguage(page, "English");
-		await expect(page).toHaveTitle("Page not found · atelier");
+		await expect(page).toHaveTitle("Page not found · chara");
 		await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
 		await expect.poll(() => calls).toEqual(["POST"]);
 

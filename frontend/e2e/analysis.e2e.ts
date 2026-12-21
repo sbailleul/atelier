@@ -35,7 +35,7 @@ test.describe("server rendering", () => {
 		});
 		expect(response.status()).toBe(200);
 		const html = await response.text();
-		expect(html).toContain(`<title>Analyse de ${repo} · atelier</title>`);
+		expect(html).toContain(`<title>Analyse de ${repo} · chara</title>`);
 		expect(html).toContain("Analyse en cours");
 		expect(html).toContain("<noscript>");
 		expect(await backCalls(request, repo)).toEqual([]);
@@ -72,7 +72,7 @@ for (const [name, search] of [
 		});
 		await openHydrated(page, `/analyze${search}`);
 		await expect(heading(page)).toHaveText("Adresse invalide");
-		await expect(page).toHaveTitle("Adresse invalide · atelier");
+		await expect(page).toHaveTitle("Adresse invalide · chara");
 		await expect(page.getByRole("main")).toContainText("Aucune analyse n'a été lancée.");
 		await expect(field(page)).toHaveValue("");
 		expect(calls).toEqual([]);
@@ -91,7 +91,7 @@ test("from an invalid address, a valid URL opens its own", async ({ page, reques
 
 test("a badly formed URL stays on the field, without any call", async ({ page }) => {
 	await openHydrated(page, "/");
-	await expect(page).toHaveTitle("Comprendre les workflows d'un dépôt · atelier");
+	await expect(page).toHaveTitle("Comprendre les workflows d'un dépôt · chara");
 	const calls: string[] = [];
 	page.on("request", (request) => calls.push(request.url()));
 	for (const [value, message] of [
@@ -117,14 +117,14 @@ test("analyzes with Enter and shows the header of the result", async ({ page, re
 
 	await expect(page).toHaveURL(analyzeUrl(repo));
 	await expect(heading(page)).toHaveText("Analyse en cours");
-	await expect(page).toHaveTitle(`Analyse de ${repo} · atelier`);
+	await expect(page).toHaveTitle(`Analyse de ${repo} · chara`);
 	await expect(announcement(page)).toHaveText(`Analyse de ${repo} en cours.`);
 	await expectBackCalls(request, repo, 1);
 	await release(request, repo);
 
 	await expect(heading(page)).toHaveText(repo);
 	await expect(heading(page)).toBeFocused();
-	await expect(page).toHaveTitle(`${repo} · atelier`);
+	await expect(page).toHaveTitle(`${repo} · chara`);
 	const main = page.getByRole("main");
 	await expect(main).toContainText("Branche main · commit 0123456");
 	await expect(main).toContainText("1 workflow · 1 dépendance unique");
@@ -145,7 +145,7 @@ test("analyzes with Enter and shows the header of the result", async ({ page, re
 test("says that a result is partial", async ({ page }) => {
 	const repo = repoFor("partial");
 	await page.goto(analyzeUrl(repo));
-	await expect(page).toHaveTitle(`${repo}, résultat partiel · atelier`);
+	await expect(page).toHaveTitle(`${repo}, résultat partiel · chara`);
 	await expect(page.getByRole("main")).toContainText(
 		"2 workflows · au moins 3 dépendances uniques · 1 élément non analysé",
 	);
@@ -255,7 +255,7 @@ test("without workflows, analyzing another repository leads to an empty field", 
 	await submitFromHome(page, repo);
 	await expect(heading(page)).toHaveText("Aucun workflow");
 	await expect(heading(page)).toBeFocused();
-	await expect(page).toHaveTitle("Aucun workflow · atelier");
+	await expect(page).toHaveTitle("Aucun workflow · chara");
 	await expect(page.getByRole("main")).toContainText("aucun fichier YAML");
 	await expect(announcement(page)).toHaveText("L'analyse a échoué : Aucun workflow.");
 	await expect(page.locator("body")).not.toContainText(/upstream/i);
@@ -307,7 +307,7 @@ for (const [scenario, title, message, action] of errors) {
 		await submitFromHome(page, repo);
 		await expect(heading(page)).toHaveText(title);
 		await expect(heading(page)).toBeFocused();
-		await expect(page).toHaveTitle(`${title} · atelier`);
+		await expect(page).toHaveTitle(`${title} · chara`);
 		await expect(page.getByRole("main")).toContainText(message);
 		await expect(field(page)).toHaveValue(urlOf(repo));
 		await expect(page.getByRole("button", { name: action })).toBeEnabled();
@@ -405,7 +405,7 @@ test("the router error screen is translated and titled", async ({ page }) => {
 	await page.route(/\/assets\/analyze-.*\.js$/, (route) => route.abort());
 	await submit(page, urlOf(repoFor("ok")));
 	await expect(heading(page)).toHaveText("Une erreur est survenue");
-	await expect(page).toHaveTitle("Une erreur est survenue · atelier");
+	await expect(page).toHaveTitle("Une erreur est survenue · chara");
 	await expect(page.getByRole("button", { name: "Recharger la page" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Retour à l'accueil" })).toBeVisible();
 	await expect(page.locator("body")).not.toContainText(/import|fetch|module/i);

@@ -1,5 +1,5 @@
 {
-  "name": "atelier",
+  "name": "chara",
   "dockerComposeFile": "../compose.yaml",
   "service": "dev",
   "runServices": ["dev"],
