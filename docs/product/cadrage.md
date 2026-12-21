@@ -16,7 +16,7 @@ Les couleurs principales sont au nombre de trois :
 - le **blanc neige** pour les montagnes enneigées ;
 - le **blanc-jaune d'étoile**, scintillant, pour les étoiles.
 
-Pas encore décliné : l'`ux-designer` produit la déclinaison, à savoir les valeurs de couleurs, le contraste et l'accessibilité (WCAG 2.2 AA, voir les critères d'acceptation) et le rendu des graphes. Aucun code couleur ni maquette n'est fixé ici. Cette identité s'ajoute aux décisions existantes (dont le thème sombre selon le système) et n'en retire aucune.
+Déclinée dans [docs/design/identite-chara.md](../design/identite-chara.md) : palette, contrastes WCAG 2.2 AA, accessibilité, rendu des graphes, marque et découpage de la mise en œuvre. Cette identité s'ajoute aux décisions existantes (dont le thème sombre selon le système) et n'en retire aucune.
 
 ## Vision
 Des outils pour visualiser tout type de dépendances, techniques et fonctionnelles : workflows GitHub réutilisables, appels entre API, dépendances fonctionnelles, etc.
