@@ -10,3 +10,6 @@ dist/
 .claude/worktrees/
 docs/.vitepress/cache/
 docs/public/
+# État du déploiement continu sur le serveur (ops/deploy.sh)
+.deploy.env
+.deploy.lock

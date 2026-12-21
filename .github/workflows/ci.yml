@@ -224,6 +224,54 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=frontend-image
 
+  # Continuous deployment (ADR 0011): sends the tag of this commit to the server over SSH. The key
+  # is restricted there to `ops/deploy.sh` (docs/ops/exploitation.md). No third-party action: the
+  # secrets are only handed to `ssh`. They live in the `production` environment.
+  deploy-production:
+    needs: [publish-backend, publish-frontend]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # One deployment at a time; a running one is never cancelled halfway through.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment: production
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      # Optional: 22 when the secret is not set.
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+    steps:
+      # The tag is the same as `type=sha` of the publication: 7 characters of the commit.
+      - run: |
+          umask 077
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing from the production environment."
+              exit 1
+            fi
+          done
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          # The server fingerprint is pinned: an unknown or changed key stops the deployment.
+          ssh \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o IdentitiesOnly=yes \
+            -p "${DEPLOY_PORT:-22}" \
+            -o ConnectTimeout=20 \
+            -o ServerAliveInterval=15 \
+            -i "$RUNNER_TEMP/deploy_key" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "sha-${GITHUB_SHA::7}"
+      - if: ${{ always() }}
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+
   report:
     needs: [backend, frontend, frontend-e2e]
     # Also when tests fail.
