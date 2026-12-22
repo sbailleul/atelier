@@ -63,6 +63,14 @@ test.each([
 	expect(await requestSnapshot(options)).toMatchObject({ ok: false, failure: { status: 500 } });
 });
 
+test.each([201, 204])(
+	"a %i that is not the snapshot is a failure of the service",
+	async (status) => {
+		answer(() => new Response(status === 204 ? null : "{}", { status }));
+		expect(await requestSnapshot(options)).toMatchObject({ ok: false, failure: { status: 500 } });
+	},
+);
+
 test("an unreadable error body keeps its status", async () => {
 	answer(() => new Response("<html>", { status: 502 }));
 	expect(await requestSnapshot(options)).toMatchObject({ ok: false, failure: { status: 502 } });

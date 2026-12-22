@@ -1,9 +1,9 @@
 /**
  * What the browser gets from `GET /api/snapshots/{id}` (ADR 0009). Types come from `src/api/schemas.gen.ts`
- * (ADR 0010, ADR 0012); only the runtime check is written by hand.
+ * (ADR 0010, ADR 0012); the runtime check is the generated schema `Snapshot`, applied by `src/server/request-snapshot.ts`.
  */
 import type { SnapshotOutput } from "../api/schemas.gen.ts";
-import { type AnalysisFailure, isAnalysis } from "./contract.ts";
+import type { AnalysisFailure } from "./contract.ts";
 
 export type Snapshot = SnapshotOutput;
 
@@ -24,15 +24,6 @@ export type SnapshotResult =
 			contactEmail?: string;
 	  }
 	| { ok: false; failure: SnapshotFailure };
-
-const isDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
-
-/** The envelope, then the document with the check of an analysis: it is the same document. */
-export function isSnapshot(value: unknown): value is Snapshot {
-	if (typeof value !== "object" || value === null) return false;
-	const { id, createdAt, expiresAt, graph } = value as Record<string, unknown>;
-	return isSnapshotId(id) && isDate(createdAt) && isDate(expiresAt) && isAnalysis(graph);
-}
 
 export type FailureKind = "not_found" | "unavailable" | "limited" | "failed";
 
