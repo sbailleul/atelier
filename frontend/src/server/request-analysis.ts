@@ -1,8 +1,10 @@
 /** Call of the front server to the back (ADR 0005). Server only. */
 import { isIP } from "node:net";
 
-import { type AnalysisRequest, type AnalysisResult, isAnalysis } from "../analysis/contract.ts";
+import type { AnalysisRequest, AnalysisResult } from "../analysis/contract.ts";
 import { repositoryUrl } from "../analysis/repository.ts";
+import { createAnalysis } from "../api/client.gen.server.ts";
+import { AnalysisResponse } from "../api/schemas.gen.ts";
 
 /** The back answers within 35 s at worst: ADR 0005 advises 40. */
 export const BACKEND_TIMEOUT_MS = 40_000;
@@ -35,32 +37,30 @@ type Options = {
 /** One attempt, never retried. Of an error body, only `code` is kept: no text of the API. */
 export async function requestAnalysis(options: Options): Promise<AnalysisResult> {
 	const { baseUrl, repo, peer, timeoutMs = BACKEND_TIMEOUT_MS } = options;
-	const signal = AbortSignal.timeout(timeoutMs);
 	const request: AnalysisRequest = { repositoryUrl: repositoryUrl(repo) };
-	let response: Response;
-	let body: unknown;
+	let response;
 	try {
-		response = await fetch(`${baseUrl}/api/analyses`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...clientIpHeader(peer) },
-			body: JSON.stringify(request),
-			redirect: "error",
-			signal,
-		});
-		body = await response.json().catch((error: unknown) => {
-			// A body cut by the timeout is an absence of answer; an unreadable one is not.
-			if (signal.aborted) throw error;
-			return undefined;
+		response = await createAnalysis(request, {
+			baseUrl,
+			headers: clientIpHeader(peer),
+			signal: AbortSignal.timeout(timeoutMs),
 		});
 	} catch {
 		return { ok: false, failure: {} };
 	}
-	if (response.ok && isAnalysis(body)) return { ok: true, analysis: body };
-	const code = (body as { code?: unknown } | null | undefined)?.code;
+	const succeeded = response.status >= 200 && response.status < 300;
+	if (succeeded) {
+		// Only the success of the parse matters: its `issues` carry paths and values, never relayed.
+		const parsed = AnalysisResponse.safeParse(response.data);
+		if (parsed.success) return { ok: true, analysis: parsed.data };
+	}
+	// Read from the raw body: `Problem.code` is a closed enumeration, an unknown code is relayed.
+	const code = (response.data as { code?: unknown } | null | undefined)?.code;
 	return {
 		ok: false,
 		failure: {
-			status: response.status,
+			// A 2xx that is not an analysis is a failure of the service.
+			status: succeeded ? 500 : response.status,
 			code: typeof code === "string" ? code : undefined,
 			retryAfter: seconds(response.headers.get("retry-after")),
 		},

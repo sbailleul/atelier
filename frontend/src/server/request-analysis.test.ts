@@ -79,17 +79,25 @@ test.each(["0", "soon", "-1", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"])(
 test.each([
 	["an HTML error", () => new Response("<h1>Bad gateway</h1>", { status: 502 }), 502],
 	["a body without code", () => problem(500, { title: "x" }), 500],
-	["a success that is not a graph", () => Response.json({ nodes: [] }), 200],
-	["a success that is not JSON", () => new Response("ok"), 200],
+	["a success that is not a graph", () => Response.json({ nodes: [] }), 500],
+	["a success that is not JSON", () => new Response("ok"), 500],
 	[
 		"a graph with an unreadable date",
 		() => Response.json(analysisOf("o/r", { generatedAt: "x" })),
-		200,
+		500,
 	],
 ])("keeps only the status of %s", async (_name, response, status) => {
 	answer(response);
 	expect(await requestAnalysis(options)).toEqual({ ok: false, failure: { status } });
 });
+
+test.each([201, 204])(
+	"a %i that is not an analysis is a failure of the service",
+	async (status) => {
+		answer(() => new Response(status === 204 ? null : "{}", { status }));
+		expect(await requestAnalysis(options)).toEqual({ ok: false, failure: { status: 500 } });
+	},
+);
 
 test("has no status nor code when the back does not answer, and does not retry", async () => {
 	const fetch = vi.fn<() => Promise<Response>>(() => Promise.reject(new TypeError("fetch failed")));
