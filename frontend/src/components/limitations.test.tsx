@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 
 import type { Analysis, AnalysisNode } from "../analysis/contract.ts";
-import { isAnalysis, isPartial } from "../analysis/contract.ts";
+import { isPartial } from "../analysis/contract.ts";
 import { indexAnalysis } from "../analysis/dependency-tree.ts";
 import { analysisOf, limitedAnalysisOf } from "../analysis/fixtures.ts";
+import { AnalysisResponse } from "../api/schemas.gen.ts";
 import { cardClass } from "../graph/node-card.tsx";
 import { nodeText } from "../graph/node-text.ts";
 import { Announcer } from "../i18n/announcer.tsx";
@@ -47,9 +48,9 @@ const detail = (node: AnalysisNode, locale: Locale, of: Analysis = analysis) =>
 	);
 
 test("the made up answer matches the shape the front accepts", () => {
-	expect(isAnalysis(analysis)).toBe(true);
+	expect(AnalysisResponse.safeParse(analysis).success).toBe(true);
 	const wrong = { ...analysis, nodes: [{ ...analysis.nodes[0], omittedEdges: "2" }] };
-	expect(isAnalysis(wrong)).toBe(false);
+	expect(AnalysisResponse.safeParse(wrong).success).toBe(false);
 });
 
 /** Node, short status and cause, in French then in English. */
