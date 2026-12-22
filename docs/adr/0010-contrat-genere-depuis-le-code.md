@@ -2,6 +2,8 @@
 
 Statut : accepté (décisions de l'utilisateur du 2026-12-11 : la documentation OpenAPI est générée depuis le code Rust, et le front base ses types sur elle). Le choix des outils et la méthode sont de l'architecte.
 
+Amendé par l'[ADR 0012](0012-orval-client-et-schemas-du-front.md) (proposé) : la section « Types du front » passe d'`openapi-typescript` à `orval`, avec schémas Zod et client `fetch` côté serveur. Le reste de cet ADR reste en vigueur.
+
 ## Contexte
 `docs/api/openapi.yaml` (0.8.0) est écrit à la main et décrit aussi le partage, pas encore développé ([ADR 0009](0009-instantanes-partageables.md)). Les tests du back valident les réponses contre lui ; les types de `frontend/src/analysis/contract.ts` en sont recopiés à la main.
 
@@ -54,6 +56,8 @@ Ces extraits ne sont ni publiés, ni testés, ni utilisés pour générer des ty
 `info.version` est écrite à la main dans le code, indépendante de la version du crate. Le premier fichier généré est **0.9.0** (il retire les routes non servies). Toute PR qui change des chemins ou des schémas incrémente la version mineure.
 
 ### Types du front : `openapi-typescript` 7.13.0
+Cette section est remplacée par l'[ADR 0012](0012-orval-client-et-schemas-du-front.md) une fois accepté ; elle reste ici comme historique.
+
 | Option | Constat |
 |---|---|
 | **`openapi-typescript` (retenu)** | types seuls, aucun code à l'exécution, option `--check`, `pnpm audit` sans alerte à l'essai |
