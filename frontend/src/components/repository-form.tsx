@@ -2,7 +2,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 
 import { parseRepositoryUrl, type UrlError } from "../analysis/repository.ts";
 import { useI18n } from "../i18n/context.tsx";
-import { BUTTON } from "./ui.tsx";
+import { BUTTON, FIELD } from "./ui.tsx";
 
 export type RepositoryFormProps = {
 	initialUrl: string;
@@ -52,7 +52,7 @@ export function RepositoryForm({ initialUrl, onSubmit, label, onAction }: Reposi
 					spellCheck={false}
 					aria-invalid={error ? true : undefined}
 					aria-describedby={error ? `${id}-help ${id}-error` : `${id}-help`}
-					className="min-h-12 w-full rounded-md border border-input bg-card px-3 aria-invalid:border-2 aria-invalid:border-destructive"
+					className={`${FIELD} w-full aria-invalid:border-2 aria-invalid:border-destructive`}
 				/>
 				{error ? (
 					<p id={`${id}-error`} className="text-sm text-destructive wrap-anywhere">

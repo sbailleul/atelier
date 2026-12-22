@@ -10,7 +10,7 @@ import { Alert, BUTTON, BUTTON_LINK, Heading, Screen, type Tone } from "./ui.tsx
 const TONES: Record<FailureKind, Tone> = {
 	not_found: "error",
 	unavailable: "warning",
-	limited: "warning",
+	limited: "limit",
 	failed: "error",
 };
 
