@@ -115,6 +115,7 @@ Calculés avec la formule WCAG de la luminance relative (sRGB linéarisé, `0,21
 | Bord d'un champ ou d'un nœud | `input` / `background` | 5,36 | 3 | OK |
 | Bord d'un champ sur carte | `input` / `card` | 4,99 | 3 | OK |
 | Lien du graphe | `edge` / `background` | 6,12 | 3 | OK |
+| Lien du graphe estompé | `input` à 85 % sur `background` | 4,17 | 3 | OK |
 | Focus et point d'entrée | `ring`, `star` / `background` | 16,24 | 3 | OK |
 | Succès | `success` / `background` | 12,76 | 4,5 | OK |
 | Succès sur fond atténué | `success` / `success-subtle` | 9,97 | 4,5 | OK |
@@ -144,6 +145,7 @@ Calculés avec la formule WCAG de la luminance relative (sRGB linéarisé, `0,21
 | Bord d'un champ ou d'un nœud | `input` / `background` | 4,35 | 3 | OK |
 | Bord d'un champ sur carte | `input` / `card` | 4,63 | 3 | OK |
 | Lien du graphe | `edge` / `background` | 4,35 | 3 | OK |
+| Lien du graphe estompé | `input` à 85 % sur `background` | 3,32 | 3 | OK |
 | Étoile et point d'entrée | `star` / `background` | 5,46 | 3 (forme), 4,5 (texte) | OK |
 | Étoile sur carte | `star` / `card` | 5,81 | 3 | OK |
 | Succès | `success` / `background` | 6,17 | 4,5 | OK |
@@ -170,7 +172,7 @@ Hors seuil, à dessein : `--color-border` (1,52:1 en sombre) est **décoratif** 
 - **Le fond est le ciel** : `--color-background`, avec un champ d'étoiles très discret (§ 2.6) hors des zones de texte et sous les nœuds.
 - Un nœud reste une **carte lisible** (nom en 14 px minimum, statut écrit) : l'étoile ne remplace jamais le texte.
 - **Zoom réduit** (sous 0,6, comportement de [#49](49-limitations.md)) : le nom, le contour et la marque restent ; l'étoile du nœud passe à 14 px pour que le graphe se lise comme un ciel de points reliés ; le point d'entrée garde son halo et son contour de 3 px. À 0,4 de zoom, le triangle « ! » (agrandi 1,6 fois) reste le signe de reconnaissance d'un nœud non analysé, le tireté étant trop fin.
-- Nœud ou lien mis en évidence : les liens touchés passent en `--color-primary` (jaune étoile en sombre), 3 px ; les autres s'estompent mais gardent 3:1.
+- Nœud ou lien mis en évidence : les liens touchés passent en `--color-primary` (jaune étoile en sombre), 3 px ; les autres s'estompent (`--color-input` mélangé à 85 % avec `--color-background`) mais gardent 3:1. À 78 %, le thème clair tombait à 2,95:1, sous le seuil : la valeur retenue est 85 % (4,17:1 en sombre, 3,32:1 en clair).
 
 ### 2.2 Piste : le chemin suivi
 
