@@ -20,9 +20,7 @@ import type { Selection, Store } from "../analysis/store.ts";
 import { useI18n } from "../i18n/context.tsx";
 import type { Messages } from "../i18n/en.ts";
 import { NodeStatus } from "./node-status.tsx";
-import { Chevron, LINK } from "./ui.tsx";
-
-const FIELD = "min-h-12 rounded-md border border-input bg-card px-3";
+import { Chevron, FIELD, LINK } from "./ui.tsx";
 
 const typeName = (t: Messages, type: SearchType) =>
 	type === "entryPoint" ? t.entryPoint : t.types[type];
@@ -152,7 +150,7 @@ export function NodeSearch({ analysis, selection, onPick }: NodeSearchProps) {
 				aria-expanded={open}
 				aria-controls={`${id}-panel`}
 				onClick={() => setOpen(!open)}
-				className="flex min-h-12 w-full items-center gap-3 rounded-md border border-input bg-card px-3 py-2 text-left font-semibold lg:hidden"
+				className="flex min-h-12 w-full items-center gap-3 rounded-md border border-input bg-card px-3 py-2 text-left font-semibold hover:bg-muted lg:hidden"
 			>
 				<Chevron />
 				<span>

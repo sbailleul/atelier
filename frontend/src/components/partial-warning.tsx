@@ -83,7 +83,7 @@ export function PartialWarning({ analysis, resume }: { analysis: Analysis; resum
 	const { locale, t } = useI18n();
 	const { count, lines, retry } = partialContent(t, locale, analysis, resume);
 	return (
-		<Alert tone="warning" title={t.partialTitle}>
+		<Alert tone="limit" title={t.partialTitle}>
 			{count ? <p>{count}</p> : null}
 			{lines.length > 0 ? (
 				<ul className="list-disc pl-5">

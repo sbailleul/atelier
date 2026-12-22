@@ -25,9 +25,9 @@ export type CopyState = "none" | "copied" | "failed";
 
 const TONES: Record<ShareFailureKind, Tone> = {
 	error: "error",
-	limited: "warning",
+	limited: "limit",
 	stale: "information",
-	full: "warning",
+	full: "limit",
 };
 
 type ToggleProps = { open: boolean; controls: string; onToggle: () => void };

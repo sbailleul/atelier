@@ -41,7 +41,7 @@ export function ViewTabs({ view, labels, onChange }: ViewTabsProps) {
 					aria-controls={panelId(option)}
 					tabIndex={option === view ? 0 : -1}
 					onClick={() => onChange(option)}
-					className="min-h-12 flex-1 border-b-3 border-transparent px-4 aria-selected:border-primary aria-selected:font-bold"
+					className="min-h-12 min-w-0 flex-1 rounded-t-md border-b-3 border-transparent px-4 text-muted-foreground hover:bg-muted hover:text-foreground aria-selected:border-primary aria-selected:font-bold aria-selected:text-foreground motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
 				>
 					{labels[option]}
 				</button>

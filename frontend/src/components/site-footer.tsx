@@ -8,7 +8,7 @@ export const NOTICES_PATH = "/third-party-notices.txt";
 export function SiteFooter() {
 	const { t } = useI18n();
 	return (
-		<footer className={`${CONTAINER} py-4 text-sm`}>
+		<footer className={`${CONTAINER} py-6 text-sm`}>
 			{/* A new tab, so that a result is not lost. */}
 			<a href={NOTICES_PATH} target="_blank" rel="noopener" hrefLang="en" className={LINK}>
 				{t.thirdPartyNotices}
