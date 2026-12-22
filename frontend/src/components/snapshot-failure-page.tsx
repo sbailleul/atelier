@@ -5,6 +5,7 @@ import type { FailureKind } from "../analysis/snapshot.ts";
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
 import { formatRetryTime } from "../i18n/format.ts";
+import { Sky } from "./sky.tsx";
 import { Alert, BUTTON, BUTTON_LINK, Heading, Screen, type Tone } from "./ui.tsx";
 
 const TONES: Record<FailureKind, Tone> = {
@@ -39,6 +40,7 @@ export function SnapshotFailurePage(props: SnapshotFailurePageProps) {
 	return (
 		<Screen>
 			<title>{documentTitle(text.title)}</title>
+			<Sky />
 			<Heading ref={props.headingRef}>{text.title}</Heading>
 			<Alert tone={TONES[kind]} title={text.heading}>
 				<p>{text.message({ time, seconds: retryAfter })}</p>
