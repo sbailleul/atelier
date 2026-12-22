@@ -74,6 +74,24 @@ test.each([
 	});
 });
 
+// Lesson of request-snapshot: any 2xx whose body is not a reference is a 500, not its own status.
+test.each([
+	[201, () => Response.json({ id: ID }, { status: 201 })],
+	[204, () => new Response(null, { status: 204 })],
+	[200, () => Response.json({ ...reference, createdAt: "2026-12-10" }, { status: 200 })],
+])("a %s whose body is not a reference is a 500", async (_status, response) => {
+	answer(response);
+	expect(await requestCreateSnapshot(options)).toStrictEqual({
+		ok: false,
+		failure: { status: 500, code: undefined, retryAfter: undefined },
+	});
+});
+
+test("a reference with a key unknown to the contract is relayed without it", async () => {
+	answer(() => Response.json({ ...reference, extra: 1 }, { status: 201 }));
+	expect(await requestCreateSnapshot(options)).toStrictEqual({ ok: true, reference });
+});
+
 test("no answer is a failure without status", async () => {
 	vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
 	expect(await requestCreateSnapshot(options)).toStrictEqual({ ok: false, failure: {} });

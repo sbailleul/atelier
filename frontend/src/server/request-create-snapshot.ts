@@ -1,5 +1,7 @@
 /** Call of the front server to the back to create a snapshot (ADR 0009). Server only. */
-import { isSnapshotReference, type ShareResult } from "../analysis/share.ts";
+import type { ShareResult } from "../analysis/share.ts";
+import { createSnapshot } from "../api/client.gen.server.ts";
+import { SnapshotReference } from "../api/schemas.gen.ts";
 import { clientIpHeader, seconds } from "./request-analysis.ts";
 
 /** Writing one file: short. The visitor waits 20 s at worst. */
@@ -20,32 +22,32 @@ type Options = {
  */
 export async function requestCreateSnapshot(options: Options): Promise<ShareResult> {
 	const { baseUrl, analysisId, peer, timeoutMs = CREATE_SNAPSHOT_TIMEOUT_MS } = options;
-	const signal = AbortSignal.timeout(timeoutMs);
-	let response: Response;
-	let body: unknown;
+	let response;
 	try {
-		response = await fetch(`${baseUrl}/api/snapshots`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...clientIpHeader(peer) },
-			body: JSON.stringify({ analysisId }),
-			redirect: "error",
-			signal,
-		});
-		body = await response.json().catch((error: unknown) => {
-			// A body cut by the timeout is an absence of answer; an unreadable one is not.
-			if (signal.aborted) throw error;
-			return undefined;
-		});
+		response = await createSnapshot(
+			{ analysisId },
+			{
+				baseUrl,
+				headers: clientIpHeader(peer),
+				signal: AbortSignal.timeout(timeoutMs),
+			},
+		);
 	} catch {
 		return { ok: false, failure: {} };
 	}
-	if (response.ok && isSnapshotReference(body)) return { ok: true, reference: body };
-	const code = (body as { code?: unknown } | null | undefined)?.code;
+	const succeeded = response.status >= 200 && response.status < 300;
+	if (succeeded) {
+		// Only the success of the parse matters: its `issues` carry paths and values, never relayed.
+		const parsed = SnapshotReference.safeParse(response.data);
+		if (parsed.success) return { ok: true, reference: parsed.data };
+	}
+	// Read from the raw body: `Problem.code` is a closed enumeration, an unknown code is relayed.
+	const code = (response.data as { code?: unknown } | null | undefined)?.code;
 	return {
 		ok: false,
 		failure: {
-			// A success that is not a reference is a failure of the service.
-			status: response.ok ? 500 : response.status,
+			// A 2xx that is not a reference is a failure of the service.
+			status: succeeded ? 500 : response.status,
 			code: typeof code === "string" ? code : undefined,
 			retryAfter: seconds(response.headers.get("retry-after")),
 		},

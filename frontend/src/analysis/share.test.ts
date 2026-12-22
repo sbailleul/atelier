@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
-import { isAnalysisId, isSnapshotReference, shareFailureKind, snapshotAddress } from "./share.ts";
+import { SnapshotReference } from "../api/schemas.gen.ts";
+import { isAnalysisId, shareFailureKind, snapshotAddress } from "./share.ts";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
@@ -32,16 +33,40 @@ test("an analysis reference has the form of an identifier", () => {
 	expect(isAnalysisId(undefined)).toBe(false);
 });
 
+const reference = {
+	id: ID,
+	createdAt: "2026-12-10T14:00:00Z",
+	expiresAt: "2027-03-10T14:00:00Z",
+};
+
+const parse = (value: unknown) => SnapshotReference.safeParse(value).success;
+
 test("a reference needs an identifier and two dates", () => {
-	const reference = {
-		id: ID,
-		createdAt: "2026-12-10T14:00:00Z",
-		expiresAt: "2027-03-10T14:00:00Z",
-	};
-	expect(isSnapshotReference(reference)).toBe(true);
-	expect(isSnapshotReference({ ...reference, extra: 1 })).toBe(true);
-	expect(isSnapshotReference({ ...reference, id: "nope" })).toBe(false);
-	expect(isSnapshotReference({ ...reference, expiresAt: "soon" })).toBe(false);
-	expect(isSnapshotReference({ id: ID })).toBe(false);
-	expect(isSnapshotReference(null)).toBe(false);
+	expect(parse(reference)).toBe(true);
+	expect(parse({ ...reference, extra: 1 })).toBe(true);
+	expect(parse({ ...reference, id: "nope" })).toBe(false);
+	expect(parse({ ...reference, id: ID.toUpperCase() })).toBe(false);
+	expect(parse({ ...reference, expiresAt: "soon" })).toBe(false);
+	expect(parse({ id: ID })).toBe(false);
+	expect(parse(null)).toBe(false);
+});
+
+// Tolerance of the generated schema, compared with the hand-written check it replaces (ADR 0012).
+test("a key unknown to the contract is accepted and dropped", () => {
+	const parsed = SnapshotReference.safeParse({ ...reference, extra: 1 });
+	expect(parsed.success).toBe(true);
+	expect(parsed.data).toStrictEqual(reference);
+});
+
+test.each([
+	["a date without offset", "2026-12-10T14:00:00"],
+	["a date that is only a day", "2026-12-10"],
+])("%s is refused, unlike the old check (Date.parse accepted it)", (_name, date) => {
+	expect(SnapshotReference.safeParse({ ...reference, createdAt: date }).success).toBe(false);
+});
+
+test("a date with a numeric offset is accepted", () => {
+	expect(
+		SnapshotReference.safeParse({ ...reference, createdAt: "2026-12-10T14:00:00+01:00" }).success,
+	).toBe(true);
 });
