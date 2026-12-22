@@ -12,7 +12,7 @@ import {
 import { useAnnounce } from "../i18n/announcer.tsx";
 import { useI18n } from "../i18n/context.tsx";
 import { formatDate, formatRetryTime } from "../i18n/format.ts";
-import { Alert, BUTTON, Chevron, LINK, type Tone } from "./ui.tsx";
+import { Alert, BUTTON, Chevron, LINK, type Tone, ToneIcon } from "./ui.tsx";
 
 /** What the panel shows. The link is the only thing that lives from one state to the next. */
 export type Phase =
@@ -97,8 +97,14 @@ export function ShareLinkView(props: ViewProps) {
 					<button ref={props.copyRef} type="button" onClick={props.onCopy} className={BUTTON}>
 						{t.shareCopy}
 					</button>
-					{copy === "copied" ? <p>{t.shareCopied}</p> : null}
-					{copy === "failed" ? <p>{t.shareCopyFailed}</p> : null}
+					{copy === "copied" ? (
+						// The tick is the shape, the sentence the state: the colour never carries it alone.
+						<p className="flex items-center gap-2 font-semibold text-success">
+							<ToneIcon tone="success" className="" />
+							<span>{t.shareCopied}</span>
+						</p>
+					) : null}
+					{copy === "failed" ? <Alert tone="error" title={t.shareCopyFailed} /> : null}
 					<p id={reminder}>{t.shareReminder(formatDate(locale, new Date(phase.expiresAt)))}</p>
 					<p>
 						<a href={phase.url} target="_blank" rel="noreferrer" className={LINK}>
