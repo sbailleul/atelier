@@ -1,6 +1,6 @@
 /**
  * What the browser gets from `POST /api/snapshots` (ADR 0009). Types come from `src/api/schemas.gen.ts`
- * (ADR 0010, ADR 0012); only the runtime check is written by hand.
+ * (ADR 0010, ADR 0012); the runtime check is the `SnapshotReference` schema.
  */
 import type { SnapshotReferenceOutput } from "../api/schemas.gen.ts";
 import type { AnalysisFailure } from "./contract.ts";
@@ -20,14 +20,6 @@ export const isAnalysisId = isSnapshotId;
 export type ShareResult =
 	| { ok: true; reference: SnapshotReference }
 	| { ok: false; failure: AnalysisFailure };
-
-const isDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
-
-export function isSnapshotReference(value: unknown): value is SnapshotReference {
-	if (typeof value !== "object" || value === null) return false;
-	const { id, createdAt, expiresAt } = value as Record<string, unknown>;
-	return isSnapshotId(id) && isDate(createdAt) && isDate(expiresAt);
-}
 
 /** Asks for the link of an analysis; the answer says what happened, never throws. */
 export type CreateLink = (analysisId: string, signal: AbortSignal) => Promise<ShareResult>;
