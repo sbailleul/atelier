@@ -79,17 +79,21 @@ Fichier écrit à la main, serveur seul, qui reprend **la logique actuelle** des
 
 Les trois `request-*.ts` deviennent de minces enveloppes : appel de la fonction générée dans un `try`, `safeParse` du corps avec le schéma généré, puis mêmes `ok` / `failure` qu'aujourd'hui (`status`, `code` seul d'un corps d'erreur, `retryAfter`). Leurs tests existants (`fetch` simulé par `vi.stubGlobal`) **passent sans changement d'assertion** : c'est le test de non-régression de la migration. La détection d'un `200` qui n'est pas ce qu'on attend (`status: 500`) et la vérification `body.id === id` restent dans les enveloppes.
 
-### Zod et le contrôle tolérant `isAnalysis` (à valider)
+### Zod et le contrôle tolérant `isAnalysis` (accepté par l'utilisateur)
 Aujourd'hui `isAnalysis` ignore les clés inconnues, accepte toute chaîne dans les listes ouvertes, exige des dates analysables, des entiers sûrs positifs et `schemaVersion === 1`. Le code de `@orval/zod` 8.53.0 écrit `z.object` par défaut, `z.strictObject` seulement avec l'option `strict`, `z.looseObject` pour un `additionalProperties` ouvert. Or le `z.object` de Zod 4 **ignore et retire** les clés inconnues sans erreur.
 
-**Proposition : schémas non stricts (défaut d'orval, option `strict` jamais activée).**
+**Décision : schémas non stricts (défaut d'orval, option `strict` jamais activée).**
 - Un back qui ajoute un champ (version mineure du contrat, ADR 0010) ne casse pas le front déployé avant lui : même tolérance qu'aujourd'hui.
 - Les listes ouvertes sont des `string` dans le contrat, donc `z.string()` : rien à changer. Les `enum` fermés (`status`) restent fermés, comme aujourd'hui.
 - Les clés en trop ne sont plus relayées au navigateur (`z.object` les retire) ; `looseObject` les garderait, sans utilité.
 - La couverture « chaque clé du type généré est vérifiée » (le typage `object<T>` de `contract.ts`) devient **automatique** : schémas et types viennent du même contrat.
 - Rejeté : tout `strict` (un champ ajouté par le back ferait échouer toute analyse tant que le front n'est pas redéployé).
 
-**À éprouver à l'étape 1, avec `contract.test.ts` conservé comme spécification** : les `date-time` (`Date.parse` accepte des variantes que la validation ISO de Zod refuse, par défaut sans décalage horaire : prévoir `dateTimeOptions` d'orval si le back en émet), les entiers (`isCount`), `schemaVersion` (littéral `1` ou entier), et le coût d'un `safeParse` sur la plus grosse analyse permise par l'ADR 0005 (la copie sans clés inconnues double la mémoire du graphe, côté serveur du front seulement). Un écart devient soit une option d'orval, soit un cas de test modifié **et présenté à l'utilisateur**.
+**À éprouver à l'étape 1, avec `contract.test.ts` conservé comme spécification** : les `date-time` (`Date.parse` accepte des variantes que la validation ISO de Zod refuse, par défaut sans décalage horaire : prévoir `dateTimeOptions` d'orval si le back en émet), les entiers (`isCount`), `schemaVersion` (littéral `1` ou entier), et le coût d'un `safeParse` (la copie sans clés inconnues double la mémoire du graphe, côté serveur du front seulement).
+
+**Écart de comportement** : il se règle d'abord par une option d'orval (`dateTimeOptions`, `override.zod`…) ou par un schéma de surcharge écrit à la main pour ce seul champ. Il ne remonte à l'utilisateur que s'il change un comportement visible (une réponse aujourd'hui acceptée qui serait refusée, ou l'inverse).
+
+**Critère de coût** (*seuil proposé, à valider par l'utilisateur*) : mesuré sur l'analyse maximale de l'ADR 0005 (une réponse aux bornes : 20 000 nœuds, profondeur 10, la plus grosse fixture que le back peut produire), `safeParse` coûte au plus 50 ms de temps (médiane de 20 passes, après échauffement) et au plus 2 fois la taille du JSON en mémoire supplémentaire (tas mesuré avant et après). Au-delà, optimiser (schéma de surcharge allégé) avant de poursuivre.
 
 ### Ce qui est supprimé ou réécrit côté front
 | Élément | Devenir |
@@ -118,19 +122,19 @@ Aujourd'hui `isAnalysis` ignore les clés inconnues, accepte toute chaîne dans 
 | **`orval`, client `fetch` + Zod + mutator (retenu)** | demande de l'utilisateur ; supprime le contrôle manuel et trois recopies de `fetch` ; schémas et types issus du même contrat ; mais outil prévu pour des clients, mutator à écrire, `zod` en dépendance d'exécution |
 | `orval` types seuls | proposition précédente, écartée par l'utilisateur : conservait `isAnalysis` et les `request-*.ts` |
 | `orval` avec `react-query` / `swr` | écarté : hooks appelant le réseau depuis le navigateur, aucune bibliothèque de requêtes dans le projet. En introduire une serait un autre ADR, à valider |
-| Rester sur `openapi-typescript` 7.13.0 | types seuls, 32 paquets, aucune alerte ; bloque TypeScript 7 (pair `^5`) |
+| `openapi-typescript` 7.13.0 (outil actuel) | types seuls, 32 paquets, aucune alerte ; bloque TypeScript 7 (pair `^5`). **Plus un repli** : l'utilisateur a décidé de persévérer avec `orval` |
 | `@hey-api/openapi-ts` | écarté (ADR 0010) : 0.x, alertes dans ses dépendances |
 
 ## Conséquences
 - **Arbre de développement plus lourd** : ~132 paquets pour `orval` d'après la résolution du registre (32 pour `openapi-typescript`), dont tous ses clients installés sans usage. Aucune alerte connue, licences compatibles, mais `pnpm audit` n'a pas été lancé : étape 1. Un seul script d'installation relevé, `postinstall` d'`esbuild`. `zod` ajoute un paquet à l'image de production.
 - **Moins de code écrit à la main** : disparaissent les combinateurs de contrôle (`contract.ts`, `share.ts`, `snapshot.ts`) et la triple recopie du `fetch` ; apparaît un mutator.
 - **Un point de défaillance commun** : une régression du mutator touche les trois appels ; les tests de `request-*.ts` conservés et le test des journaux de la CI la couvrent.
-- **Références à mettre à jour par l'utilisateur** (je ne modifie ni `CLAUDE.md` ni `.claude/agents/`) : `CLAUDE.md` et `.claude/agents/dev-back.md` citent `frontend/src/analysis/api.gen.ts` comme fichier généré ; il devient le répertoire `frontend/src/api/`. La commande de `dev-back` reste `pnpm api:types`.
-- Si l'essai échoue, l'ADR passe à « abandonné » et l'ADR 0010 reprend sa place ; le choix de l'outil de repli revient à l'utilisateur.
+- **Références à mettre à jour** (PR 115, à part) : `CLAUDE.md` et `.claude/agents/dev-back.md` citent `frontend/src/analysis/api.gen.ts` comme fichier généré ; il devient le répertoire `frontend/src/api/`. La commande de `dev-back` reste `pnpm api:types`.
+- **Pas de repli** (décision de l'utilisateur) : un échec de l'essai se corrige dans la configuration ou par une surcharge, puis l'essai recommence.
 - Le back n'est pas touché : `docs/api/openapi.yaml`, le test `openapi` et `UPDATE_OPENAPI` restent tels quels.
 
 ## Plan de migration (`dev-front`, plusieurs petites PRs, CI verte à chaque étape)
-Chaque commande passe par `docker compose run --rm dev sh -c "cd frontend && …"`. Une issue par PR, rédigée par `chef-de-projet`. Aucune assertion de `request-*.test.ts` ne change.
+Chaque commande passe par `docker compose run --rm dev sh -c "cd frontend && …"`. Une issue par PR, rédigée par `chef-de-projet`. **Chaque PR cite l'ADR 0012 en URL absolue** (`blob/main/…` une fois sur `main`, sinon `blob/<sha>/…`). Aucune assertion de `request-*.test.ts` ne change.
 
 **Étape 1 : essai jetable, non commité** (compte rendu dans la veille).
 - Dans un **conteneur jetable, sans secret ni jeton** (aucune variable d'environnement du poste), `minimumReleaseAge` en place : `pnpm add -D --save-exact --ignore-scripts orval@8.53.0` et `pnpm add --save-exact --ignore-scripts zod@4.6.7`, puis `pnpm audit`, **avant** tout script d'installation. Ne lancer le `postinstall` d'`esbuild` que si `orval` en a besoin. Noter ce que `minimumReleaseAge` refuse déjà dans l'arbre actuel.
@@ -143,9 +147,9 @@ Chaque commande passe par `docker compose run --rm dev sh -c "cd frontend && …
   6. le client généré n'a ni hôte, ni `console`, ni dépendance autre que `zod`, et passe par le mutator ;
   7. `fileExtension: ".gen.server.ts"` est accepté et la protection d'import fait échouer un import depuis un composant ;
   8. `orval --outdated` sort en 0 juste après la génération et en 1 après modification, suppression ou ajout d'un fichier ;
-  9. les cas de `contract.test.ts` passent avec les schémas générés, ou chaque écart est listé pour décision (« Zod et le contrôle tolérant ») ;
+  9. les cas de `contract.test.ts` passent avec les schémas générés ; un écart se règle par une option d'orval ou un schéma de surcharge, et ne remonte à l'utilisateur que s'il change un comportement visible (« Zod et le contrôle tolérant ») ; le critère de coût de `safeParse` est tenu ;
   10. `zod` est absent du bundle du navigateur.
-- Si une condition échoue : arrêter et rendre compte à l'utilisateur.
+- Si une condition échoue : corriger la configuration ou la surcharge et recommencer. L'essai est exécuté pour de bon par `dev-front` avec `docker compose run --rm dev` (Docker est disponible).
 
 **PR 1 : outillage et types.** `orval.config.ts`, `pnpm-workspace.yaml` (`minimumReleaseAge: 10080`, retrait de `peerDependencyRules`), `package.json` (`api:types`, `api:check`, `orval` 8.53.0 et `zod` en exacts, retrait d'`openapi-typescript`), `pnpm-lock.yaml` avec la **revue du diff consignée dans la PR**, génération de `src/api/`, `.oxfmtrc.json` / `.oxlintrc.json`, `guard.test.ts`. `contract.ts`, `share.ts`, `snapshot.ts`, `e2e/fake-backend.ts` importent leurs types des schémas générés (alias inchangés) ; `api.gen.ts` supprimé ; les contrôles manuels restent en place. Le client généré existe, il n'est pas encore appelé.
 
@@ -164,8 +168,6 @@ Vérification de chaque PR : `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm 
 - Test `backend/tests/openapi.rs` et CI (`.github/workflows/ci.yml`) : inchangés.
 
 ## À valider par l'utilisateur
-1. **Tolérance de Zod** : schémas non stricts (clés inconnues retirées sans erreur), proposés ci-dessus ; la variante stricte est rejetée par l'architecte.
-2. Mise à jour par l'utilisateur de `CLAUDE.md` et de `.claude/agents/dev-back.md` (chemin du fichier généré).
-3. Si l'essai de l'étape 1 échoue : rester sur `openapi-typescript` ou retenir un autre outil.
+1. Le **seuil de coût de `safeParse`** (50 ms, 2 fois la taille du JSON) : proposé par l'architecte.
 
-Décidés par l'utilisateur (plus à valider) : périmètre client et Zod, `minimumReleaseAge`, disparition de `paths` et `operations`. Décidé sauf avis contraire : `orval` 8.53.0 plutôt que la 8.55.0 avec exception.
+Décisions de l'utilisateur (plus à valider) : périmètre client et Zod, `minimumReleaseAge`, disparition de `paths` et `operations`, **pas de repli (on persévère avec `orval`)**, **tolérance de Zod acceptée** (schémas non stricts), mise à jour de `CLAUDE.md` et de `.claude/agents/dev-back.md` faite à part (PR 115). Décidé sauf avis contraire : `orval` 8.53.0 plutôt que la 8.55.0 avec exception.
