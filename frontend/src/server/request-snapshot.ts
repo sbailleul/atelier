@@ -1,5 +1,7 @@
+import { isSnapshotId, type SnapshotResult } from "../analysis/snapshot.ts";
+import { readSnapshot } from "../api/client.gen.server.ts";
 /** Call of the front server to the back for one snapshot (ADR 0009). Server only. */
-import { isSnapshot, type SnapshotResult } from "../analysis/snapshot.ts";
+import { Snapshot } from "../api/schemas.gen.ts";
 import { clientIpHeader, seconds } from "./request-analysis.ts";
 
 /** The back verifies for 20 s at worst; the visitor is told 30 s. */
@@ -20,32 +22,32 @@ type Options = {
  */
 export async function requestSnapshot(options: Options): Promise<SnapshotResult> {
 	const { baseUrl, id, peer, contactEmail, timeoutMs = SNAPSHOT_TIMEOUT_MS } = options;
-	const signal = AbortSignal.timeout(timeoutMs);
-	let response: Response;
-	let body: unknown;
+	// The identifier goes into the path of the URL: checked again here, before any call.
+	if (!isSnapshotId(id)) return { ok: false, failure: {} };
+	let response;
 	try {
-		response = await fetch(`${baseUrl}/api/snapshots/${id}`, {
+		response = await readSnapshot(id, {
+			baseUrl,
 			headers: clientIpHeader(peer),
-			redirect: "error",
-			signal,
-		});
-		body = await response.json().catch((error: unknown) => {
-			// A body cut by the timeout is an absence of answer; an unreadable one is not.
-			if (signal.aborted) throw error;
-			return undefined;
+			signal: AbortSignal.timeout(timeoutMs),
 		});
 	} catch {
 		return { ok: false, failure: {} };
 	}
-	if (response.ok && isSnapshot(body) && body.id === id) {
-		return { ok: true, snapshot: body, contactEmail };
+	if (response.status === 200) {
+		// Only the success of the parse matters: its `issues` carry paths and values, never relayed.
+		const parsed = Snapshot.safeParse(response.data);
+		if (parsed.success && parsed.data.id === id) {
+			return { ok: true, snapshot: parsed.data, contactEmail };
+		}
 	}
-	const code = (body as { code?: unknown } | null | undefined)?.code;
+	// Read from the raw body: `Problem.code` is a closed enumeration, an unknown code is relayed.
+	const code = (response.data as { code?: unknown } | null | undefined)?.code;
 	return {
 		ok: false,
 		failure: {
 			// A 200 that is not the snapshot asked for is a failure of the service.
-			status: response.ok ? 500 : response.status,
+			status: response.status === 200 ? 500 : response.status,
 			code: typeof code === "string" ? code : undefined,
 			retryAfter: seconds(response.headers.get("retry-after")),
 		},

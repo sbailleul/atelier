@@ -1,14 +1,15 @@
 import { expect, test } from "vitest";
 
+import { Snapshot } from "../api/schemas.gen.ts";
 import { analysisOf, snapshotOf } from "./fixtures.ts";
-import { failureKind, isSnapshot, isSnapshotId } from "./snapshot.ts";
+import { failureKind, isSnapshotId } from "./snapshot.ts";
 import { readFromFixture } from "./stored-snapshot.ts";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
 test("the snapshot of format 1 stored by the back is a snapshot for the front", () => {
 	const snapshot = readFromFixture();
-	expect(isSnapshot(snapshot)).toBe(true);
+	expect(Snapshot.safeParse(snapshot).success).toBe(true);
 	expect(JSON.stringify(snapshot)).not.toContain("analysisId");
 });
 
@@ -21,14 +22,44 @@ test.each([
 	["that is not an object", "snapshot"],
 	["that is null", null],
 ])("a snapshot %s is refused", (_name, value) => {
-	expect(isSnapshot(value)).toBe(false);
+	expect(Snapshot.safeParse(value).success).toBe(false);
 });
 
 test("a snapshot written without a field added since is read", () => {
 	const { graph } = snapshotOf(ID, analysisOf("o/r"));
 	// Fields that were added after format 1 are optional in the contract.
 	const { quotaResetAt: _quota, ...older } = graph as typeof graph & { quotaResetAt?: string };
-	expect(isSnapshot(snapshotOf(ID, older))).toBe(true);
+	expect(Snapshot.safeParse(snapshotOf(ID, older)).success).toBe(true);
+});
+
+// Tolerance of the generated schema, compared with the hand-written check it replaces (ADR 0012).
+test("keys unknown to the contract are accepted and dropped", () => {
+	const snapshot = { ...snapshotOf(ID, analysisOf("o/r")), added: 1 };
+	const parsed = Snapshot.safeParse(snapshot);
+	expect(parsed.success).toBe(true);
+	expect(parsed.data).not.toHaveProperty("added");
+});
+
+test("a value of an open list that the contract does not know is accepted", () => {
+	const snapshot = snapshotOf(ID, analysisOf("o/r"));
+	const withIssue = {
+		...snapshot,
+		graph: { ...snapshot.graph, issues: [{ code: "brand_new" }] },
+	};
+	expect(Snapshot.safeParse(withIssue).success).toBe(true);
+});
+
+test.each([
+	["a date without offset", "2026-12-10T14:00:00"],
+	["a date that is only a day", "2026-12-10"],
+])("%s is refused, unlike the old check (Date.parse accepted it)", (_name, date) => {
+	expect(Snapshot.safeParse({ ...readFromFixture(), createdAt: date }).success).toBe(false);
+});
+
+test("a date with a numeric offset is accepted", () => {
+	expect(
+		Snapshot.safeParse({ ...readFromFixture(), createdAt: "2026-12-10T14:00:00+01:00" }).success,
+	).toBe(true);
 });
 
 test.each([
