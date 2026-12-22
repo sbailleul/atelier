@@ -35,7 +35,7 @@ export function DependencyNode({ id, data: { node, text } }: NodeProps<Dependenc
 				// The focus outline moves out of the way of the selection ring.
 				className={`${cardClass(node)} h-full aria-pressed:ring-2 aria-pressed:ring-ring aria-pressed:ring-offset-2 aria-pressed:ring-offset-background aria-pressed:focus-visible:outline-offset-6`}
 			>
-				<NodeLines text={text} />
+				<NodeLines node={node} text={text} />
 				{/*
 				 * Centered on the corner: the button is not positioned, so these offsets are from the
 				 * box of the node, whatever the width of its border. Enlarged by `styles.css`.
