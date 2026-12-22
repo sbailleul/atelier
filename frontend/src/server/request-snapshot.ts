@@ -1,6 +1,6 @@
+/** Call of the front server to the back for one snapshot (ADR 0009). Server only. */
 import { isSnapshotId, type SnapshotResult } from "../analysis/snapshot.ts";
 import { readSnapshot } from "../api/client.gen.server.ts";
-/** Call of the front server to the back for one snapshot (ADR 0009). Server only. */
 import { Snapshot } from "../api/schemas.gen.ts";
 import { clientIpHeader, seconds } from "./request-analysis.ts";
 
@@ -34,7 +34,8 @@ export async function requestSnapshot(options: Options): Promise<SnapshotResult>
 	} catch {
 		return { ok: false, failure: {} };
 	}
-	if (response.status === 200) {
+	const succeeded = response.status >= 200 && response.status < 300;
+	if (succeeded) {
 		// Only the success of the parse matters: its `issues` carry paths and values, never relayed.
 		const parsed = Snapshot.safeParse(response.data);
 		if (parsed.success && parsed.data.id === id) {
@@ -46,8 +47,8 @@ export async function requestSnapshot(options: Options): Promise<SnapshotResult>
 	return {
 		ok: false,
 		failure: {
-			// A 200 that is not the snapshot asked for is a failure of the service.
-			status: response.status === 200 ? 500 : response.status,
+			// A 2xx that is not the snapshot asked for is a failure of the service.
+			status: succeeded ? 500 : response.status,
 			code: typeof code === "string" ? code : undefined,
 			retryAfter: seconds(response.headers.get("retry-after")),
 		},
