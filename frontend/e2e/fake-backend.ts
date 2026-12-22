@@ -4,7 +4,6 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-import type { components } from "../src/analysis/api.gen.ts";
 import {
 	analysisOf,
 	graphAnalysisOf,
@@ -12,6 +11,7 @@ import {
 	listedAnalysisOf,
 	snapshotOf,
 } from "../src/analysis/fixtures.ts";
+import type { ProblemOutput } from "../src/api/schemas.gen.ts";
 import { denseGraph, layeredGraph, smallGraph } from "../src/graph/synthetic-graph.ts";
 import { analysisIdOf, snapshotIdOf } from "./share-scenarios.ts";
 
@@ -27,7 +27,7 @@ const graphs: Partial<Record<string, typeof smallGraph>> = {
 /** Text of the API: the tests check that it never reaches the screen. */
 const API_TITLE = "Upstream title";
 
-type Problem = components["schemas"]["Problem"];
+type Problem = ProblemOutput;
 /** `brand_new_code` stands for a code this front does not know yet. */
 type Code = Problem["code"] | "brand_new_code";
 

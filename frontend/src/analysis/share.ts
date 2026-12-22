@@ -1,12 +1,12 @@
 /**
- * What the browser gets from `POST /api/snapshots` (ADR 0009). Types come from `api.gen.ts`
- * (ADR 0010); only the runtime check is written by hand.
+ * What the browser gets from `POST /api/snapshots` (ADR 0009). Types come from `src/api/schemas.gen.ts`
+ * (ADR 0010, ADR 0012); only the runtime check is written by hand.
  */
-import type { components } from "./api.gen.ts";
+import type { SnapshotReferenceOutput } from "../api/schemas.gen.ts";
 import type { AnalysisFailure } from "./contract.ts";
 import { isSnapshotId } from "./snapshot.ts";
 
-export type SnapshotReference = components["schemas"]["SnapshotReference"];
+export type SnapshotReference = SnapshotReferenceOutput;
 
 /** Days a link lives: the API does not say before the creation, the front states it (ADR 0009). */
 export const SHARE_DAYS = 90;

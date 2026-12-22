@@ -1,16 +1,23 @@
 /**
- * Types of the API come from `api.gen.ts`, generated from docs/api/openapi.yaml (ADR 0010):
- * `pnpm api:types`. The runtime check below stays written by hand.
+ * Types of the API come from `src/api/schemas.gen.ts`, generated from docs/api/openapi.yaml
+ * (ADR 0010, ADR 0012): `pnpm api:types`. The runtime check below stays written by hand.
  */
-import type { components } from "./api.gen.ts";
+import type {
+	AnalysisRequestOutput,
+	AnalysisResponseOutput,
+	EdgeOutput,
+	IssueOutput,
+	NodeOutput,
+	SourceOutput,
+	SummaryOutput,
+	VersionOutput,
+} from "../api/schemas.gen.ts";
 
-type Schemas = components["schemas"];
-
-export type AnalysisRequest = Schemas["AnalysisRequest"];
+export type AnalysisRequest = AnalysisRequestOutput;
 /** Response of `POST /api/analyses`, as relayed to the browser. */
-export type Analysis = Schemas["AnalysisResponse"];
-export type AnalysisNode = Schemas["Node"];
-export type AnalysisEdge = Schemas["Edge"];
+export type Analysis = AnalysisResponseOutput;
+export type AnalysisNode = NodeOutput;
+export type AnalysisEdge = EdgeOutput;
 
 /** `status` and `code` are both absent when the back did not answer (ADR 0005). */
 export type AnalysisFailure = { status?: number; code?: string; retryAfter?: number };
@@ -49,7 +56,7 @@ const object =
 			check((value as Record<string, unknown>)[key]),
 		);
 
-const source = object<Schemas["Source"]>({
+const source = object<SourceOutput>({
 	provider: isString,
 	name: isString,
 	branch: isString,
@@ -57,7 +64,7 @@ const source = object<Schemas["Source"]>({
 	url: isString,
 });
 
-const version = object<Schemas["Version"]>({
+const version = object<VersionOutput>({
 	requested: optional(isString),
 	resolved: optional(isString),
 });
@@ -87,18 +94,18 @@ const edge = object<AnalysisEdge>({
 	occurrences: arrayOf(occurrence),
 });
 
-const summary = object<Schemas["Summary"]>({
+const summary = object<SummaryOutput>({
 	workflows: isCount,
 	dependencies: isCount,
 	missing: isCount,
-	omitted: object<Schemas["Summary"]["omitted"]>({
+	omitted: object<SummaryOutput["omitted"]>({
 		entrypoints: isCount,
 		dependencies: isCount,
 		edges: isCount,
 	}),
 });
 
-const issue = object<Schemas["Issue"]>({ code: isString, nodeId: optional(isString) });
+const issue = object<IssueOutput>({ code: isString, nodeId: optional(isString) });
 
 const analysis = object<Analysis>({
 	analysisId: optional(isString),
