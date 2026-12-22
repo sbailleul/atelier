@@ -1,5 +1,6 @@
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
+import { Sky } from "./sky.tsx";
 import { Heading, Screen } from "./ui.tsx";
 
 /** Also what the server renders: the snapshot is only asked by the browser. No way to cancel. */
@@ -8,6 +9,7 @@ export function SnapshotPendingPage() {
 	return (
 		<Screen>
 			<title>{documentTitle(t.snapshotLoadingTitle)}</title>
+			<Sky twinkle />
 			<Heading>{t.snapshotLoadingTitle}</Heading>
 			<p>{t.snapshotLoadingMessage}</p>
 			<noscript>

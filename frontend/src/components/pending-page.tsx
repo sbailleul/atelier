@@ -1,5 +1,6 @@
 import { useI18n } from "../i18n/context.tsx";
 import { documentTitle } from "../i18n/document-title.ts";
+import { Sky } from "./sky.tsx";
 import { Heading, Screen, SECONDARY_BUTTON } from "./ui.tsx";
 
 /** Also what the server renders: the analysis is only asked by the browser. */
@@ -8,6 +9,7 @@ export function PendingPage({ repo, onCancel }: { repo: string; onCancel: () => 
 	return (
 		<Screen>
 			<title>{documentTitle(t.pendingDocumentTitle(repo))}</title>
+			<Sky twinkle />
 			<Heading>{t.pendingTitle}</Heading>
 			<p translate="no" className="font-semibold wrap-anywhere">
 				{repo}

@@ -6,6 +6,7 @@ import { documentTitle } from "../i18n/document-title.ts";
 import type { ErrorKind, Retry } from "../i18n/errors.ts";
 import { formatRetryTime } from "../i18n/format.ts";
 import { RepositoryForm, type RepositoryFormProps } from "./repository-form.tsx";
+import { Sky } from "./sky.tsx";
 import { Alert, Heading, Screen, type Tone, Untranslated } from "./ui.tsx";
 
 const TONES: Record<ErrorKind, Tone> = {
@@ -68,6 +69,7 @@ export function FailurePage(props: FailurePageProps) {
 	return (
 		<Screen>
 			<title>{documentTitle(text.title)}</title>
+			<Sky />
 			<Heading ref={props.headingRef}>{text.title}</Heading>
 			<Alert tone={TONES[kind]} title={<Untranslated sentence={text.heading} name={repo} />}>
 				<p>{text.message(retry)}</p>
