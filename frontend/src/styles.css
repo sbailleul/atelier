@@ -110,7 +110,7 @@
    */
   /* On the layer of the links only: a custom property restyles all that it covers. */
   .graph-view[data-highlighting] .react-flow__edges {
-    --edge-color: color-mix(in srgb, var(--color-input) 78%, var(--color-background));
+    --edge-color: color-mix(in srgb, var(--color-input) 85%, var(--color-background));
   }
 
   /* Each link has its own `svg`: those that stand out cross over the others, still under the nodes. */
