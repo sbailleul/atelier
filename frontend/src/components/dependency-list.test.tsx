@@ -152,3 +152,48 @@ describe("the sentences of a partial result", () => {
 		});
 	});
 });
+
+describe("the trail of the list", () => {
+	const html = markup("en", <DependencyList analysis={analysis} />);
+
+	test("marks each stage with a decorative beacon, never alone", () => {
+		const beacons = html.match(/<svg[^>]*data-beacon="dot"[^>]*>/g) ?? [];
+		expect(beacons.length).toBeGreaterThan(0);
+		for (const beacon of beacons) expect(beacon).toContain('aria-hidden="true"');
+		// The star is the open occurrence: none while everything is closed.
+		expect(html).not.toContain('data-beacon="star"');
+		// The facts stay attached to the button that carries the reference.
+		expect(html).toMatch(/aria-describedby="[^"]+-facts"/);
+	});
+
+	test("joins the beacons of a level with a vertical stroke instead of indentation alone", () => {
+		expect(html).toContain("not-last:before:bg-edge");
+		expect(html).toContain("not-last:before:w-0.5");
+		expect(html).not.toContain("border-l");
+	});
+
+	test("says a failure with its word and its shape", () => {
+		expect(html).toMatch(/text-warning[^>]*><svg[^>]*data-mark="missing"/);
+	});
+
+	test("says an omission in the limit tone, with its word and its shape", () => {
+		const omitted = markup(
+			"en",
+			<DependencyList
+				analysis={analysisOf("o/r", {
+					nodes: analysis.nodes.map((node) => ({ ...node, omittedEdges: 2 })),
+					edges: [],
+				})}
+			/>,
+		);
+		expect(omitted).toMatch(/text-limit[^>]*><svg[^>]*data-mark="omitted"/);
+		expect(text(omitted)).toContain("Dependencies omitted");
+	});
+
+	test("shows the limits of the detail with their shapes and words", () => {
+		const read = detail("setup", true);
+		expect(read).toMatch(/text-limit[^>]*><svg[^>]*data-mark="omitted"/);
+		expect(text(read)).toContain("Some links may be missing.");
+		expect(detail("gone")).toMatch(/text-warning[^>]*><svg[^>]*data-mark="missing"/);
+	});
+});
