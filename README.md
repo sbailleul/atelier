@@ -63,7 +63,7 @@ docker compose run --rm -e UPDATE_OPENAPI=1 dev sh -c "cd backend && cargo test 
 
 Sans `UPDATE_OPENAPI`, le même test échoue si le fichier n'est pas à jour.
 
-Le front tire ses types de ce fichier : les régénérer ensuite, et commiter `frontend/src/analysis/api.gen.ts` dans la même PR.
+Le front tire ses types de ce fichier ([ADR 0010](docs/adr/0010-contrat-genere-depuis-le-code.md), outil : [ADR 0012](docs/adr/0012-orval-pour-les-types-du-front.md)) : les régénérer ensuite, et commiter `frontend/src/analysis/api.gen.ts` dans la même PR.
 
 ```bash
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm api:types"
