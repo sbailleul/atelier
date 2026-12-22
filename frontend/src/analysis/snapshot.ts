@@ -1,11 +1,11 @@
 /**
- * What the browser gets from `GET /api/snapshots/{id}` (ADR 0009). Types come from `api.gen.ts`
- * (ADR 0010); only the runtime check is written by hand.
+ * What the browser gets from `GET /api/snapshots/{id}` (ADR 0009). Types come from `src/api/schemas.gen.ts`
+ * (ADR 0010, ADR 0012); only the runtime check is written by hand.
  */
-import type { components } from "./api.gen.ts";
+import type { SnapshotOutput } from "../api/schemas.gen.ts";
 import { type AnalysisFailure, isAnalysis } from "./contract.ts";
 
-export type Snapshot = components["schemas"]["Snapshot"];
+export type Snapshot = SnapshotOutput;
 
 /** The ADR requires the front to check the form before any use: no path traversal. */
 const SNAPSHOT_ID = /^[0-9a-f]{32}$/;

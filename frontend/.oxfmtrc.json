@@ -5,7 +5,7 @@
 	"ignorePatterns": [
 		"dist",
 		"src/routeTree.gen.ts",
-		"src/analysis/api.gen.ts",
+		"src/api/**",
 		"src/styles.css",
 		"pnpm-lock.yaml"
 	]
