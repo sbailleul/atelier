@@ -100,12 +100,19 @@ const SHAPES: Record<Tone, ReactNode> = {
 };
 
 /** Decorative: the title says the state in words. */
-export function ToneIcon({ tone }: { tone: Tone }) {
+export function ToneIcon({
+	tone,
+	className = "absolute top-4.5 left-4",
+}: {
+	tone: Tone;
+	/** Where it sits: in the corner of an `Alert` unless said otherwise. */
+	className?: string;
+}) {
 	return (
 		<svg
 			aria-hidden="true"
 			viewBox="0 0 20 20"
-			className={`absolute top-4.5 left-4 size-5 fill-none stroke-current stroke-2 ${TITLES[tone]}`}
+			className={`${className} size-5 shrink-0 fill-none stroke-current stroke-2 ${TITLES[tone]}`}
 			strokeLinecap="round"
 			strokeLinejoin="round"
 		>

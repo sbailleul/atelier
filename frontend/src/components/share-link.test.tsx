@@ -108,11 +108,28 @@ test.each([
 	"ready, %s, copy %s: the message under the button, which keeps its label",
 	(locale, copy, text) => {
 		const html = view(locale, ready, { copy });
-		expect(html).toContain(`<p>${text}</p>`);
+		expect(html).toContain(text);
 		expect(html).toContain(locale === "fr" ? ">Copier le lien</button>" : ">Copy link</button>");
 		expect(view(locale, ready)).not.toContain(text);
 	},
 );
+
+test("copied: the sentence in the success tone, with a tick hidden from assistive technology", () => {
+	const html = view("en", ready, { copy: "copied" });
+	const line = /<p class="[^"]*text-success[^"]*">(.*?)<\/p>/.exec(html)![1];
+	expect(line).toMatch(/^<svg aria-hidden="true"[^>]*>.*<\/svg>Link copied\.$/);
+	// The tick is the circle and the check mark of the `success` tone.
+	expect(line).toContain("<circle");
+	expect(line).toContain("M6 10.5l3 3 5-6");
+});
+
+test("a copy that failed goes through an error alert: text and shape, never colour alone", () => {
+	const html = view("en", ready, { copy: "failed" });
+	expect(html).toMatch(/<h2[^>]*>Could not copy\. The link is selected: copy it manually\.<\/h2>/);
+	expect(html).toContain("border-destructive");
+	expect(html).toContain('aria-hidden="true"');
+	expect(html).not.toContain("text-success");
+});
 
 test.each([
 	[
