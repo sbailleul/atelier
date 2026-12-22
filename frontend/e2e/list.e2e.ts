@@ -103,6 +103,8 @@ test("opens one detail at a time and keeps it in the other language", async ({ p
 	await button(page, "example-org/shared/broken@v1").click();
 	await button(page, "example-org/shared/gone@v1").click();
 	await expect(detail(page, "example-org/shared/broken@v1")).toHaveCount(0);
+	// The star of the trail follows the open occurrence, and only it.
+	await expect(list(page).locator("[data-beacon=star]")).toHaveCount(1);
 	const gone = detail(page, "example-org/shared/gone@v1");
 	await expect(gone).toContainText("Non analysé : dépôt inaccessible (inexistant ou privé).");
 	// Its address is not a page of GitHub.
