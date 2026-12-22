@@ -22,21 +22,28 @@ const withoutComments = (code: string) =>
 
 type Import = { file: string; target: string; typeOnly: boolean };
 
-/** Static imports and re-exports, and dynamic imports (counted as value imports). */
-function importsOf(file: string): Import[] {
-	const code = withoutComments(readFileSync(file, "utf8"));
-	const found: Import[] = [];
-	for (const match of code.matchAll(/\b(?:import|export)\s+(type\s+)?[^;]*?\bfrom\s*["']([^"']+)["']/g)) {
-		found.push({ file, target: match[2]!, typeOnly: match[1] !== undefined });
+const QUOTE = "[\"'`]";
+const TARGET = `${QUOTE}([^\"'\`]+)${QUOTE}`;
+
+/** Static imports and re-exports, dynamic imports and `require` (counted as value imports). */
+function importsIn(code: string): Omit<Import, "file">[] {
+	const found: Omit<Import, "file">[] = [];
+	const clean = withoutComments(code);
+	const from = new RegExp(`\\b(?:import|export)\\s+(type\\s+)?[^;]*?\\bfrom\\s*${TARGET}`, "g");
+	for (const match of clean.matchAll(from)) {
+		found.push({ target: match[2]!, typeOnly: match[1] !== undefined });
 	}
-	for (const match of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
-		found.push({ file, target: match[1]!, typeOnly: false });
-	}
-	for (const match of code.matchAll(/^\s*import\s+["']([^"']+)["']/gm)) {
-		found.push({ file, target: match[1]!, typeOnly: false });
+	const calls = new RegExp(`\\b(?:import|require)\\s*\\(\\s*${TARGET}\\s*,?\\s*\\)`, "g");
+	const bare = new RegExp(`^\\s*import\\s+${TARGET}`, "gm");
+	const equals = new RegExp(`\\bimport\\s+\\w+\\s*=\\s*require\\s*\\(\\s*${TARGET}`, "g");
+	for (const regex of [calls, bare, equals]) {
+		for (const match of clean.matchAll(regex)) found.push({ target: match[1]!, typeOnly: false });
 	}
 	return found;
 }
+
+const importsOf = (file: string): Import[] =>
+	importsIn(readFileSync(file, "utf8")).map((found) => ({ file, ...found }));
 
 const sources = [...files(SRC), ...files(join(ROOT, "e2e"))];
 const imports = sources.flatMap(importsOf);
@@ -84,4 +91,31 @@ test("neither the generated client nor the mutator logs", () => {
 test("the generated client only imports the mutator", () => {
 	const targets = importsOf(join(SRC, "api", "client.gen.server.ts")).map(({ target }) => target);
 	expect(targets).toEqual(["../server/backend-fetch.server.ts"]);
+});
+
+test("the import detection sees every form of import", () => {
+	const target = "../api/client.gen.server.ts";
+	const forms = [
+		`import { a } from "${target}";`,
+		`import { a } from '${target}';`,
+		`import a from \`${target}\`;`,
+		`import * as a from "${target}";`,
+		`import {\n\ta,\n\tb,\n} from "${target}";`,
+		`export * from "${target}";`,
+		`export { a } from "${target}";`,
+		`import "${target}";`,
+		`const a = await import("${target}");`,
+		`const a = await import(\n\t'${target}',\n);`,
+		`const a = require("${target}");`,
+		`import a = require("${target}");`,
+		`import { a } from "#/api/client.gen.server.ts";`,
+	];
+	for (const form of forms) {
+		const found = importsIn(form);
+		expect(found.length, form).toBeGreaterThan(0);
+		expect(found[0]!.target.endsWith("client.gen.server.ts"), form).toBe(true);
+		expect(found[0]!.typeOnly, form).toBe(false);
+	}
+	expect(importsIn(`import type { A } from "${target}";`)[0]!.typeOnly).toBe(true);
+	expect(importsIn(`// import { a } from "${target}";`)).toEqual([]);
 });
