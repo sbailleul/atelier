@@ -26,6 +26,18 @@ const ratio = (a: string, b: string) => {
 	return (hi! + 0.05) / (lo! + 0.05);
 };
 
+/** `color-mix(in srgb, fg share, bg)`: what `styles.css` does to the links that fade. */
+const mix = (fg: string, bg: string, share: number) =>
+	`#${[1, 3, 5]
+		.map((i) => {
+			const a = Number.parseInt(fg.slice(i, i + 2), 16);
+			const b = Number.parseInt(bg.slice(i, i + 2), 16);
+			return Math.round(a * share + b * (1 - share))
+				.toString(16)
+				.padStart(2, "0");
+		})
+		.join("")}`;
+
 // [foreground, background, threshold]: docs/design/identite-chara.md § 1.4.
 const pairs: [string, string, number][] = [
 	["foreground", "background", 4.5],
@@ -63,6 +75,18 @@ test.each([
 	for (const [fg, bg, min] of pairs) {
 		expect(ratio(theme[fg]!, theme[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
 	}
+});
+
+test("keeps 3:1 for the links that fade while others stand out", () => {
+	const share = Number(
+		/--edge-color:\s*color-mix\(in srgb, var\(--color-input\) (\d+)%/.exec(css)?.[1],
+	);
+	expect(share).toBe(85);
+	const ratios = [dark, light].map((theme) =>
+		ratio(mix(theme.input!, theme.background!, share / 100), theme.background!),
+	);
+	// Dark, then light: 4.17 and 3.32 in the hand-off.
+	expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
 });
 
 test("is dark by default and light on request", () => {

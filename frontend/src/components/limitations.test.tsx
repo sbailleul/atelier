@@ -329,7 +329,7 @@ describe("omitted dependencies", () => {
 
 test("an entry point that was not read keeps its thickness with a dashed line", () => {
 	expect(cardClass(nodeOf("nightly"))).toContain("border-3 border-dashed border-warning");
-	expect(cardClass(nodeOf("ci"))).toContain("border-3 border-primary");
+	expect(cardClass(nodeOf("ci"))).toContain("border-3 border-star");
 	expect(cardClass(nodeOf("quota"))).toContain("border-2 border-dashed border-warning");
 });
 

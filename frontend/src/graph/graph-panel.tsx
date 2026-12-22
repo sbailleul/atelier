@@ -71,7 +71,7 @@ function Measure(props: {
 		<div ref={container} aria-hidden="true" inert className="invisible fixed top-0 left-0 -z-10">
 			{analysis.nodes.map((node) => (
 				<div key={node.id} className={cardClass(node)}>
-					<NodeLines text={texts.get(node.id)!} />
+					<NodeLines node={node} text={texts.get(node.id)!} />
 				</div>
 			))}
 		</div>,

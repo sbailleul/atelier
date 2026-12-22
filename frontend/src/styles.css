@@ -134,4 +134,35 @@
   .graph-view[data-compact] .node-badge {
     scale: 1.6;
   }
+
+  /*
+   * The star of a node grows from 10 to 14 px, from its center, so that the graph reads as a sky of
+   * linked points. The entry point keeps its 18 px star, halo and outline.
+   */
+  .graph-view[data-compact] .node-star[data-star="node"] {
+    scale: 1.4;
+  }
+}
+
+/*
+ * Forced colors, out of any layer so as to rank above the fill utilities: the outline (thickness,
+ * dashes), the star and the triangle keep their shapes and go to the colors of the system. The halo
+ * is a shadow, which the system removes.
+ */
+@media (forced-colors: active) {
+  .node-star {
+    fill: CanvasText;
+  }
+
+  .node-star[data-star="entrypoint"] {
+    fill: Highlight;
+  }
+
+  .node-badge .badge-body {
+    fill: CanvasText;
+  }
+
+  .node-badge .badge-sign {
+    fill: Canvas;
+  }
 }
