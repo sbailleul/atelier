@@ -162,8 +162,10 @@ jobs:
       - if: ${{ failure() }}
         run: docker logs backend
 
+  # Rule: a failed test means no image published and no deployment. Both publications wait for
+  # every test job and their own image; the deployment waits for all of them and needs success().
   publish-backend:
-    needs: [backend, image-backend]
+    needs: [backend, frontend, frontend-e2e, image-backend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -194,7 +196,7 @@ jobs:
           cache-from: type=gha,scope=backend-image
 
   publish-frontend:
-    needs: [frontend, frontend-e2e, image-frontend]
+    needs: [backend, frontend, frontend-e2e, image-frontend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -228,8 +230,9 @@ jobs:
   # is restricted there to `ops/deploy.sh` (docs/ops/exploitation.md). No third-party action: the
   # secrets are only handed to `ssh`. They live in the `production` environment.
   deploy-production:
-    needs: [publish-backend, publish-frontend]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [backend, frontend, frontend-e2e, publish-backend, publish-frontend]
+    # success(): a test that is red, cancelled or skipped blocks the deployment.
+    if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
