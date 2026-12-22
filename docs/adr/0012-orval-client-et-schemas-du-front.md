@@ -93,7 +93,7 @@ Aujourd'hui `isAnalysis` ignore les clés inconnues, accepte toute chaîne dans 
 
 **Écart de comportement** : il se règle d'abord par une option d'orval (`dateTimeOptions`, `override.zod`…) ou par un schéma de surcharge écrit à la main pour ce seul champ. Il ne remonte à l'utilisateur que s'il change un comportement visible (une réponse aujourd'hui acceptée qui serait refusée, ou l'inverse).
 
-**Critère de coût** (*seuil proposé, à valider par l'utilisateur*) : mesuré sur l'analyse maximale de l'ADR 0005 (une réponse aux bornes : 20 000 nœuds, profondeur 10, la plus grosse fixture que le back peut produire), `safeParse` coûte au plus 50 ms de temps (médiane de 20 passes, après échauffement) et au plus 2 fois la taille du JSON en mémoire supplémentaire (tas mesuré avant et après). Au-delà, optimiser (schéma de surcharge allégé) avant de poursuivre.
+**Critère de coût** (seuil accepté par l'utilisateur) : mesuré sur l'analyse maximale de l'ADR 0005 (une réponse aux bornes : 20 000 nœuds, profondeur 10, la plus grosse fixture que le back peut produire), `safeParse` coûte au plus 50 ms de temps (médiane de 20 passes, après échauffement) et au plus 2 fois la taille du JSON en mémoire supplémentaire (tas mesuré avant et après). Au-delà, optimiser (schéma de surcharge allégé) avant de poursuivre.
 
 ### Ce qui est supprimé ou réécrit côté front
 | Élément | Devenir |
@@ -168,6 +168,6 @@ Vérification de chaque PR : `pnpm check`, `pnpm typecheck`, `pnpm test`, `pnpm 
 - Test `backend/tests/openapi.rs` et CI (`.github/workflows/ci.yml`) : inchangés.
 
 ## À valider par l'utilisateur
-1. Le **seuil de coût de `safeParse`** (50 ms, 2 fois la taille du JSON) : proposé par l'architecte.
+Rien : le passage de l'ADR à « accepté » se fait en PR 5.
 
-Décisions de l'utilisateur (plus à valider) : périmètre client et Zod, `minimumReleaseAge`, disparition de `paths` et `operations`, **pas de repli (on persévère avec `orval`)**, **tolérance de Zod acceptée** (schémas non stricts), mise à jour de `CLAUDE.md` et de `.claude/agents/dev-back.md` faite à part (PR 115). Décidé sauf avis contraire : `orval` 8.53.0 plutôt que la 8.55.0 avec exception.
+Décisions de l'utilisateur (plus à valider) : périmètre client et Zod, `minimumReleaseAge`, disparition de `paths` et `operations`, **seuil de coût de `safeParse` (50 ms, 2 fois la taille du JSON)**, **pas de repli (on persévère avec `orval`)**, **tolérance de Zod acceptée** (schémas non stricts), mise à jour de `CLAUDE.md` et de `.claude/agents/dev-back.md` faite à part (PR 115). Décidé sauf avis contraire : `orval` 8.53.0 plutôt que la 8.55.0 avec exception.
