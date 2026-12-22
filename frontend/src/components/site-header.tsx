@@ -2,11 +2,18 @@ import { useI18n } from "../i18n/context.tsx";
 import { LOCALE_NAMES, LOCALES } from "../i18n/locale.ts";
 import { CONTAINER } from "./ui.tsx";
 
+/** The mark is decorative: the word "chara" is visible beside it. */
+const DECORATIVE = "";
+
 export function SiteHeader() {
 	const { locale, t, chosen, choose } = useI18n();
 	return (
 		<header className={`${CONTAINER} flex flex-wrap items-center justify-between gap-x-4 py-2`}>
-			<span translate="no" className="font-semibold">
+			<span translate="no" className="flex items-center gap-2 font-semibold">
+				<picture>
+					<source srcSet="/mark-light.svg" media="(prefers-color-scheme: light)" />
+					<img src="/mark-dark.svg" alt={DECORATIVE} width={28} height={28} />
+				</picture>
 				chara
 			</span>
 			<div role="group" aria-label={t.languageGroup} className="ml-auto flex gap-1">

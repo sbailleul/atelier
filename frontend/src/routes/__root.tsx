@@ -5,6 +5,7 @@ import { CrashPage } from "../components/crash-page";
 import { NotFoundPage } from "../components/not-found-page";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
+import { BROWSER_COLORS, FAVICON_LINKS } from "../document-head";
 import { Announcer } from "../i18n/announcer";
 import { I18nProvider, useI18n } from "../i18n/context";
 import { DEFAULT_LOCALE } from "../i18n/locale";
@@ -30,8 +31,10 @@ export const Route = createRootRoute({
 				name: "viewport",
 				content: "width=device-width, initial-scale=1",
 			},
+			...BROWSER_COLORS,
 		],
 		links: [
+			...FAVICON_LINKS,
 			{
 				rel: "stylesheet",
 				href: appCss,

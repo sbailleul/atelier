@@ -28,3 +28,9 @@ test("writes each language in itself and announces nothing before a choice", () 
 	expect(html).toMatch(/lang="fr"[^>]*>Français</);
 	expect(html).toContain('<p role="status" class="sr-only"></p>');
 });
+
+test("shows a 28 px decorative mark beside the visible word", () => {
+	const html = render("en");
+	expect(html).toContain(`<img src="/mark-dark.svg" alt="" width="28" height="28"/>`);
+	expect(html).toContain(`media="(prefers-color-scheme: light)"`);
+});
