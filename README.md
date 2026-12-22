@@ -54,6 +54,13 @@ Tests de bout en bout (Playwright, Chromium inclus dans l'image : la reconstruir
 docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm test:e2e"
 ```
 
+### Icônes
+`favicon.ico` et `apple-touch-icon.png` (carré plein, fond `#070b18`) sont générés depuis [`docs/design/chara-favicon.svg`](docs/design/chara-favicon.svg) avec le Chromium de l'image, sans outil sur l'hôte. Le même script recopie les SVG de marque de `docs/design/` dans `frontend/public/` (un test vérifie que les copies sont identiques). Après un changement de ces SVG :
+
+```bash
+docker compose run --rm dev sh -c "cd frontend && pnpm install --frozen-lockfile && pnpm icons"
+```
+
 ### Contrat d'API
 [`docs/api/openapi.yaml`](docs/api/openapi.yaml) est généré à partir du code du back : ne pas le modifier à la main. Après un changement de route, de type sérialisé ou de commentaire `///` publié, le régénérer et le commiter :
 
