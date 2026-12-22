@@ -11,7 +11,7 @@ La session principale orchestre l'équipe et délègue aux subagents de `.claude
 | `architecte` | choix techniques, contrat des routes à venir | `docs/adr/`, `docs/api/a-venir/`, `docs/diagrams/` |
 | `ux-designer` | parcours, maquettes, accessibilité | `docs/design/` |
 | `dev-front` | TanStack Start, TypeScript | `frontend/` |
-| `dev-back` | Rust | `backend/`, `docs/api/openapi.yaml` et `frontend/src/analysis/api.gen.ts` (générés), `docs/api/a-venir/` (retrait du livré) |
+| `dev-back` | Rust | `backend/`, `docs/api/openapi.yaml` et `frontend/src/api/` (générés par orval, ADR 0012 ; jusqu'à la migration, `frontend/src/analysis/api.gen.ts`), `docs/api/a-venir/` (retrait du livré) |
 
 ## Déroulé d'une feature
 1. `chef-de-projet` rédige l'issue GitHub avec ses critères d'acceptation.
