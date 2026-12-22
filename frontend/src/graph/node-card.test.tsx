@@ -24,14 +24,16 @@ test("a node carries a decorative star of 10 px, in front of its name", () => {
 	expect(html.indexOf("data-star")).toBeLessThan(html.indexOf(name));
 });
 
-test("an entry point has the large star, the halo and the 3 px outline, read or not", () => {
+test("an entry point has the large star and the 3 px outline, the halo only when it was read", () => {
 	expect(lines("ci")).toContain('data-star="entrypoint"');
 	expect(lines("ci")).toContain("size-4.5");
 	for (const id of ["ci", "nightly"]) {
 		expect(nodeOf(id).entrypoint).toBe(true);
 		expect(cardClass(nodeOf(id))).toContain("border-3");
-		expect(cardClass(nodeOf(id))).toContain("--color-star-glow");
 	}
+	expect(cardClass(nodeOf("ci"))).toContain("--color-star-glow");
+	// Not analyzed: the dashes and the triangle say it, no halo.
+	expect(cardClass(nodeOf("nightly"))).not.toContain("--color-star-glow");
 	expect(cardClass(nodeOf("partial"))).not.toContain("--color-star-glow");
 });
 

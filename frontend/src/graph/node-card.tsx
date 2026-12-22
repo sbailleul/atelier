@@ -22,9 +22,15 @@ function outline(node: AnalysisNode) {
 /** The halo of the brightest star: decoration, the 3 px outline stays the reliable signal. */
 const HALO = "shadow-[0_0_12px_var(--color-star-glow)]";
 
+/**
+ * An entry point that was not read has no halo: the dashed orange outline and the triangle say it
+ * was not analyzed, a "brightest star" would contradict them.
+ */
+const shines = (node: AnalysisNode) => node.entrypoint && nodeState(node).kind !== "missing";
+
 /** Width of `NODE_WIDTH`, height of `MIN_NODE_HEIGHT` at least. */
 export const cardClass = (node: AnalysisNode) =>
-	`flex w-44 min-h-15 flex-col justify-center rounded-md bg-card px-2 py-1 text-left text-xs leading-4 text-foreground wrap-anywhere ${outline(node)}${node.entrypoint ? ` ${HALO}` : ""}`;
+	`flex w-44 min-h-15 flex-col justify-center rounded-md bg-card px-2 py-1 text-left text-xs leading-4 text-foreground wrap-anywhere ${outline(node)}${shines(node) ? ` ${HALO}` : ""}`;
 
 /**
  * A four-pointed star in front of the name: 10 px, or 18 px for an entry point. Decorative, the

@@ -39,6 +39,7 @@ test("the stars shine in both themes, and grow when zoomed out", async ({ page }
 	// An entry point has a halo, and a node does not; the star is decoration.
 	await expect(graphNode(page, "ci")).not.toHaveCSS("box-shadow", "none");
 	await expect(graphNode(page, "partial")).toHaveCSS("box-shadow", "none");
+	await expect(graphNode(page, "nightly")).toHaveCSS("box-shadow", "none");
 	await expect(star(page, "ci")).toHaveAttribute("aria-hidden", "true");
 
 	// Just under the readable zoom, then the lowest zoom.

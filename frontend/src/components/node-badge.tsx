@@ -18,7 +18,7 @@ export function NodeBadge({ mark, className }: { mark: Mark; className: string }
 				</>
 			) : (
 				<>
-					<circle cx="10" cy="10" r="10" className="badge-body fill-warning" />
+					<circle cx="10" cy="10" r="10" className="badge-body fill-limit" />
 					<path
 						d="M3.5 8.75H6v2.5H3.5zM8.75 8.75h2.5v2.5h-2.5zM14 8.75h2.5v2.5H14z"
 						className="badge-sign fill-background"
