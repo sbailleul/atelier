@@ -11,8 +11,11 @@ export function NodeStatus({ node }: { node: AnalysisNode }) {
 	const mark = nodeMark(node);
 	// An image is expected: neutral, without a shape.
 	if (!mark) return <span>{t.statuses[status]}</span>;
+	// A limit (omitted dependencies) is not a failure: its own tone, its own shape.
 	return (
-		<span className="flex items-center gap-1 font-semibold text-warning">
+		<span
+			className={`flex items-center gap-1 font-semibold ${mark === "omitted" ? "text-limit" : "text-warning"}`}
+		>
 			<NodeBadge mark={mark} className="size-3.5 shrink-0" />
 			{t.statuses[status]}
 		</span>

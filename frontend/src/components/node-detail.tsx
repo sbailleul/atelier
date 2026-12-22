@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
+
 import type { AnalysisNode } from "../analysis/contract.ts";
 import type { AnalysisIndex, Link } from "../analysis/dependency-tree.ts";
 import {
 	githubUrl,
 	label,
 	location,
+	type Mark,
 	nodeOrigin,
 	nodeState,
 	nodeType,
@@ -11,6 +14,7 @@ import {
 import { stateText } from "../graph/node-text.ts";
 import { useI18n } from "../i18n/context.tsx";
 import type { Messages } from "../i18n/en.ts";
+import { NodeBadge } from "./node-badge.tsx";
 import { LINK, Untranslated } from "./ui.tsx";
 
 /** What the selection of a node announces. */
@@ -22,6 +26,18 @@ function stateSentence(t: Messages, node: AnalysisNode) {
 	if (state.kind === "analyzed") return t.analyzedSentence;
 	if (state.kind === "image") return t.imageSentence;
 	return t.notAnalyzedSentence(t.causes[state.cause]);
+}
+
+/** A sentence about a limit, written and shown with the shape of its state. */
+function Notice({ mark, children }: { mark: Mark; children: ReactNode }) {
+	return (
+		<p
+			className={`flex items-start gap-1.5 font-semibold ${mark === "omitted" ? "text-limit" : "text-warning"}`}
+		>
+			<NodeBadge mark={mark} className="mt-0.5 size-3.5 shrink-0" />
+			<span>{children}</span>
+		</p>
+	);
 }
 
 type RelationProps = {
@@ -104,7 +120,11 @@ export function NodeDetail(props: NodeDetailProps) {
 					<Untranslated sentence={t.requestedVersion} name={requested} />
 				</p>
 			) : null}
-			<p>{stateSentence(t, node)}</p>
+			{state.kind === "missing" ? (
+				<Notice mark="missing">{stateSentence(t, node)}</Notice>
+			) : (
+				<p>{stateSentence(t, node)}</p>
+			)}
 			{index.inCycle(node.id) ? <p>{t.partOfCycle}</p> : null}
 			<dl className="space-y-2">
 				<Relation
@@ -115,8 +135,8 @@ export function NodeDetail(props: NodeDetailProps) {
 				/>
 				<Relation title={t.calls} links={index.callees(node.id)} repo={repo} empty={noCallee} />
 			</dl>
-			{omitted ? <p className="text-warning">{t.omittedSentence}</p> : null}
-			{linksOmitted ? <p className="text-warning">{t.missingLinks}</p> : null}
+			{omitted ? <Notice mark="omitted">{t.omittedSentence}</Notice> : null}
+			{linksOmitted ? <Notice mark="omitted">{t.missingLinks}</Notice> : null}
 			{url ? (
 				<p>
 					<a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>

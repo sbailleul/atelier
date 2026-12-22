@@ -28,6 +28,27 @@ import { Chevron } from "./ui.tsx";
 /** Deeper levels stop being indented, so that 320 px stay readable. */
 const INDENTED_LEVELS = 5;
 
+/**
+ * The marker of a stage of the trail: a round beacon, or the star of the open occurrence. Its shape
+ * says the selection, not its color; the button says it too, with `aria-expanded`.
+ */
+function Beacon({ open }: { open: boolean }) {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 12 12"
+			data-beacon={open ? "star" : "dot"}
+			className="absolute top-3.5 left-0 size-3"
+		>
+			{open ? (
+				<path d="M6 0l1.5 4.5L12 6 7.5 7.5 6 12 4.5 7.5 0 6l4.5-1.5z" className="fill-star" />
+			) : (
+				<circle cx="6" cy="6" r="4" className="fill-edge" />
+			)}
+		</svg>
+	);
+}
+
 type Controls = {
 	repo: string;
 	selection: Store<Selection>;
@@ -63,7 +84,8 @@ const Rows = memo(function Rows(props: { rows: Row[]; level: number; controls: C
 	const { rows, level, controls } = props;
 	if (rows.length === 0) return null;
 	return (
-		<ul className={level <= INDENTED_LEVELS ? "border-l border-border pl-3" : "border-l-0 pl-0"}>
+		// Each item indents by its own trail: past the last level, the list takes that back.
+		<ul className={level <= INDENTED_LEVELS ? undefined : "-ml-5"}>
 			{rows.map((row) => (
 				<Dependency key={row.key} row={row} level={level} controls={controls} />
 			))}
@@ -80,7 +102,9 @@ function Dependency({ row, level, controls }: { row: Row; level: number; control
 	const facts = origin ? `${type} · ${t.origins[origin]}` : type;
 	const factsId = `${useId()}-facts`;
 	return (
-		<li className="py-1">
+		// The vertical stroke joins a beacon to the next one; the last of a level ends on its own.
+		<li className="relative py-1 pl-5 not-last:before:absolute not-last:before:top-5 not-last:before:bottom-0 not-last:before:left-1.25 not-last:before:w-0.5 not-last:before:bg-edge">
+			<Beacon open={open} />
 			<button
 				{...button}
 				// Tabbing through the list says the status, as in the graph.
